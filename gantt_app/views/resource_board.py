@@ -750,22 +750,25 @@ class ResourceBoard(ctk.CTkFrame):
         except tk.TclError:
             return
 
-        resource_id = getattr(target, "_resource_id", None)
-        if resource_id is None:
-            # Walk up through CustomTkinter's internal widgets.
-            parent = target
-            for _ in range(6):
-                if parent is None:
-                    break
-                resource_id = getattr(parent, "_resource_id", None)
-                if resource_id:
-                    break
-                try:
-                    parent = parent.master
-                except AttributeError:
-                    break
+        resource_id = self._resource_id_at_widget(target)
         if resource_id:
             self._assign_task(task_id, resource_id)
+
+    @staticmethod
+    def _resource_id_at_widget(target):
+        """The resource id on a widget or its nearest CustomTkinter parent."""
+        parent = target
+        for _ in range(6):
+            if parent is None:
+                break
+            resource_id = getattr(parent, "_resource_id", None)
+            if resource_id:
+                return resource_id
+            try:
+                parent = parent.master
+            except AttributeError:
+                break
+        return None
 
     # ------------------------------------------------------------------
     # Selection

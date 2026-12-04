@@ -402,8 +402,16 @@ class DeliverablesBoard(ctk.CTkFrame):
                         if self.project.get_deliverable_by_id(i) is not None}
 
         visible = self._visible_ids()
-        tree_items: Dict[str, str] = {}
+        tree_items = self._insert_visible_deliverables(visible)
+        self._insert_assigned_task_rows(tree_items)
 
+        self._paint_rows()
+        self._restore_view_state(state)
+        self._refresh_gutter()
+
+    def _insert_visible_deliverables(self, visible) -> Dict[str, str]:
+        """Insert the filtered deliverable rows and return their tree ids."""
+        tree_items: Dict[str, str] = {}
         for deliverable in self.project.deliverable_display_order():
             if visible is not None and deliverable.id not in visible:
                 continue
@@ -418,7 +426,10 @@ class DeliverablesBoard(ctk.CTkFrame):
                 text=deliverable.name, open=True,
                 values=self._row_values(deliverable))
             tree_items[deliverable.id] = item_id
+        return tree_items
 
+    def _insert_assigned_task_rows(self, tree_items: Dict[str, str]) -> None:
+        """Hang each assigned task beneath the deliverable it feeds."""
         # Assigned tasks hang under their deliverable as read-only rows,
         # after its sub-deliverables - they are the inputs the row's
         # progress is read from, drawn where a reader looks for them.
@@ -432,10 +443,6 @@ class DeliverablesBoard(ctk.CTkFrame):
                     iid=self._task_row_id(deliverable.id, task.id),
                     text=task.name or '(unnamed)', open=True,
                     values=self._task_row_values(task))
-
-        self._paint_rows()
-        self._restore_view_state(state)
-        self._refresh_gutter()
 
     # ------------------------------------------------------------------
     # What a row shows
@@ -1409,6 +1416,21 @@ class DeliverablesBoard(ctk.CTkFrame):
             self.on_project_changed()
         self._say(f"Cut {len(ids)} deliverable(s).")
 
+    def _paste_clipboard_items(self, anchor_id, inside: bool) -> List[str]:
+        """Instantiate the clipboard and return the pasted roots in order."""
+        new_roots: List[str] = []
+        anchor = anchor_id
+        for payload in self._clipboard_items:
+            parent_id = anchor_id if inside else None
+            new_id = self._instantiate_branch(payload, parent_id)
+            if not inside and anchor is not None:
+                # Beside the anchor, after its whole branch - each
+                # next root lands after the one just pasted.
+                self.project.move_deliverable_after(new_id, anchor)
+            anchor = new_id
+            new_roots.append(new_id)
+        return new_roots
+
     def paste_deliverables(self, inside: bool = False) -> None:
         """
         Paste the clipboard under the focused row, all in one undo step.
@@ -1428,16 +1450,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         new_roots: List[str] = []
 
         def apply() -> bool:
-            anchor = anchor_id
-            for payload in self._clipboard_items:
-                parent_id = anchor_id if inside else None
-                new_id = self._instantiate_branch(payload, parent_id)
-                if not inside and anchor is not None:
-                    # Beside the anchor, after its whole branch - each
-                    # next root lands after the one just pasted.
-                    self.project.move_deliverable_after(new_id, anchor)
-                anchor = new_id
-                new_roots.append(new_id)
+            new_roots.extend(self._paste_clipboard_items(anchor_id, inside))
             # Rows pasted inside a parent were appended to the flat list;
             # flatten so the stored order is the order on screen.
             self.project.deliverables = self.project._deliverable_flatten(
@@ -1987,6 +2000,18 @@ class DeliverablesBoard(ctk.CTkFrame):
         finally:
             menu.grab_release()
 
+    def _set_leaf_status(self, deliverable, status: str) -> bool:
+        """Set one input-free leaf's status; whether anything changed."""
+        if self._has_inputs(deliverable):
+            return False        # a row with inputs derives its status
+        progress = progress_for_status(status, deliverable.progress)
+        if (deliverable.status == status
+                and deliverable.progress == progress):
+            return False
+        deliverable.status = status
+        deliverable.progress = progress
+        return True
+
     def _bulk_set_status(self, deliverable_ids, status: str) -> None:
         """Set a status on every chosen leaf, as one undoable step."""
         def apply() -> bool:
@@ -1996,14 +2021,7 @@ class DeliverablesBoard(ctk.CTkFrame):
                     deliverable_id)
                 if deliverable is None:
                     continue
-                if self._has_inputs(deliverable):
-                    continue        # a row with inputs derives its status
-                progress = progress_for_status(status,
-                                               deliverable.progress)
-                if (deliverable.status != status
-                        or deliverable.progress != progress):
-                    deliverable.status = status
-                    deliverable.progress = progress
+                if self._set_leaf_status(deliverable, status):
                     changed = True
             if changed:
                 self.project.roll_up_deliverables()

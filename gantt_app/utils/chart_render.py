@@ -946,6 +946,28 @@ def _svg_date_header(layout: 'ChartLayout', s: Dict[str, Any],
             f'font-size="{font_size - 2}" fill="{s["header_month_text"]}"'
             f'>{escape(label)}</text>'))
 
+    parts.extend(_svg_day_cells(layout, s, font_size,
+                                band_bottom, cell_bottom))
+
+    if layout.day_cells or layout.month_bands:
+        parts.append(
+            f'<line x1="{layout.plot_right:.1f}" y1="{plot_top}" '
+            f'x2="{layout.plot_right:.1f}" y2="{cell_bottom}" '
+            f'stroke="{s["header_week_rule"]}" stroke-width="1"/>')
+
+    for y in (plot_top, band_bottom, cell_bottom):
+        parts.append(
+            f'<line x1="{layout.plot_left:.1f}" y1="{y}" '
+            f'x2="{layout.plot_right:.1f}" y2="{y}" '
+            f'stroke="{s["header_week_rule"]}" stroke-width="1"/>')
+
+    return parts
+
+
+def _svg_day_cells(layout: 'ChartLayout', s: Dict[str, Any], font_size: int,
+                   band_bottom: float, cell_bottom: float) -> List[str]:
+    """The day strip's cells, rules and labels as SVG elements."""
+    parts: List[str] = []
     for x0, x1, label, is_today, is_working, starts_week in layout.day_cells:
         if is_today:
             fill, ink = s['header_today_bg'], s['header_today_text']
@@ -964,19 +986,6 @@ def _svg_date_header(layout: 'ChartLayout', s: Dict[str, Any],
             f'y="{(band_bottom + cell_bottom) / 2:.1f}" text-anchor="middle" '
             f'dominant-baseline="central" font-family="sans-serif" '
             f'font-size="{font_size - 2}" fill="{ink}">{escape(label)}</text>'))
-
-    if layout.day_cells or layout.month_bands:
-        parts.append(
-            f'<line x1="{layout.plot_right:.1f}" y1="{plot_top}" '
-            f'x2="{layout.plot_right:.1f}" y2="{cell_bottom}" '
-            f'stroke="{s["header_week_rule"]}" stroke-width="1"/>')
-
-    for y in (plot_top, band_bottom, cell_bottom):
-        parts.append(
-            f'<line x1="{layout.plot_left:.1f}" y1="{y}" '
-            f'x2="{layout.plot_right:.1f}" y2="{y}" '
-            f'stroke="{s["header_week_rule"]}" stroke-width="1"/>')
-
     return parts
 
 

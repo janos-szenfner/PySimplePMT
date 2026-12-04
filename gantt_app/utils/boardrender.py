@@ -1199,6 +1199,32 @@ def draw_timeline_chevrons(pen, items, palette, rect):
     _draw_today(pen, palette, start, end, x0, x1, y0 + header_h, y1)
 
 
+def _draw_timeline_lane_items(pen, palette, lane_items, x_at,
+                              row_y, lane_h):
+    """Draw one lane's milestone dots and duration chevrons."""
+    cy = row_y + lane_h / 2
+    for item in sorted(lane_items, key=lambda it: it['start']):
+        bx0 = x_at(item['start'])
+        if item['milestone']:
+            # The grey dot between a lane's arrows.
+            pen.oval(bx0 - 6, cy - 6, bx0 + 6, cy + 6,
+                     fill=palette['tick'],
+                     outline=palette['panel_bg'], width=1)
+            pen.text(bx0, cy - 16,
+                     clip_to_width(pen, item['name'], 8, 120),
+                     fill=palette['tick'], size=8)
+            continue
+        bx1 = x_at(item['finish'])
+        if bx1 - bx0 < 70:
+            bx1 = bx0 + 70
+        _chevron(pen, bx0, cy - 9, bx1, cy + 9, tip=12,
+                 fill=item['color'])
+        pen.text(bx0 + (bx1 - bx0) / 2, cy,
+                 clip_to_width(pen, item['name'], 9,
+                               bx1 - bx0 - 24, bold=True),
+                 fill='#ffffff', size=9, bold=True)
+
+
 def draw_timeline_phases(pen, items, palette, rect):
     """
     Phase banding over lane arrows (the issue's fourth example): the
@@ -1262,27 +1288,8 @@ def draw_timeline_phases(pen, items, palette, rect):
                  fill=palette['band_text'], size=9, bold=True)
         pen.line((x0, row_y, x1, row_y), fill=palette['axis'], width=1)
 
-        for item in sorted(lane_items, key=lambda it: it['start']):
-            cy = row_y + lane_h / 2
-            bx0 = x_at(item['start'])
-            if item['milestone']:
-                # The grey dot between a lane's arrows.
-                pen.oval(bx0 - 6, cy - 6, bx0 + 6, cy + 6,
-                         fill=palette['tick'],
-                         outline=palette['panel_bg'], width=1)
-                pen.text(bx0, cy - 16,
-                         clip_to_width(pen, item['name'], 8, 120),
-                         fill=palette['tick'], size=8)
-            else:
-                bx1 = x_at(item['finish'])
-                if bx1 - bx0 < 70:
-                    bx1 = bx0 + 70
-                _chevron(pen, bx0, cy - 9, bx1, cy + 9, tip=12,
-                         fill=item['color'])
-                pen.text(bx0 + (bx1 - bx0) / 2, cy,
-                         clip_to_width(pen, item['name'], 9,
-                                       bx1 - bx0 - 24, bold=True),
-                         fill='#ffffff', size=9, bold=True)
+        _draw_timeline_lane_items(pen, palette, lane_items, x_at,
+                                  row_y, lane_h)
         row_y += lane_h
         if row_y > y1:
             break

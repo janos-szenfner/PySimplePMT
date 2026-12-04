@@ -241,6 +241,17 @@ class DeliverableReportsDialog(ctk.CTkToplevel):
         tree.tag_configure('oddrow',
                            background=theme.now(theme.GRID_ROW_ALT))
 
+        self._populate_report_table(tree, numbers)
+
+        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL,
+                                  command=tree.yview)
+        tree.configure(yscrollcommand=scrollbar.set)
+        tree.grid(row=1, column=0, sticky=tk.NSEW, padx=(10, 0),
+                  pady=(0, 10))
+        scrollbar.grid(row=1, column=1, sticky=tk.NS, pady=(0, 10))
+
+    def _populate_report_table(self, tree, numbers) -> None:
+        """Write every deliverable row into the report tree."""
         for index, deliverable in enumerate(
                 self.project.deliverable_display_order()):
             health = deliverable_health(deliverable)
@@ -261,13 +272,6 @@ class DeliverableReportsDialog(ctk.CTkToplevel):
                      if deliverable.due_date else ''),
                     HEALTH_LABELS[health],
                 ))
-
-        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL,
-                                  command=tree.yview)
-        tree.configure(yscrollcommand=scrollbar.set)
-        tree.grid(row=1, column=0, sticky=tk.NSEW, padx=(10, 0),
-                  pady=(0, 10))
-        scrollbar.grid(row=1, column=1, sticky=tk.NS, pady=(0, 10))
 
 
 def show_deliverable_reports(master, project) -> DeliverableReportsDialog:
