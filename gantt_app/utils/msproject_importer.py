@@ -246,6 +246,15 @@ def _exception_dates(period: Optional[ET.Element]) -> List[date]:
     return [start + timedelta(days=offset) for offset in range(span + 1)]
 
 
+def _apply_calendar_exception(calendar, period, working: bool, reason: str):
+    """Apply one dated calendar exception range to a calendar."""
+    for day in _exception_dates(period):
+        if working:
+            calendar.add_override(day, is_working_day=True, reason=reason)
+        else:
+            calendar.holidays.add(day)
+
+
 def _parse_calendar(element: ET.Element) -> WorkingCalendar:
     """
     One <Calendar> as a working calendar.
@@ -275,22 +284,15 @@ def _parse_calendar(element: ET.Element) -> WorkingCalendar:
             continue
 
         # DayType 0: a dated exception rather than a weekday
-        for day in _exception_dates(weekday.find('TimePeriod')):
-            if working:
-                calendar.add_override(day, is_working_day=True,
-                                      reason="Working day (MS Project)")
-            else:
-                calendar.holidays.add(day)
+        _apply_calendar_exception(calendar, weekday.find('TimePeriod'), working,
+                                  "Working day (MS Project)")
 
     for exception in element.findall('Exceptions/Exception'):
         working = _child_text(exception, 'DayWorking') == '1'
-        for day in _exception_dates(exception.find('TimePeriod')):
-            if working:
-                calendar.add_override(day, is_working_day=True,
-                                      reason=_child_text(exception, 'Name')
-                                      or "Working day (MS Project)")
-            else:
-                calendar.holidays.add(day)
+        reason = (_child_text(exception, 'Name')
+                  or "Working day (MS Project)")
+        _apply_calendar_exception(calendar, exception.find('TimePeriod'),
+                                  working, reason)
 
     # A file that never described the week keeps the standard one rather than
     # being read as working every day of it
