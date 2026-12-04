@@ -51,6 +51,7 @@ logger = get_logger(__name__)
 
 
 TASK_NAME_COLUMN = 'Task Name'
+TASK_CALENDAR_COLUMN = 'Task Calendar'
 RETURN_SEQUENCE = '<Return>'
 ESCAPE_SEQUENCE = '<Escape>'
 
@@ -66,7 +67,7 @@ COLUMN_KIND = {
     TASK_NAME_COLUMN: 'text', 'Label': 'text', 'Dependencies': 'text',
     'Alert': 'choice', 'Type': 'choice', 'Status': 'choice',
     'Milestone': 'choice', 'Summary': 'choice', 'Late': 'choice',
-    'Deadline': 'date', 'Task Calendar': 'choice', 'Resources': 'text',
+    'Deadline': 'date', TASK_CALENDAR_COLUMN: 'choice', 'Resources': 'text',
     'Duration': 'number', 'Progress': 'number', 'Outline': 'number',
     'Start Variance': 'number', 'Finish Variance': 'number',
     'Baseline Duration': 'number', 'Duration Variance': 'number',
@@ -96,7 +97,7 @@ def column_value(task, column: str, project, context: Dict = None):
 
     if column in ('Summary', 'Late'):
         return _flag_column_value(task, column, project, context)
-    if column in ('Resources', 'Alert', 'Task Calendar', 'Dependencies',
+    if column in ('Resources', 'Alert', TASK_CALENDAR_COLUMN, 'Dependencies',
                   'Outline', 'Duration'):
         return _project_column_value(task, column, project, context)
     return _baseline_column_value(task, column, context)
@@ -165,7 +166,7 @@ def _project_column_value(task, column: str, project, context: Dict):
         return _resources_column_value(task, project)
     if column == 'Alert':
         return _alert_column_value(task, project, context)
-    if column == 'Task Calendar':
+    if column == TASK_CALENDAR_COLUMN:
         return _task_calendar_column_value(task, project)
     if column == 'Dependencies':
         return _dependencies_column_value(task, project, context)

@@ -1884,7 +1884,28 @@ class DeliverablesBoard(ctk.CTkFrame):
         deliverable = (self.project.get_deliverable_by_id(item)
                        if item else None)
 
-        # The moves, flat like the task list's - not a cascade.
+        self._add_move_entries(menu, chosen)
+        menu.add_separator()
+        self._add_level_entries(menu, chosen)
+        menu.add_separator()
+        self._add_create_edit_entries(menu, chosen, item, deliverable)
+        menu.add_separator()
+        self._add_clipboard_entries(menu, chosen, deliverable)
+        menu.add_separator()
+        self._add_mark_duplicate_entries(menu, chosen, item, deliverable)
+        menu.add_separator()
+        self._add_tasks_menu(menu, chosen, deliverable)
+        self._add_bulk_pick_menus(menu, chosen)
+        menu.add_separator()
+        self._add_undo_entries(menu)
+
+        try:
+            menu.tk_popup(x_root, y_root)
+        finally:
+            menu.grab_release()
+
+    def _add_move_entries(self, menu, chosen) -> None:
+        """The four ordering commands, flat like the task list's."""
         for label, where in (('Move to Top', 'top'), ('Move Up', 'up'),
                              ('Move Down', 'down'),
                              ('Move to Bottom', 'bottom')):
@@ -1892,8 +1913,9 @@ class DeliverablesBoard(ctk.CTkFrame):
                 label=label,
                 state=(tk.NORMAL if chosen else tk.DISABLED),
                 command=lambda w=where: self.move_deliverables(chosen, w))
-        menu.add_separator()
 
+    def _add_level_entries(self, menu, chosen) -> None:
+        """Indent and Outdent for the chosen rows."""
         menu.add_command(
             label='Indent',
             state=(tk.NORMAL if chosen else tk.DISABLED),
@@ -1902,8 +1924,9 @@ class DeliverablesBoard(ctk.CTkFrame):
             label='Outdent',
             state=(tk.NORMAL if chosen else tk.DISABLED),
             command=lambda: self.outdent_deliverables(chosen))
-        menu.add_separator()
 
+    def _add_create_edit_entries(self, menu, chosen, item, deliverable) -> None:
+        """Create, edit and delete entries."""
         menu.add_command(
             label=NEW_DELIVERABLE_LABEL,
             command=lambda: self.create_deliverable(None))
@@ -1919,8 +1942,9 @@ class DeliverablesBoard(ctk.CTkFrame):
             label='Delete',
             state=(tk.NORMAL if chosen else tk.DISABLED),
             command=lambda: self.delete_deliverables(chosen))
-        menu.add_separator()
 
+    def _add_clipboard_entries(self, menu, chosen, deliverable) -> None:
+        """Copy, cut and the two paste positions."""
         can_paste = bool(self._clipboard_items)
         menu.add_command(
             label='Copy',
@@ -1939,8 +1963,10 @@ class DeliverablesBoard(ctk.CTkFrame):
             state=(tk.NORMAL if can_paste and deliverable is not None
                    else tk.DISABLED),
             command=lambda: self.paste_deliverables(inside=True))
-        menu.add_separator()
 
+    def _add_mark_duplicate_entries(self, menu, chosen, item,
+                                    deliverable) -> None:
+        """Mark and Duplicate entries."""
         if deliverable is not None:
             marked = item in self._marked
             menu.add_command(
@@ -1950,15 +1976,15 @@ class DeliverablesBoard(ctk.CTkFrame):
             label='Duplicate',
             state=(tk.NORMAL if chosen else tk.DISABLED),
             command=lambda: self.duplicate_deliverables(chosen))
-        menu.add_separator()
 
+    def _add_tasks_menu(self, menu, chosen, deliverable) -> None:
+        """The Tasks cascade: assign many, or untick one already assigned."""
         tasks_menu = tk.Menu(menu, tearoff=0)
         tasks_menu.add_command(
             label='Assign Tasks…',
             state=(tk.NORMAL if chosen else tk.DISABLED),
             command=lambda: self._open_task_picker(chosen))
         if deliverable is not None and deliverable.task_ids:
-            # The clicked row's assignments, ticked - picking one removes it.
             tasks_menu.add_separator()
             for task in self.project.tasks_for_deliverable(deliverable.id):
                 tasks_menu.add_command(
@@ -1968,6 +1994,8 @@ class DeliverablesBoard(ctk.CTkFrame):
         menu.add_cascade(label='Tasks', menu=tasks_menu,
                          state=(tk.NORMAL if chosen else tk.DISABLED))
 
+    def _add_bulk_pick_menus(self, menu, chosen) -> None:
+        """Status, priority and export cascades."""
         status_menu = tk.Menu(menu, tearoff=0)
         for status in DELIVERABLE_STATUSES:
             status_menu.add_command(
@@ -1992,8 +2020,9 @@ class DeliverablesBoard(ctk.CTkFrame):
                 command=lambda f=fmt: self.export_rows(chosen, f))
         menu.add_cascade(label='Export Rows', menu=export_menu,
                          state=(tk.NORMAL if chosen else tk.DISABLED))
-        menu.add_separator()
 
+    def _add_undo_entries(self, menu) -> None:
+        """Undo and Redo entries reflecting the project tracker."""
         manager = getattr(self.project_tracker, 'manager', None)
         menu.add_command(
             label='Undo',
@@ -2005,11 +2034,6 @@ class DeliverablesBoard(ctk.CTkFrame):
             state=(tk.NORMAL if manager and manager.can_redo()
                    else tk.DISABLED),
             command=self._redo)
-
-        try:
-            menu.tk_popup(x_root, y_root)
-        finally:
-            menu.grab_release()
 
     def _set_leaf_status(self, deliverable, status: str) -> bool:
         """Set one input-free leaf's status; whether anything changed."""
@@ -2074,6 +2098,97 @@ class DeliverablesBoard(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # Assigning tasks
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _picker_shown_ids(tasks, task_by_id, numbers, wanted: str,
+                          known: Set[str]) -> Set[str]:
+        """The matching tasks plus the ancestors that keep them in outline."""
+        if not wanted:
+            return known
+        shown_ids = set()
+        for task in tasks:
+            haystack = f"{numbers.get(task.id, '')} " \
+                       f"{task.name or ''} {task.task_type}"
+            if wanted not in haystack.lower():
+                continue
+            current = task
+            while current is not None and current.id not in shown_ids:
+                shown_ids.add(current.id)
+                current = task_by_id.get(current.parent_task_id)
+        return shown_ids
+
+    @staticmethod
+    def _draw_picker_rows(tree, tasks, shown_ids: Set[str], parents,
+                          numbers, mark) -> None:
+        """Draw the checklist rows currently passing the filter."""
+        drawn = 0
+        for task in tasks:
+            if task.id not in shown_ids:
+                continue
+            parent = task.parent_task_id \
+                if task.parent_task_id in shown_ids else ''
+            tags = ['evenrow' if drawn % 2 == 0 else 'oddrow']
+            if task.id in parents:
+                tags.append('parent')
+            tree.insert(
+                parent, tk.END, iid=task.id, open=True,
+                text=task.name or '(unnamed)', tags=tuple(tags),
+                values=(
+                    mark(task.id),
+                    str(numbers.get(task.id, '')),
+                    task.task_type,
+                    f'{task.progress}%',
+                ))
+            drawn += 1
+
+    @staticmethod
+    def _bind_task_picker(tree, search, draw, checked: Set[str], mark,
+                          known: Set[str]):
+        """Wire the checklist gestures of the task picker."""
+        def remark(task_id: str) -> None:
+            if tree.exists(task_id):
+                values = list(tree.item(task_id, 'values'))
+                values[0] = mark(task_id)
+                tree.item(task_id, values=values)
+
+        def set_marked(task_ids, make_marked: bool) -> None:
+            """Tick or untick a set of rows - Add's and Remove's work."""
+            if make_marked:
+                checked.update(task_ids)
+            else:
+                checked.difference_update(task_ids)
+            for task_id in task_ids:
+                remark(task_id)
+
+        def on_selection() -> List[str]:
+            return [i for i in tree.selection() if i in known]
+
+        def add_selected() -> None:
+            set_marked(on_selection(), True)
+
+        def remove_selected() -> None:
+            set_marked(on_selection(), False)
+
+        def toggle_selected() -> None:
+            picked = on_selection() or ([tree.focus()]
+                                        if tree.focus() in known else [])
+            if not picked:
+                return
+            # Mixed selection reads as "add the ones still missing" - the
+            # same answer pressing Add then Remove piecemeal would leave.
+            target = not all(task_id in checked for task_id in picked)
+            set_marked(picked, target)
+
+        def on_double_click(event) -> Optional[str]:
+            item = tree.identify_row(event.y)
+            if item and item in known:
+                set_marked([item], item not in checked)
+            return 'break'
+
+        tree.bind('<Double-1>', on_double_click)
+        tree.bind('<space>', lambda _e: (toggle_selected(), 'break')[1])
+        search.bind('<KeyRelease>', lambda _e: draw(search.get()))
+        return set_marked, add_selected, remove_selected
 
     def _open_task_picker(self, deliverable_ids) -> None:
         """
@@ -2168,94 +2283,10 @@ class DeliverablesBoard(ctk.CTkFrame):
         def mark(task_id: str) -> str:
             return MARK_SET if task_id in checked else MARK_NONE
 
-        def remark(task_id: str) -> None:
-            if tree.exists(task_id):
-                values = list(tree.item(task_id, 'values'))
-                values[0] = mark(task_id)
-                tree.item(task_id, values=values)
+        set_marked, add_selected, remove_selected = self._bind_task_picker(
+            tree, search, draw, checked, mark, known)
+        draw()
 
-        def draw(filter_text: str = '') -> None:
-            selected = tuple(tree.selection())
-            tree.delete(*tree.get_children())
-            wanted = filter_text.strip().lower()
-
-            # A match keeps its ancestors on screen - the same rule the
-            # grid's own filter keeps, so the outline never orphans a row.
-            if wanted:
-                shown_ids = set()
-                for task in tasks:
-                    haystack = f"{numbers.get(task.id, '')} " \
-                               f"{task.name or ''} {task.task_type}"
-                    if wanted in haystack.lower():
-                        current = task
-                        while current is not None \
-                                and current.id not in shown_ids:
-                            shown_ids.add(current.id)
-                            current = task_by_id.get(
-                                current.parent_task_id)
-            else:
-                shown_ids = known
-
-            drawn = 0
-            for task in tasks:
-                if task.id not in shown_ids:
-                    continue
-                parent = task.parent_task_id \
-                    if task.parent_task_id in shown_ids else ''
-                tags = ['evenrow' if drawn % 2 == 0 else 'oddrow']
-                if task.id in parents:
-                    tags.append('parent')
-                tree.insert(
-                    parent, tk.END, iid=task.id, open=True,
-                    text=task.name or '(unnamed)', tags=tuple(tags),
-                    values=(
-                        mark(task.id),
-                        str(numbers.get(task.id, '')),
-                        task.task_type,
-                        f'{task.progress}%',
-                    ))
-                drawn += 1
-            keep = [i for i in selected if tree.exists(i)]
-            if keep:
-                tree.selection_set(*keep)
-
-        def set_marked(task_ids, make_marked: bool) -> None:
-            """Tick or untick a set of rows - Add's and Remove's work."""
-            if make_marked:
-                checked.update(task_ids)
-            else:
-                checked.difference_update(task_ids)
-            for task_id in task_ids:
-                remark(task_id)
-
-        def on_selection() -> List[str]:
-            return [i for i in tree.selection() if i in known]
-
-        def add_selected() -> None:
-            set_marked(on_selection(), True)
-
-        def remove_selected() -> None:
-            set_marked(on_selection(), False)
-
-        def toggle_selected() -> None:
-            picked = on_selection() or ([tree.focus()]
-                                        if tree.focus() in known else [])
-            if not picked:
-                return
-            # Mixed selection reads as "add the ones still missing" - the
-            # same answer pressing Add then Remove piecemeal would leave.
-            target = not all(task_id in checked for task_id in picked)
-            set_marked(picked, target)
-
-        def on_double_click(event) -> Optional[str]:
-            item = tree.identify_row(event.y)
-            if item and item in known:
-                set_marked([item], item not in checked)
-            return 'break'
-
-        tree.bind('<Double-1>', on_double_click)
-        tree.bind('<space>', lambda _e: (toggle_selected(), 'break')[1])
-        search.bind('<KeyRelease>', lambda _e: draw(search.get()))
         draw()
 
         scrollbar = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL,
@@ -2394,6 +2425,90 @@ class DeliverablesBoard(ctk.CTkFrame):
             return
         self.on_task_edit(task)
 
+    @staticmethod
+    def _editor_number(entry, fallback, integer: bool = False):
+        """A numeric entry's value, keeping the old value when unreadable."""
+        try:
+            value = float(entry.get() or ('0' if integer else '1'))
+            return int(value) if integer else value
+        except (TypeError, ValueError):
+            return fallback
+
+    @staticmethod
+    def _editor_status_progress(deliverable, derived: bool, status: str,
+                                progress: int):
+        """The status/progress pair the edited form implies."""
+        progress = max(0, min(100, progress))
+        if derived:
+            # A row with inputs reads both back from the roll-up.
+            return deliverable.status, deliverable.progress
+        if progress != deliverable.progress:
+            return status_for_progress(progress), progress
+        if status != deliverable.status:
+            return status, progress_for_status(status, deliverable.progress)
+        return status, progress
+
+    def _deliverable_editor_values(self, deliverable, derived: bool,
+                                   name_entry, status_menu, progress_entry,
+                                   weight_entry, owner_entry, due_entry,
+                                   priority_menu, tags_entry, details_text,
+                                   tasks_tab) -> dict:
+        """What the editor form says now, coerced into field values."""
+        progress = self._editor_number(
+            progress_entry, deliverable.progress, integer=True)
+        weight = self._editor_number(weight_entry, deliverable.weight)
+        due_raw = due_entry.get().strip()
+        due = parse_date(due_raw) if due_raw else None
+        status, progress = self._editor_status_progress(
+            deliverable, derived, status_menu.get(), progress)
+        return {
+            'name': name_entry.get(),
+            'status': status,
+            'progress': progress,
+            'weight': max(0.0, weight),
+            'assignees': [part.strip()
+                          for part in owner_entry.get().split(',')
+                          if part.strip()],
+            'due_date': due,
+            'priority': priority_menu.get(),
+            'tags': [part.strip()
+                     for part in tags_entry.get().split(',')
+                     if part.strip()],
+            'details': details_text.get('1.0', tk.END).strip(),
+            'task_ids': sorted(tasks_tab.selected_ids()),
+        }
+
+    def _editor_save_handler(self, deliverable_id: str, form_values,
+                             due_entry, saved):
+        """The save closure, so refusal and success read in one place."""
+        def save() -> bool:
+            values = form_values()
+            due_raw = due_entry.get().strip()
+            if due_raw and values['due_date'] is None:
+                self._say("That is not a date - use YYYY-MM-DD.")
+                return False
+            saved['done'] = True
+            self._write(deliverable_id, values, 'Edit Deliverable')
+            return True
+        return save
+
+    @staticmethod
+    def _editor_close_handler(window, save, is_dirty, saved):
+        """The close closure: save, discard or keep editing unsaved work."""
+        def on_close() -> None:
+            if saved['done'] or not is_dirty():
+                window.destroy()
+                return
+            answer = messagebox.askyesnocancel(
+                'Unsaved Changes',
+                'Save the changes to this deliverable?')
+            if answer is None:
+                return                  # cancelled - keep editing
+            if answer and not save():
+                return                  # a bad field refused the save
+            window.destroy()
+        return on_close
+
     def _open_editor(self, deliverable_id: str) -> None:
         """
         Open the row's editor: every field a deliverable carries, in one
@@ -2505,43 +2620,10 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         def form_values():
             """What the form says now, coerced into field values."""
-            try:
-                progress = int(float(progress_entry.get() or '0'))
-            except (TypeError, ValueError):
-                progress = deliverable.progress
-            try:
-                weight = float(weight_entry.get() or '1')
-            except (TypeError, ValueError):
-                weight = deliverable.weight
-            due_raw = due_entry.get().strip()
-            due = parse_date(due_raw) if due_raw else None
-            status = status_menu.get()
-            progress = max(0, min(100, progress))
-            if derived:
-                # A row with inputs reads both back from the roll-up.
-                progress = deliverable.progress
-                status = deliverable.status
-            elif progress != deliverable.progress:
-                status = status_for_progress(progress)
-            elif status != deliverable.status:
-                progress = progress_for_status(
-                    status, deliverable.progress)
-            return {
-                'name': name_entry.get(),
-                'status': status,
-                'progress': progress,
-                'weight': max(0.0, weight),
-                'assignees': [part.strip()
-                              for part in owner_entry.get().split(',')
-                              if part.strip()],
-                'due_date': due,
-                'priority': priority_menu.get(),
-                'tags': [part.strip()
-                         for part in tags_entry.get().split(',')
-                         if part.strip()],
-                'details': details_text.get('1.0', tk.END).strip(),
-                'task_ids': sorted(tasks_tab.selected_ids()),
-            }
+            return self._deliverable_editor_values(
+                deliverable, derived, name_entry, status_menu,
+                progress_entry, weight_entry, owner_entry, due_entry,
+                priority_menu, tags_entry, details_text, tasks_tab)
 
         def current_values():
             """What the row holds now, in the form's shape."""
@@ -2571,28 +2653,9 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         saved = {'done': False}
 
-        def save() -> bool:
-            values = form_values()
-            due_raw = due_entry.get().strip()
-            if due_raw and values['due_date'] is None:
-                self._say("That is not a date - use YYYY-MM-DD.")
-                return False
-            saved['done'] = True
-            self._write(deliverable_id, values, 'Edit Deliverable')
-            return True
-
-        def on_close() -> None:
-            if saved['done'] or not is_dirty():
-                window.destroy()
-                return
-            answer = messagebox.askyesnocancel(
-                'Unsaved Changes',
-                'Save the changes to this deliverable?')
-            if answer is None:
-                return                  # cancelled - keep editing
-            if answer and not save():
-                return                  # a bad field refused the save
-            window.destroy()
+        save = self._editor_save_handler(
+            deliverable_id, form_values, due_entry, saved)
+        on_close = self._editor_close_handler(window, save, is_dirty, saved)
 
         buttons = ctk.CTkFrame(window, fg_color='transparent')
         buttons.pack(fill=tk.X, padx=12, pady=(0, 12))

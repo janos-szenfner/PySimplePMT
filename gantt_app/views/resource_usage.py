@@ -313,30 +313,40 @@ class ResourceUsageGrid(ctk.CTkFrame):
         except tk.TclError:
             return
 
-        # Marks pointing at entities that have gone are dropped, or a
-        # mark would live on an id nothing can un-tick.
+        # Marks pointing at entities that have gone are dropped, or a mark
+        # would live on an id nothing can un-tick.
         self._marked = {i for i in self._marked
                         if self._entity_by_id(i) is not None}
 
-        repo = self.project.resource_repository
         search = (self.search_entry.get() or '').strip().lower()
-        type_filter = self.type_filter.get()
+        sections = self._resource_sections(self.type_filter.get())
+        for type_label, prefix, entities in sections:
+            for entity in self._sorted_entities(entities):
+                self._insert_entity_rows(entity, type_label, prefix, search)
 
-        def matches(entity) -> bool:
-            if not search:
-                return True
-            haystack = ' '.join(
-                str(getattr(entity, name, '') or '')
-                for name in ('name', 'initials', 'group', 'role_type',
-                             'material_label'))
-            return search in haystack.lower()
+        self._paint_rows()
+        self._restore_view_state(state)
+        self._refresh_gutter()
+
+    @staticmethod
+    def _entity_matches_search(entity, search: str) -> bool:
+        """Whether an entity's identifying fields contain the search text."""
+        if not search:
+            return True
+        haystack = ' '.join(
+            str(getattr(entity, name, '') or '')
+            for name in ('name', 'initials', 'group', 'role_type',
+                         'material_label'))
+        return search in haystack.lower()
+
+    def _resource_sections(self, type_filter: str):
+        """The sections in their display order, filtered by kind."""
+        repo = self.project.resource_repository
 
         def section_wanted(kind: str) -> bool:
             return type_filter in (FILTER_ALL, kind)
 
-        # The sections in the order the request asked for: teams, generic
-        # resources, named resources, then materials and cost resources.
-        sections = [
+        return [
             ('Team', 'team',
              sorted(repo.teams.values(), key=lambda t: t.name.lower())
              if section_wanted('Team') else []),
@@ -358,40 +368,45 @@ class ResourceUsageGrid(ctk.CTkFrame):
              if section_wanted('Cost') else []),
         ]
 
-        for type_label, prefix, entities in sections:
-            for entity in self._sorted_entities(entities):
-                is_team = isinstance(entity, TeamPool)
-                if is_team:
-                    members = self._team_members(entity)
-                    # A member matching the search keeps its team on
-                    # screen, the way a matching child keeps its parent.
-                    if search and not matches(entity) \
-                            and not any(matches(m) for m in members):
-                        continue
-                elif not matches(entity):
-                    continue
+    def _insert_entity_rows(self, entity, type_label: str, prefix: str,
+                            search: str) -> None:
+        """Insert one entity, its team-member lenses and their task rows."""
+        is_team = isinstance(entity, TeamPool)
+        if is_team:
+            members = self._team_members(entity)
+            # A member matching the search keeps its team on screen, the way
+            # a matching child keeps its parent.
+            entity_matches = self._entity_matches_search(entity, search)
+            if search and not entity_matches \
+                    and not any(self._entity_matches_search(m, search)
+                                for m in members):
+                return
+        elif not self._entity_matches_search(entity, search):
+            return
 
-                item_id = self.tree.insert(
-                    '', tk.END, iid=f'{prefix}:{entity.id}',
-                    text=entity.name or UNNAMED_RESOURCE_LABEL, open=True,
-                    values=self._row_values(entity, type_label))
+        item_id = self.tree.insert(
+            '', tk.END, iid=f'{prefix}:{entity.id}',
+            text=entity.name or UNNAMED_RESOURCE_LABEL, open=True,
+            values=self._row_values(entity, type_label))
 
-                if is_team:
-                    for member in members:
-                        if search and not matches(entity) \
-                                and not matches(member):
-                            continue
-                        alias_id = self._alias_id(entity.id, member.id)
-                        self.tree.insert(
-                            item_id, tk.END, iid=alias_id, open=True,
-                            text=member.name or UNNAMED_RESOURCE_LABEL,
-                            values=self._alias_row_values(member, entity))
-                        self._insert_task_rows(alias_id, member.id)
-                self._insert_task_rows(item_id, entity.id)
+        if is_team:
+            self._insert_team_member_rows(item_id, entity, members, search)
+        self._insert_task_rows(item_id, entity.id)
 
-        self._paint_rows()
-        self._restore_view_state(state)
-        self._refresh_gutter()
+    def _insert_team_member_rows(self, item_id: str, team, members,
+                                 search: str) -> None:
+        """Insert the member lens rows one team carries."""
+        entity_matches = self._entity_matches_search(team, search)
+        for member in members:
+            if search and not entity_matches \
+                    and not self._entity_matches_search(member, search):
+                continue
+            alias_id = self._alias_id(team.id, member.id)
+            self.tree.insert(
+                item_id, tk.END, iid=alias_id, open=True,
+                text=member.name or UNNAMED_RESOURCE_LABEL,
+                values=self._alias_row_values(member, team))
+            self._insert_task_rows(alias_id, member.id)
 
     # ------------------------------------------------------------------
     # Row ids - what a tree item stands for
@@ -1022,6 +1037,84 @@ class ResourceUsageGrid(ctk.CTkFrame):
     # Assigning tasks
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _picker_shown_ids(tasks, task_by_id, numbers, wanted: str,
+                          known: Set[str]) -> Set[str]:
+        """The matching tasks plus the ancestors that keep them in outline."""
+        if not wanted:
+            return known
+        shown_ids = set()
+        for task in tasks:
+            haystack = f"{numbers.get(task.id, '')} " \
+                       f"{task.name or ''} {task.task_type}"
+            if wanted not in haystack.lower():
+                continue
+            current = task
+            while current is not None and current.id not in shown_ids:
+                shown_ids.add(current.id)
+                current = task_by_id.get(current.parent_task_id)
+        return shown_ids
+
+    @staticmethod
+    def _draw_picker_rows(tree, tasks, shown_ids: Set[str], parents,
+                          numbers, mark) -> None:
+        """Draw the checklist rows currently passing the filter."""
+        drawn = 0
+        for task in tasks:
+            if task.id not in shown_ids:
+                continue
+            parent = task.parent_task_id \
+                if task.parent_task_id in shown_ids else ''
+            tags = ['evenrow' if drawn % 2 == 0 else 'oddrow']
+            if task.id in parents:
+                tags.append('parent')
+            tree.insert(
+                parent, tk.END, iid=task.id, open=True,
+                text=task.name or UNNAMED_RESOURCE_LABEL, tags=tuple(tags),
+                values=(
+                    mark(task.id),
+                    str(numbers.get(task.id, '')),
+                    task.task_type,
+                    f'{task.progress}%',
+                ))
+            drawn += 1
+
+    @staticmethod
+    def _bind_task_picker(tree, search, draw, checked: Set[str],
+                          mark) -> None:
+        """Wire the checklist gestures of the task picker."""
+        def toggle(task_id: str) -> None:
+            if task_id in checked:
+                checked.discard(task_id)
+            else:
+                checked.add(task_id)
+            if tree.exists(task_id):
+                values = list(tree.item(task_id, 'values'))
+                values[0] = mark(task_id)
+                tree.item(task_id, values=values)
+
+        def on_click(event) -> Optional[str]:
+            if tree.identify_region(event.x, event.y) \
+                    not in ('cell', 'tree'):
+                return None
+            if tree.identify_element(event.x, event.y) \
+                    == 'Treeitem.indicator':
+                return None     # the expander still folds the branch
+            item = tree.identify_row(event.y)
+            if not item:
+                return None
+            # The [ ]/[x] cell is the mark gesture, like the grid's gutter;
+            # a click on any other cell of the row means the same here.
+            toggle(item)
+            return 'break'
+
+        tree.bind('<Button-1>', on_click)
+        tree.bind('<space>',
+                  lambda _e: toggle(tree.focus()) if tree.focus() else None)
+        tree.bind('<Return>',
+                  lambda _e: toggle(tree.focus()) if tree.focus() else None)
+        search.bind('<KeyRelease>', lambda _e: draw(search.get()))
+
     def _open_task_picker(self, entity_ids) -> None:
         """
         Open the task checklist for the row - or the marked rows - it was
@@ -1106,76 +1199,16 @@ class ResourceUsageGrid(ctk.CTkFrame):
         def draw(filter_text: str = '') -> None:
             tree.delete(*tree.get_children())
             wanted = filter_text.strip().lower()
-
             # A match keeps its ancestors on screen - the same rule the
             # grid's own filter keeps, so the outline never orphans a row.
-            if wanted:
-                shown_ids = set()
-                for task in tasks:
-                    haystack = f"{numbers.get(task.id, '')} " \
-                               f"{task.name or ''} {task.task_type}"
-                    if wanted in haystack.lower():
-                        current = task
-                        while current is not None \
-                                and current.id not in shown_ids:
-                            shown_ids.add(current.id)
-                            current = task_by_id.get(
-                                current.parent_task_id)
-            else:
-                shown_ids = known
+            shown_ids = self._picker_shown_ids(
+                tasks, task_by_id, numbers, wanted, known)
+            self._draw_picker_rows(tree, tasks, shown_ids, parents,
+                                   numbers, mark)
 
-            drawn = 0
-            for task in tasks:
-                if task.id not in shown_ids:
-                    continue
-                parent = task.parent_task_id \
-                    if task.parent_task_id in shown_ids else ''
-                tags = ['evenrow' if drawn % 2 == 0 else 'oddrow']
-                if task.id in parents:
-                    tags.append('parent')
-                tree.insert(
-                    parent, tk.END, iid=task.id, open=True,
-                    text=task.name or UNNAMED_RESOURCE_LABEL, tags=tuple(tags),
-                    values=(
-                        mark(task.id),
-                        str(numbers.get(task.id, '')),
-                        task.task_type,
-                        f'{task.progress}%',
-                    ))
-                drawn += 1
+        self._bind_task_picker(tree, search, draw, checked, mark)
+        draw()
 
-        def toggle(task_id: str) -> None:
-            if task_id in checked:
-                checked.discard(task_id)
-            else:
-                checked.add(task_id)
-            if tree.exists(task_id):
-                values = list(tree.item(task_id, 'values'))
-                values[0] = mark(task_id)
-                tree.item(task_id, values=values)
-
-        def on_click(event) -> Optional[str]:
-            if tree.identify_region(event.x, event.y) \
-                    not in ('cell', 'tree'):
-                return None
-            if tree.identify_element(event.x, event.y) \
-                    == 'Treeitem.indicator':
-                return None     # the expander still folds the branch
-            item = tree.identify_row(event.y)
-            if not item:
-                return None
-            # The [ ]/[x] cell is the mark gesture, like the grid's
-            # gutter; a click on any other cell of the row means the
-            # same here.
-            toggle(item)
-            return 'break'
-
-        tree.bind('<Button-1>', on_click)
-        tree.bind('<space>',
-                  lambda _e: toggle(tree.focus()) if tree.focus() else None)
-        tree.bind('<Return>',
-                  lambda _e: toggle(tree.focus()) if tree.focus() else None)
-        search.bind('<KeyRelease>', lambda _e: draw(search.get()))
         draw()
 
         scrollbar = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL,
@@ -1224,63 +1257,19 @@ class ResourceUsageGrid(ctk.CTkFrame):
             return
         wanted = set(task_ids)
 
-        # The money on a cost assignment is entered at assign time - the
-        # same "Flight $300, Flight $350" rule the board asks with.
-        cost_amount = None
-        added_any_cost = any(
-            isinstance(e, CostResource)
-            and wanted - set(self._entity_task_ids(e.id))
-            for e in entities)
-        if added_any_cost:
-            prompt = ('Amount per task:' if len(entities) > 1
-                      else f"Amount per task for {entities[0].name}:")
-            cost_amount = simpledialog.askfloat(
-                'Assign Cost', prompt, minvalue=0.0, parent=self)
-            if cost_amount is None:
-                return
+        cost_amount = self._cost_amount_for_assignment(entities, wanted)
+        if cost_amount is None and self._adds_cost_assignment(entities, wanted):
+            return
 
         hpd = getattr(self.project, 'hours_per_day',
                       eff.DEFAULT_HOURS_PER_DAY)
-        updates: Dict[str, dict] = {}
-
-        for entity in entities:
-            has = set(self._entity_task_ids(entity.id))
-            for task in self.project.tasks:
-                # Chain off the pending change when another entity already
-                # rewrote this task's list - a bulk assign touching two
-                # entities must not drop the first one's entry.
-                current = updates.get(task.id, {}).get(
-                    'resource_assignments', task.resource_assignments)
-                if task.id in wanted and task.id not in has:
-                    assignment, duration = self._new_assignment(
-                        entity, task, hpd, cost_amount)
-                    if assignment is None:
-                        continue
-                    change = updates.setdefault(task.id, {})
-                    change['resource_assignments'] = \
-                        [dict(a) for a in current] + [assignment]
-                    if duration is not None:
-                        change['duration'] = duration
-                elif task.id not in wanted and task.id in has:
-                    change = updates.setdefault(task.id, {})
-                    change['resource_assignments'] = [
-                        a for a in current
-                        if a.get('resource_id') != entity.id]
-
+        updates = self._assignment_updates(entities, wanted, hpd,
+                                           cost_amount)
         if not updates:
             self._say('Nothing to change.')
             return
 
-        if self.project_tracker:
-            changed = self.project_tracker.update_tasks(
-                updates, 'Assign Tasks')
-        else:
-            for task_id, change in updates.items():
-                task = self.project.get_task_by_id(task_id)
-                for name, value in change.items():
-                    setattr(task, name, value)
-            changed = True
-
+        changed = self._commit_assignment_updates(updates)
         if changed:
             logger.info("Assigned task set on %d entit(ies): %s",
                         len(entities),
@@ -1290,6 +1279,69 @@ class ResourceUsageGrid(ctk.CTkFrame):
         self.refresh()
         if self.on_project_changed:
             self.on_project_changed()
+
+    def _adds_cost_assignment(self, entities, wanted: Set[str]) -> bool:
+        """Whether this operation adds any cost-resource assignment."""
+        return any(
+            isinstance(e, CostResource)
+            and wanted - set(self._entity_task_ids(e.id))
+            for e in entities)
+
+    def _cost_amount_for_assignment(self, entities, wanted: Set[str]):
+        """The amount every new cost assignment asks for once, when needed."""
+        if not self._adds_cost_assignment(entities, wanted):
+            return None
+        prompt = ('Amount per task:' if len(entities) > 1
+                  else f"Amount per task for {entities[0].name}:")
+        return simpledialog.askfloat(
+            'Assign Cost', prompt, minvalue=0.0, parent=self)
+
+    def _assignment_updates(self, entities, wanted: Set[str], hpd: float,
+                            cost_amount) -> Dict[str, dict]:
+        """The task field changes the chosen membership implies."""
+        updates: Dict[str, dict] = {}
+        for entity in entities:
+            has = set(self._entity_task_ids(entity.id))
+            for task in self.project.tasks:
+                self._assignment_update_for_task(
+                    updates, entity, task, wanted, has, hpd, cost_amount)
+        return updates
+
+    def _assignment_update_for_task(self, updates: Dict[str, dict], entity,
+                                    task: Task, wanted: Set[str], has: Set[str],
+                                    hpd: float, cost_amount) -> None:
+        """Add or remove one entity's assignment on one task."""
+        # Chain off the pending change when another entity already rewrote
+        # this task's list - a bulk assign touching two entities must not
+        # drop the first one's entry.
+        current = updates.get(task.id, {}).get(
+            'resource_assignments', task.resource_assignments)
+        if task.id in wanted and task.id not in has:
+            assignment, duration = self._new_assignment(
+                entity, task, hpd, cost_amount)
+            if assignment is None:
+                return
+            change = updates.setdefault(task.id, {})
+            change['resource_assignments'] = \
+                [dict(a) for a in current] + [assignment]
+            if duration is not None:
+                change['duration'] = duration
+        elif task.id not in wanted and task.id in has:
+            change = updates.setdefault(task.id, {})
+            change['resource_assignments'] = [
+                a for a in current
+                if a.get('resource_id') != entity.id]
+
+    def _commit_assignment_updates(self, updates: Dict[str, dict]) -> bool:
+        """Write the collected task changes, undoably when possible."""
+        if self.project_tracker:
+            return self.project_tracker.update_tasks(
+                updates, 'Assign Tasks')
+        for task_id, change in updates.items():
+            task = self.project.get_task_by_id(task_id)
+            for name, value in change.items():
+                setattr(task, name, value)
+        return True
 
     def _new_assignment(self, entity, task: Task, hpd: float,
                       cost_amount):
@@ -1401,6 +1453,18 @@ class ResourceUsageGrid(ctk.CTkFrame):
         entity = self._entity_for_row(item) if item else None
         chosen = self._actionable_ids(item)
 
+        self._add_new_entity_menu(menu)
+        self._add_entity_edit_entries(menu, entity, chosen)
+        self._add_mark_delete_entries(menu, item, chosen)
+        self._add_resource_undo_entries(menu)
+
+        try:
+            menu.tk_popup(x_root, y_root)
+        finally:
+            menu.grab_release()
+
+    def _add_new_entity_menu(self, menu) -> None:
+        """The New cascade for every resource kind."""
         new_menu = tk.Menu(menu, tearoff=0)
         for label, kind in (('Named Resource', 'named'),
                             ('Generic Resource', 'generic'),
@@ -1412,32 +1476,41 @@ class ResourceUsageGrid(ctk.CTkFrame):
                 command=lambda k=kind: self.create_entity(k))
         menu.add_cascade(label='New', menu=new_menu)
 
+    def _add_entity_edit_entries(self, menu, entity, chosen) -> None:
+        """Edit, assignment and removal entries for the clicked entity."""
         menu.add_command(
             label='Edit…',
             state=(tk.NORMAL if entity is not None else tk.DISABLED),
             command=lambda: self._open_entity_editor(
                 self._editor_kind(entity), entity))
         menu.add_separator()
-
         menu.add_command(
             label='Assign Tasks…',
             state=(tk.NORMAL if chosen else tk.DISABLED),
             command=lambda: self._open_task_picker(chosen))
-        if entity is not None:
-            task_rows = [self.project.get_task_by_id(t)
-                         for t in self._entity_task_ids(entity.id)]
-            if any(t is not None for t in task_rows):
-                remove_menu = tk.Menu(menu, tearoff=0)
-                for task in task_rows:
-                    if task is None:
-                        continue
-                    remove_menu.add_command(
-                        label=f"☑ {task.name or UNNAMED_RESOURCE_LABEL}",
-                        command=lambda t=task: self._unassign_entity(
-                            entity.id, t.id))
-                menu.add_cascade(label='Remove Task', menu=remove_menu)
+        self._add_remove_task_menu(menu, entity)
         menu.add_separator()
 
+    def _add_remove_task_menu(self, menu, entity) -> None:
+        """The one-click unassign cascade for tasks the entity already has."""
+        if entity is None:
+            return
+        task_rows = [self.project.get_task_by_id(t)
+                     for t in self._entity_task_ids(entity.id)]
+        if not any(t is not None for t in task_rows):
+            return
+        remove_menu = tk.Menu(menu, tearoff=0)
+        for task in task_rows:
+            if task is None:
+                continue
+            remove_menu.add_command(
+                label=f"☑ {task.name or UNNAMED_RESOURCE_LABEL}",
+                command=lambda t=task: self._unassign_entity(
+                    entity.id, t.id))
+        menu.add_cascade(label='Remove Task', menu=remove_menu)
+
+    def _add_mark_delete_entries(self, menu, item, chosen) -> None:
+        """Mark and Delete, then the separator before undo."""
         if item and not self._is_alias_row(item):
             marked = self._canonical_id(item) in self._marked
             menu.add_command(
@@ -1449,6 +1522,8 @@ class ResourceUsageGrid(ctk.CTkFrame):
             command=lambda: self.delete_entities(chosen))
         menu.add_separator()
 
+    def _add_resource_undo_entries(self, menu) -> None:
+        """Undo and Redo entries reflecting the project tracker."""
         manager = getattr(self.project_tracker, 'manager', None)
         menu.add_command(
             label='Undo',
@@ -1460,11 +1535,6 @@ class ResourceUsageGrid(ctk.CTkFrame):
             state=(tk.NORMAL if manager and manager.can_redo()
                    else tk.DISABLED),
             command=self._redo)
-
-        try:
-            menu.tk_popup(x_root, y_root)
-        finally:
-            menu.grab_release()
 
     def _unassign_entity(self, entity_id: str, task_id: str) -> None:
         """Strip every entry of one entity from one task - the submenu's

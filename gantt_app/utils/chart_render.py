@@ -559,6 +559,135 @@ def preferred_width(project: Project, available: int = 0) -> int:
     return min(width, MAX_WIDTH)
 
 
+def _fit_chart_dimensions(width: int, rows, task_count: int,
+                          top_margin: int, min_width: int):
+    """The width, height and row height that fit the pixel budget."""
+    row_height = rows.row_height if rows is not None else ROW_HEIGHT
+    height = top_margin + task_count * row_height + MARGIN_BOTTOM
+    if width * height > MAX_PIXELS and rows is None:
+        # Rows are squeezed only when the chart is free to choose them. Given
+        # a row height by the list beside it, changing it is what puts the
+        # two out of step, so the width gives way instead.
+        budget = max(MAX_PIXELS // max(width, 1) - top_margin - MARGIN_BOTTOM,
+                     task_count * MIN_ROW_HEIGHT)
+        row_height = max(MIN_ROW_HEIGHT, budget // max(task_count, 1))
+        height = top_margin + task_count * row_height + MARGIN_BOTTOM
+
+        # Rows have a floor, so a very long task list stays tall no matter
+        # what. Give back the remaining pixels by narrowing the chart.
+        if width * height > MAX_PIXELS:
+            width = max(int(min_width), MAX_PIXELS // max(height, 1))
+
+        logger.info("Compressed chart to %dx%d (rows %dpx) for %d tasks to "
+                    "stay within the pixel budget",
+                    width, height, row_height, task_count)
+
+    if width * height > MAX_PIXELS:
+        width = max(int(min_width), MAX_PIXELS // max(height, 1))
+    return width, height, row_height
+
+
+def _layout_task_row(layout: 'ChartLayout', task, index: int,
+                     hidden, resolved, critical, summary_ids, at_risk,
+                     label_width: int, x_for, x_center, y_for,
+                     bar_height: int) -> None:
+    """Lay out every mark one visible row needs."""
+    centre = y_for(index)
+    # An inactive or placeholder row is left blank - nothing, not even a
+    # label, is drawn for it.
+    if task.id in hidden:
+        return
+
+    slipped = _add_advanced_markers(
+        layout, task, centre, bar_height, x_for, x_center)
+    if label_width:
+        layout.row_labels.append((centre, _shorten(task.name)))
+
+    if task.is_milestone:
+        layout.milestones.append({
+            'task_id': task.id,
+            'x': x_center(task.start_date),
+            'y': centre,
+            'color': (resolved['critical_path_color'] if task.id in critical
+                      else task.color),
+            'label': _shorten(task.name, 24),
+        })
+        return
+
+    end = task.end_date or task.start_date
+    start_x = x_for(task.start_date)
+    # A task is inclusive of its end date, so the bar covers that whole day.
+    end_x = max(x_for(end + timedelta(days=1)), start_x + 2)
+    colour = (resolved['critical_path_color'] if task.id in critical
+              else task.color)
+
+    # A Phase is drawn to a point whether or not anything hangs off it yet.
+    is_phase = task.task_type == 'Phase'
+    if is_phase or task.id in summary_ids:
+        layout.summaries.append({
+            'task_id': task.id,
+            'x0': start_x,
+            'x1': end_x,
+            'y0': centre - bar_height / 2,
+            'y1': centre + bar_height / 2,
+            'color': colour,
+            'label': task.name,
+            'shape': SHAPE_PHASE if is_phase else SHAPE_BRACKET,
+        })
+        return
+
+    layout.bars.append({
+        'task_id': task.id,
+        'x0': start_x,
+        'x1': end_x,
+        'y0': centre - bar_height / 2,
+        'y1': centre + bar_height / 2,
+        'color': colour,
+        'progress': max(0, min(100, task.progress)),
+        'label': task.name,
+        # What the editor's Bar shape box asked for; see _bar_radius (#69).
+        'shape': task.shape or 'Default',
+        # A finish past its deadline, or a constraint that clashes with the
+        # network, gets a red outline; see REQ-UI-041.
+        'slipped': slipped or task.id in at_risk,
+    })
+
+
+def _layout_dependency_arrows(layout: 'ChartLayout', tasks, hidden,
+                              positions, project: Project, x_for,
+                              x_center, y_for) -> None:
+    """Lay out the dependency arrows reaching visible rows."""
+    for task in tasks:
+        if task.id in hidden:
+            continue                     # no bar, so no arrow reaching it
+        for dep_id in task.dependency_ids:
+            _layout_dependency_arrow(
+                layout, task, dep_id, hidden, positions, project,
+                x_for, x_center, y_for)
+
+
+def _layout_dependency_arrow(layout: 'ChartLayout', task, dep_id, hidden,
+                             positions, project: Project, x_for,
+                             x_center, y_for) -> None:
+    """Lay out one dependency arrow whose ends are visible."""
+    dep = project.get_task_by_id(dep_id)
+    if dep is None or dep.id not in positions or dep.id in hidden:
+        return
+    if dep.is_milestone:
+        dep_x = x_center(dep.start_date)
+    else:
+        dep_x = x_for((dep.end_date or dep.start_date)
+                      + timedelta(days=1))
+    # A milestone successor is drawn as a diamond centred on its day, so the
+    # arrow lands on that centre rather than the day's left edge.
+    succ_x = (x_center(task.start_date) if task.is_milestone
+              else x_for(task.start_date))
+    layout.dependencies.append((
+        dep_x, y_for(positions[dep.id]),
+        succ_x, y_for(positions[task.id])
+    ))
+
+
 def layout_chart(project: Project, settings: Optional[Dict[str, Any]] = None,
                  width: int = 1400,
                  min_width: int = MIN_WIDTH,
@@ -613,29 +742,8 @@ def layout_chart(project: Project, settings: Optional[Dict[str, Any]] = None,
     # plan with hundreds of tasks would otherwise be tens of thousands of
     # pixels tall, and rendering that repeatedly while dragging the pane
     # divider was enough to exhaust memory.
-    row_height = rows.row_height if rows is not None else ROW_HEIGHT
-    height = top_margin + len(tasks) * row_height + MARGIN_BOTTOM
-    if width * height > MAX_PIXELS and rows is None:
-        # Rows are squeezed only when the chart is free to choose them. Given
-        # a row height by the list beside it, changing it is what puts the
-        # two out of step, so the width gives way instead.
-        budget = max(MAX_PIXELS // max(width, 1) - top_margin - MARGIN_BOTTOM,
-                     len(tasks) * MIN_ROW_HEIGHT)
-        row_height = max(MIN_ROW_HEIGHT, budget // max(len(tasks), 1))
-        height = top_margin + len(tasks) * row_height + MARGIN_BOTTOM
-
-        # Rows have a floor, so a very long task list stays tall no matter
-        # what. Give back the remaining pixels by narrowing the chart, which
-        # the horizontal scrollbar already copes with.
-        if width * height > MAX_PIXELS:
-            width = max(int(min_width), MAX_PIXELS // max(height, 1))
-
-        logger.info("Compressed chart to %dx%d (rows %dpx) for %d tasks to "
-                    "stay within the pixel budget",
-                    width, height, row_height, len(tasks))
-
-    if width * height > MAX_PIXELS:
-        width = max(int(min_width), MAX_PIXELS // max(height, 1))
+    width, height, row_height = _fit_chart_dimensions(
+        width, rows, len(tasks), top_margin, min_width)
 
     bar_height = max(6, int(row_height * BAR_HEIGHT / ROW_HEIGHT))
     plot_left = label_width or MARGIN_RIGHT
@@ -694,95 +802,13 @@ def layout_chart(project: Project, settings: Optional[Dict[str, Any]] = None,
     at_risk = project.tasks_in_conflict()
 
     for index, task in enumerate(tasks):
-        centre = y_for(index)
+        _layout_task_row(
+            layout, task, index, hidden, resolved, critical,
+            summary_ids, at_risk, label_width, x_for, x_center, y_for,
+            bar_height)
 
-        # Its row is left blank - see the note above - so nothing, not even
-        # a label, is drawn for it.
-        if task.id in hidden:
-            continue
-
-        slipped = _add_advanced_markers(
-            layout, task, centre, bar_height, x_for, x_center)
-
-        if label_width:
-            layout.row_labels.append((centre, _shorten(task.name)))
-
-        if task.is_milestone:
-            layout.milestones.append({
-                'task_id': task.id,
-                'x': x_center(task.start_date),
-                'y': centre,
-                'color': (resolved['critical_path_color'] if task.id in critical
-                          else task.color),
-                'label': _shorten(task.name, 24),
-            })
-            continue
-
-        end = task.end_date or task.start_date
-        start_x = x_for(task.start_date)
-        # A task is inclusive of its end date, so the bar covers that whole day
-        end_x = max(x_for(end + timedelta(days=1)), start_x + 2)
-        colour = (resolved['critical_path_color'] if task.id in critical
-                  else task.color)
-
-        # A Phase is drawn to a point whether or not anything hangs off it
-        # yet. It is the top of the plan either way, and one that changed
-        # shape the moment its first task was added looked like two
-        # different kinds of row.
-        is_phase = task.task_type == 'Phase'
-        if is_phase or task.id in summary_ids:
-            layout.summaries.append({
-                'task_id': task.id,
-                'x0': start_x,
-                'x1': end_x,
-                'y0': centre - bar_height / 2,
-                'y1': centre + bar_height / 2,
-                'color': colour,
-                'label': task.name,
-                'shape': SHAPE_PHASE if is_phase else SHAPE_BRACKET,
-            })
-            continue
-
-        layout.bars.append({
-            'task_id': task.id,
-            'x0': start_x,
-            'x1': end_x,
-            'y0': centre - bar_height / 2,
-            'y1': centre + bar_height / 2,
-            'color': colour,
-            'progress': max(0, min(100, task.progress)),
-            'label': task.name,
-            # What the editor's Bar shape box asked for - Rectangle,
-            # Rounded, or the chart's own Default. Stored so the renderers
-            # below can honour it; see _bar_radius (issue #69).
-            'shape': task.shape or 'Default',
-            # A finish past its deadline, or a constraint that clashes with
-            # the network, gets a red outline; see REQ-UI-041.
-            'slipped': slipped or task.id in at_risk,
-        })
-
-    for task in tasks:
-        if task.id in hidden:
-            continue                     # no bar, so no arrow reaching it
-        for dep_id in task.dependency_ids:
-            dep = project.get_task_by_id(dep_id)
-            if dep is None or dep.id not in positions or dep.id in hidden:
-                continue
-            if dep.is_milestone:
-                dep_x = x_center(dep.start_date)
-            else:
-                dep_x = x_for((dep.end_date or dep.start_date)
-                              + timedelta(days=1))
-            # A milestone successor is drawn as a diamond centred on its day,
-            # so the arrow must land on that centre rather than the day's
-            # left edge where a bar would begin - otherwise it stops half a
-            # day short of the diamond and the milestone looks displaced.
-            succ_x = (x_center(task.start_date) if task.is_milestone
-                      else x_for(task.start_date))
-            layout.dependencies.append((
-                dep_x, y_for(positions[dep.id]),
-                succ_x, y_for(positions[task.id])
-            ))
+    _layout_dependency_arrows(layout, tasks, hidden, positions, project,
+                              x_for, x_center, y_for)
 
     layout.plot_left = plot_left
     layout.plot_right = plot_right
@@ -1320,6 +1346,111 @@ def _draw_header_day_cells(draw, layout, s, sx, band_bottom, cell_bottom,
                   label, font=font, fill=ink, anchor='mm')
 
 
+def _draw_row_labels(draw, layout, sx, label_font, settings) -> None:
+    """Paint the task names down the chart's left gutter."""
+    for y, label in layout.row_labels:
+        draw.text((sx(MARGIN_LEFT - 12), sx(y)), label, font=label_font,
+                  fill=settings['text_color'], anchor='rm')
+
+
+def _draw_dependency_lines(draw, layout, sx, settings, scale: float) -> None:
+    """Paint the dashed arrows between linked rows."""
+    for x0, y0, x1, y1 in layout.dependencies:
+        _dashed_line(draw, sx(x0), sx(y0), sx(x1), sx(y1),
+                     settings['dependency_color'], max(1, int(1.5 * scale)))
+
+
+def _draw_guide_bands(draw, layout, sx, scale: float, size) -> None:
+    """Paint the selection guide under the bars."""
+    # The horizontal guide marking the rows picked in the list (issue #119):
+    # a faint wash over the row's band with a firmer line along each edge,
+    # drawn under the bars so a bar it passes through stays readable.
+    for y0, y1 in layout.guide_bands:
+        gy0, gy1 = sx(y0), sx(y1)
+        draw.rectangle([0, gy0, size[0], gy1], fill=(31, 106, 165, 28))
+        edge = max(1, int(scale))
+        draw.line([(0, gy0), (size[0], gy0)], fill=(31, 106, 165, 140),
+                  width=edge)
+        draw.line([(0, gy1), (size[0], gy1)], fill=(31, 106, 165, 140),
+                  width=edge)
+
+
+def _draw_work_items(draw, layout, sx, scale: float,
+                     has_baseline: bool) -> List[Tuple[float, float, str]]:
+    """Paint bars, summary brackets and milestones, collecting their labels."""
+    labels_to_draw: List[Tuple[float, float, str]] = []
+    for bar in layout.bars:
+        label = _draw_bar(draw, bar, sx, scale, has_baseline)
+        labels_to_draw.append(label)
+    for summary in layout.summaries:
+        labels_to_draw.append(_draw_summary_marker(
+            draw, summary, sx, has_baseline))
+    for milestone in layout.milestones:
+        labels_to_draw.append(_draw_milestone_marker(draw, milestone, sx))
+    return labels_to_draw
+
+
+def _draw_bar(draw, bar, sx, scale: float, has_baseline: bool):
+    """Paint one task bar and answer where its label belongs."""
+    y0, y1 = _current_bar_span(bar, has_baseline)
+    box = [sx(bar['x0']), sx(y0), sx(bar['x1']), sx(y1)]
+    slipped = bar.get('slipped')
+    outline = DEADLINE_SLIPPED if slipped else '#000000'
+    width = max(1, int(scale * (1.5 if slipped else 1)))
+    shape = bar.get('shape')
+    if shape == 'Rounded':
+        radius = (box[3] - box[1]) / 2
+    elif shape == 'Rectangle':
+        radius = 0.0
+    else:
+        radius = sx(2)
+    if radius:
+        draw.rounded_rectangle(
+            box, radius=radius, fill=bar['color'],
+            outline=outline, width=width)
+    else:
+        draw.rectangle(box, fill=bar['color'], outline=outline,
+                       width=width)
+    if bar['progress']:
+        _draw_bar_progress(draw, box, bar['progress'], radius)
+    return (box[2] + sx(6), (box[1] + box[3]) / 2,
+            _shorten(bar['label'], 40))
+
+
+def _draw_bar_progress(draw, box, progress: float, radius: float) -> None:
+    """Shade the completed share of one bar."""
+    filled = box[0] + (box[2] - box[0]) * progress / 100
+    if radius:
+        # Round the left end only: the right edge is where the fill stops
+        # mid-bar, and a round cap there would read as the bar's own end.
+        draw.rounded_rectangle(
+            [box[0], box[1], filled, box[3]],
+            radius=min(radius, (filled - box[0]) / 2),
+            corners=(True, False, False, True),
+            fill=(0, 0, 0, 64))
+    else:
+        draw.rectangle([box[0], box[1], filled, box[3]],
+                       fill=(0, 0, 0, 64))
+
+
+def _draw_summary_marker(draw, summary, sx, has_baseline: bool):
+    """Paint one bracket/phase shape and answer where its label belongs."""
+    cur_summary = _current_summary(summary, has_baseline)
+    draw.polygon([(sx(px), sx(py)) for px, py in _summary_outline(cur_summary)],
+                 fill=summary['color'], outline='#000000')
+    return (sx(cur_summary['x1']) + sx(6),
+            (sx(cur_summary['y0']) + sx(cur_summary['y1'])) / 2,
+            _shorten(summary['label'], 40))
+
+
+def _draw_milestone_marker(draw, milestone, sx):
+    """Paint one milestone diamond and answer where its label belongs."""
+    x, y, r = sx(milestone['x']), sx(milestone['y']), sx(MILESTONE_RADIUS)
+    draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)],
+                 fill=milestone['color'], outline='#000000')
+    return x + r + sx(6), y, milestone['label']
+
+
 def render_image(project: Project, settings: Optional[Dict[str, Any]] = None,
                  width: int = 1400, scale: float = 2.0,
                  min_width: int = MIN_WIDTH,
@@ -1372,94 +1503,15 @@ def render_image(project: Project, settings: Optional[Dict[str, Any]] = None,
                   font=label_font, fill='#7f8c8d', anchor='mm')
         return image.resize((layout.width, layout.height), Image.LANCZOS)
 
-    for y, label in layout.row_labels:
-        draw.text((sx(MARGIN_LEFT - 12), sx(y)), label, font=label_font,
-                  fill=s['text_color'], anchor='rm')
-
-    for x0, y0, x1, y1 in layout.dependencies:
-        _dashed_line(draw, sx(x0), sx(y0), sx(x1), sx(y1),
-                     s['dependency_color'], max(1, int(1.5 * scale)))
+    _draw_row_labels(draw, layout, sx, label_font, s)
+    _draw_dependency_lines(draw, layout, sx, s, scale)
 
     has_baseline = baseline is not None and bool(baseline.task_snapshots)
-
     _draw_baseline_overlay(draw, layout, baseline, sx, scale,
                            color=baseline_color)
-
-    # The horizontal guide marking the rows picked in the list (issue
-    # #119): a faint wash over the row's band with a firmer line along
-    # each edge, drawn under the bars so a bar it passes through stays
-    # readable. Being part of the picture, it pans and scrolls with the
-    # chart rather than hovering over it.
-    for y0, y1 in layout.guide_bands:
-        gy0, gy1 = sx(y0), sx(y1)
-        draw.rectangle([0, gy0, size[0], gy1], fill=(31, 106, 165, 28))
-        edge = max(1, int(scale))
-        draw.line([(0, gy0), (size[0], gy0)], fill=(31, 106, 165, 140),
-                  width=edge)
-        draw.line([(0, gy1), (size[0], gy1)], fill=(31, 106, 165, 140),
-                  width=edge)
-
-    # Collect labels so they can be drawn after the calendar shading; the
-    # shading is drawn on top of the bars to show day boundaries, so labels
-    # must be on top of the shading to stay readable.
-    labels_to_draw: List[Tuple[float, float, str]] = []
-
-    for bar in layout.bars:
-        y0, y1 = _current_bar_span(bar, has_baseline)
-        box = [sx(bar['x0']), sx(y0), sx(bar['x1']), sx(y1)]
-        # A finish past its deadline is outlined red and a touch heavier, so
-        # the slipped bar stands out from its neighbours; see REQ-UI-041.
-        slipped = bar.get('slipped')
-        outline = DEADLINE_SLIPPED if slipped else '#000000'
-        width = max(1, int(scale * (1.5 if slipped else 1)))
-        # The pill is half the drawn height, which the baseline offset can
-        # move - so it is worked out from the box rather than the layout.
-        shape = bar.get('shape')
-        if shape == 'Rounded':
-            radius = (box[3] - box[1]) / 2
-        elif shape == 'Rectangle':
-            radius = 0.0
-        else:
-            radius = sx(2)
-        if radius:
-            draw.rounded_rectangle(
-                box, radius=radius, fill=bar['color'],
-                outline=outline, width=width)
-        else:
-            draw.rectangle(box, fill=bar['color'], outline=outline,
-                           width=width)
-        if bar['progress']:
-            filled = box[0] + (box[2] - box[0]) * bar['progress'] / 100
-            if radius:
-                # Round the left end only: the right edge is where the
-                # fill stops mid-bar, and a round cap there would read as
-                # the bar's own end.
-                draw.rounded_rectangle(
-                    [box[0], box[1], filled, box[3]],
-                    radius=min(radius, (filled - box[0]) / 2),
-                    corners=(True, False, False, True),
-                    fill=(0, 0, 0, 64))
-            else:
-                draw.rectangle([box[0], box[1], filled, box[3]],
-                               fill=(0, 0, 0, 64))
-        labels_to_draw.append((
-            box[2] + sx(6), (box[1] + box[3]) / 2, _shorten(bar['label'], 40)))
-
-    for summary in layout.summaries:
-        cur_summary = _current_summary(summary, has_baseline)
-        draw.polygon([(sx(px), sx(py)) for px, py in _summary_outline(cur_summary)],
-                     fill=summary['color'], outline='#000000')
-        labels_to_draw.append((
-            sx(cur_summary['x1']) + sx(6),
-            (sx(cur_summary['y0']) + sx(cur_summary['y1'])) / 2,
-            _shorten(summary['label'], 40)))
-
-    for milestone in layout.milestones:
-        x, y, r = sx(milestone['x']), sx(milestone['y']), sx(MILESTONE_RADIUS)
-        draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)],
-                     fill=milestone['color'], outline='#000000')
-        labels_to_draw.append((
-            x + r + sx(6), y, milestone['label']))
+    _draw_guide_bands(draw, layout, sx, scale, size)
+    labels_to_draw = _draw_work_items(
+        draw, layout, sx, scale, has_baseline)
 
     # Draw the calendar strip and its weekend shading after the bars so the day
     # boundaries and non-working columns read on top of the work. Without this,
