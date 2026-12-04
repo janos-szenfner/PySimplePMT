@@ -7,7 +7,7 @@
   to 26.4. These are compatible same-major updates; the remainder of the
   runtime set stays on its current supported lines.
 
-- **SonarLint maintenance clears 290 findings.** The cleanup
+- **SonarLint maintenance clears 293 findings.** The cleanup
   removes redundant collection copies, constructor-call noise, duplicated
   literals, regex verbosity and dead stores, flattens nested conditional
   control flow, uses modern iteration, dictionary-literal and logging

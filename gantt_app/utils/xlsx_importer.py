@@ -950,17 +950,8 @@ class XLSXImporter:
             sheet, header_index, mapping = selected
             rows = list(sheet.iter_rows(values_only=True))
 
-            duration_header = ''
-            if 'duration' in mapping:
-                header_row = rows[header_index]
-                if mapping['duration'] < len(header_row):
-                    duration_header = self._normalise_header(
-                        header_row[mapping['duration']]
-                    )
-            duration_in_working_days = (
-                'wd' in duration_header or 'working' in duration_header
-                or 'munkanap' in duration_header
-            )
+            duration_in_working_days = self._duration_in_working_days(
+                rows, header_index, mapping)
 
             records = self._read_rows(rows, header_index, mapping)
             if not records:
@@ -969,28 +960,8 @@ class XLSXImporter:
 
             project_start = self._project_start_date(filepath, workbook)
 
-            tasks: List[Task] = []
-            kept_records: List[Dict[str, Any]] = []
-            used_ids: set = set()
-            placed_by_schedule = False
-
-            for offset, record in enumerate(records):
-                had_dates = (self._parse_cell_date(record.get('start'))
-                             is not None
-                             or self._parse_cell_date(record.get('end'))
-                             is not None)
-                task = self._build_task(
-                    record,
-                    header_index + 2 + offset,
-                    duration_in_working_days,
-                    used_ids,
-                    project_start
-                )
-                if task is not None:
-                    tasks.append(task)
-                    kept_records.append(record)
-                    if not had_dates:
-                        placed_by_schedule = True
+            tasks, kept_records, placed_by_schedule = self._build_imported_tasks(
+                records, header_index, duration_in_working_days, project_start)
 
             if not tasks:
                 logger.error("Error: no rows carried a usable date")
@@ -1026,6 +997,47 @@ class XLSXImporter:
         except Exception as e:
             logger.exception(f"Error importing XLSX file: {e}")
             return None
+
+    def _duration_in_working_days(self, rows, header_index: int,
+                                  mapping) -> bool:
+        """Whether the sheet's duration column counts working days."""
+        duration_header = ''
+        if 'duration' in mapping:
+            header_row = rows[header_index]
+            if mapping['duration'] < len(header_row):
+                duration_header = self._normalise_header(
+                    header_row[mapping['duration']]
+                )
+        return ('wd' in duration_header or 'working' in duration_header
+                or 'munkanap' in duration_header)
+
+    def _build_imported_tasks(self, records, header_index: int,
+                              duration_in_working_days: bool,
+                              project_start):
+        """Build tasks from sheet rows; also which rows placed by schedule."""
+        tasks: List[Task] = []
+        kept_records: List[Dict[str, Any]] = []
+        used_ids: set = set()
+        placed_by_schedule = False
+
+        for offset, record in enumerate(records):
+            had_dates = (self._parse_cell_date(record.get('start'))
+                         is not None
+                         or self._parse_cell_date(record.get('end'))
+                         is not None)
+            task = self._build_task(
+                record,
+                header_index + 2 + offset,
+                duration_in_working_days,
+                used_ids,
+                project_start
+            )
+            if task is not None:
+                tasks.append(task)
+                kept_records.append(record)
+                if not had_dates:
+                    placed_by_schedule = True
+        return tasks, kept_records, placed_by_schedule
 
 
 def import_xlsx_file(filepath: str) -> Optional[Project]:

@@ -74,10 +74,10 @@ def set_appearance_from_system() -> str:
 class GanttApp(ctk.CTk):
     """
     Main application class for the Gantt Project Management Tool.
-    
+
     Manages the project, task list, Gantt chart, and toolbar components.
     """
-    
+
     #: The X11 window class the desktop matches this application by.
     #:
     #: It has to be the StartupWMClass in packaging/pysimplepmt.desktop, and
@@ -162,7 +162,7 @@ class GanttApp(ctk.CTk):
 
         # Create UI components
         self._create_ui()
-        
+
         # Bind events
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -170,7 +170,7 @@ class GanttApp(ctk.CTk):
         # no console for, so a failing dialog just appeared empty with no
         # explanation anywhere. Route them into the log instead.
         self.report_callback_exception = self._on_callback_error
-    
+
     #: The size the layout was designed around, and the smallest it stays
     #: usable at: a task list, the chart beside it, and a toolbar over both.
     PREFERRED_MINIMUM = (1200, 800)
@@ -363,7 +363,7 @@ class GanttApp(ctk.CTk):
     def _create_sample_data(self):
         """Create sample tasks for demonstration."""
         today = datetime.now()
-        
+
         # Add sample tasks
         task1 = Task.create_task(
             name="Project Planning",
@@ -371,7 +371,7 @@ class GanttApp(ctk.CTk):
             end_date=today + timedelta(days=3),
             color="#3498db"
         )
-        
+
         # Add a subtask under Project Planning
         subtask1 = Task.create_subtask(
             name="Requirements Gathering",
@@ -379,7 +379,7 @@ class GanttApp(ctk.CTk):
             end_date=today + timedelta(days=1),
             color="#9b59b6"
         )
-        
+
         task2 = Task.create_task(
             name="Design Phase",
             start_date=today + timedelta(days=4),
@@ -387,7 +387,7 @@ class GanttApp(ctk.CTk):
             dependencies=[task1.id],
             color="#2ecc71"
         )
-        
+
         # Add a subtask under Design Phase
         subtask2 = Task.create_subtask(
             name="UI Mockups",
@@ -395,7 +395,7 @@ class GanttApp(ctk.CTk):
             end_date=today + timedelta(days=6),
             color="#8e44ad"
         )
-        
+
         task3 = Task.create_task(
             name="Implementation",
             start_date=today + timedelta(days=11),
@@ -404,7 +404,7 @@ class GanttApp(ctk.CTk):
             color="#f39c12",
             progress=30
         )
-        
+
         # Add milestone
         milestone = Task.create_milestone(
             name="Design Review",
@@ -412,7 +412,7 @@ class GanttApp(ctk.CTk):
             dependencies=[task2.id],
             color="#e74c3c"
         )
-        
+
         # Add more tasks
         task4 = Task.create_task(
             name="Testing",
@@ -421,7 +421,7 @@ class GanttApp(ctk.CTk):
             dependencies=[task3.id, milestone.id],
             color="#9b59b6"
         )
-        
+
         task5 = Task.create_task(
             name="Deployment",
             start_date=today + timedelta(days=26),
@@ -429,7 +429,7 @@ class GanttApp(ctk.CTk):
             dependencies=[task4.id],
             color="#1abc9c"
         )
-        
+
         # Add tasks to project (in order: root tasks first, then subtasks)
         self.project.add_task(task1)
         self.project.add_task(subtask1)
@@ -450,7 +450,7 @@ class GanttApp(ctk.CTk):
         # Renumbering here gives the sample project the same 001, 002, ...
         # sequence that new tasks and imported plans use.
         self.project.renumber_task_ids()
-    
+
     def _theme_changed(self, _mode, appearance):
         """
         Repaint the panes that do not follow the theme on their own.
@@ -513,7 +513,7 @@ class GanttApp(ctk.CTk):
         # Main layout
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
-        
+
         # Create toolbar (gantt_chart will be set after it's created)
         self.toolbar = Toolbar(
             self, self.project,
@@ -524,11 +524,11 @@ class GanttApp(ctk.CTk):
             baseline_manager=self.baseline_manager,
         )
         self.toolbar.grid(row=0, column=0, sticky=tk.EW, padx=10, pady=10)
-        
+
         # Create main content frame
         content_frame = ctk.CTkFrame(self)
         content_frame.grid(row=1, column=0, sticky=tk.NSEW, padx=10, pady=10)
-        
+
         content_frame.grid_columnconfigure(0, weight=1)
         content_frame.grid_rowconfigure(0, weight=1)
 
@@ -552,7 +552,7 @@ class GanttApp(ctk.CTk):
             on_status=lambda m: self._show_status_for(TASK_PLANNING_VIEW, m),
         )
         self.content_panes.add(self.task_list, weight=2)
-        
+
         # Set task list reference in toolbar for copy/paste functionality
         self.toolbar.set_task_list(self.task_list)
 
@@ -691,7 +691,7 @@ class GanttApp(ctk.CTk):
         self._zoom_controls = self.gantt_chart.build_zoom_controls(
             self.footer_frame)
         self._zoom_controls.grid(row=0, column=2, sticky=tk.E)
-        
+
         # The clipboard needs a widget to reach the desktop's own
         self.clipboard_manager.set_clipboard_widget(self)
 
@@ -707,7 +707,7 @@ class GanttApp(ctk.CTk):
         # Task Planning view is the default.  The resource board is created
         # later in the same cell, so lift the paned view now.
         self.content_panes.lift()
-    
+
     def _create_dashboard_frame(self):
         """
         The dashboard - built with the other views at startup (issue #122).
@@ -768,7 +768,7 @@ class GanttApp(ctk.CTk):
         """Keep the picked timeline style in the settings (#83)."""
         from gantt_app.views import preferences
         preferences._write_key('timeline_style', style_id)
-    
+
     def _configure_sash_style(self):
         """
         Give the divider a visible grip, in the appearance now in force.
@@ -993,7 +993,7 @@ class GanttApp(ctk.CTk):
 
         # Highlight task in Gantt chart (could be implemented)
         self.gantt_chart.update_chart()
-    
+
     def edit_task(self, task: Task):
         """
         Open the task edit dialog, or bring the open one forward.
@@ -1075,19 +1075,19 @@ class GanttApp(ctk.CTk):
             logger.debug("Could not watch the editor for task %s", task.id)
 
         return dialog
-    
+
     def on_task_saved(self, task: Task):
         """Handle task save from edit dialog."""
         self.update_all()
         self.status_bar.configure(text=f"Task '{task.name}' updated successfully")
-    
+
     def on_task_deleted(self, task_id: str):
         """Handle task deletion."""
         # The deletion is already handled by EditTaskDialog with undo support
         # Just update the UI
         self.update_all()
         self.status_bar.configure(text="Task deleted successfully")
-    
+
     def update_all(self):
         """
         Settle the schedule, then update every component.
@@ -1150,6 +1150,12 @@ class GanttApp(ctk.CTk):
 
         self.gantt_chart.update_chart()
 
+        self._refresh_dependent_views()
+        self._update_title()
+        self._refresh_status_bar()
+
+    def _refresh_dependent_views(self) -> None:
+        """Refresh the boards and panes that read the same project."""
         # The Deliverables tab reads the same plan; an edit on the task side
         # reaching it late would leave it showing a list that has changed.
         deliverables_board = getattr(self, 'deliverables_board', None)
@@ -1184,12 +1190,9 @@ class GanttApp(ctk.CTk):
                 self.timeline_frame.refresh()
             except tk.TclError:
                 logger.debug("The timeline has gone; not refreshing it")
-        
-        # Refresh the title to reflect the current project and dirty state
-        self._update_title()
-        
-        # Update status bar: the front view's selection leads; the project
-        # summary is what the bar says while nothing is selected.
+
+    def _refresh_status_bar(self) -> None:
+        """Refresh the selection-led project summary in the status bar."""
         describe = getattr(self, '_view_status', {}).get(
             getattr(self, '_active_view', ''))
         try:
@@ -1208,7 +1211,7 @@ class GanttApp(ctk.CTk):
             )
         else:
             self.status_bar.configure(text=f"Project: {self.project.name} | No tasks")
-    
+
     def _on_callback_error(self, exc_type, exc_value, exc_traceback):
         """
         Log an exception raised inside a Tk callback and tell the user.
@@ -1379,7 +1382,7 @@ class GanttApp(ctk.CTk):
             self.destroy()
         except tk.TclError:
             pass
-    
+
 
 
     def show_welcome_dialog(self):

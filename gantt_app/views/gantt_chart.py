@@ -908,26 +908,7 @@ class GanttChart(ctk.CTkFrame):
         """
         def on_wheel(event):
             """Scroll vertically, or horizontally when Shift is held."""
-            if event.delta:
-                steps = -1 if event.delta > 0 else 1
-                # macOS reports small deltas; Windows reports multiples of 120
-                if abs(event.delta) >= 120:
-                    steps = int(-event.delta / 120)
-            else:
-                steps = -1 if event.num == 4 else 1
-
-            if event.state & 0x0001:  # Shift
-                canvas.xview_scroll(steps, 'units')
-            else:
-                # The list drives: its scroll event reports back through the
-                # row watchers and the chart is put where it belongs, so the
-                # wheel moves both panes whatever side it landed on (#70)
-                tree = getattr(getattr(self, 'task_list', None),
-                               'tree', None)
-                if tree is not None:
-                    tree.yview_scroll(steps, 'units')
-                else:
-                    canvas.yview_scroll(steps, 'units')
+            self._scroll_chart_wheel(canvas, event)
 
         def on_horizontal_wheel(event):
             """Trackpad sideways scrolling."""
@@ -941,6 +922,32 @@ class GanttChart(ctk.CTkFrame):
             widget.bind('<Button-5>', on_wheel, add='+')
             widget.bind('<Shift-Button-4>', on_horizontal_wheel, add='+')
             widget.bind('<Shift-Button-5>', on_horizontal_wheel, add='+')
+
+    def _scroll_chart_wheel(self, canvas, event) -> None:
+        """Apply one vertical or Shift-modified horizontal wheel event."""
+        steps = self._wheel_steps(event)
+        if event.state & 0x0001:  # Shift
+            canvas.xview_scroll(steps, 'units')
+            return
+
+        # The list drives: its scroll event reports back through the
+        # row watchers and the chart is put where it belongs, so the
+        # wheel moves both panes whatever side it landed on (#70)
+        tree = getattr(getattr(self, 'task_list', None), 'tree', None)
+        if tree is not None:
+            tree.yview_scroll(steps, 'units')
+        else:
+            canvas.yview_scroll(steps, 'units')
+
+    @staticmethod
+    def _wheel_steps(event) -> int:
+        """The signed scroll units a platform-specific wheel event means."""
+        if event.delta:
+            # macOS reports small deltas; Windows reports multiples of 120
+            if abs(event.delta) >= 120:
+                return int(-event.delta / 120)
+            return -1 if event.delta > 0 else 1
+        return -1 if event.num == 4 else 1
 
     def _show_message(self, message: str, colour: str = "gray"):
         """Display a message in place of the chart."""
