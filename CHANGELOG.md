@@ -14,8 +14,13 @@
   idioms, aligns a handful of type hints and private helper names with
   the interfaces they already implement, and rewrites composite or
   self-defeating test assertions so failures name the condition that
-  actually failed. No application behavior is meant to change; the value
-  is a smaller, more honest static-analysis baseline for the rest of the
+  actually failed. Window constants no longer sit under names such as
+  `title` and `geometry` that Tk already uses, the Xlsx predecessor
+  parser reads lag references linearly instead of through a backtracking
+  expression, and the first layer of oversized scheduling, importer,
+  baseline, chart, ribbon and export routines is separated into named
+  helpers. No application behavior is meant to change; the value is a
+  smaller, more honest static-analysis baseline for the rest of the
   1.72.8 work.
 
 ## 1.72.7 - 2026-11-12
