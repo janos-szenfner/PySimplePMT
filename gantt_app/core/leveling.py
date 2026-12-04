@@ -326,16 +326,8 @@ def level_resources(project: Project,
     options = options or LevelingOptions()
     repo = project.resource_repository
     plan = LevelingPlan()
-
-    # The "before" positions, so successors the reschedule drags are
-    # reported beside the tasks the engine chose - a preview that only
-    # listed its own picks would hide half of what Apply does.
-    before = {task.id: (task.start_date, task.end_date)
-              for task in project.tasks}
-    plan.finish_before = max((task.end_date or task.start_date)
-                             for task in project.tasks
-                             if task.start_date is not None) \
-        if project.tasks else None
+    before = _snapshot_positions(project)
+    plan.finish_before = _project_finish(project)
 
     # (entity, day) pairs no candidate could clear, and tasks refused once
     # - either stops the loop revisiting them forever.
@@ -346,92 +338,156 @@ def level_resources(project: Project,
     # Summary rows never move directly - levelling moves the work, and the
     # summaries roll up from it in the reschedule.
     summary_ids = project.get_summary_task_ids()
-
     over = _overallocated(project)
     plan.overallocations_found = sum(len(days) for days in over.values())
 
     for _pass in range(options.max_passes):
-        over = _overallocated(project)
-        pending = [(entity_id, day)
-                   for entity_id, days in over.items()
-                   for day in days
-                   if (entity_id, day) not in dead_days]
-        if not pending:
+        outcome = _level_one_pass(project, options, summary_ids,
+                                  dead_days, refused, skipped_notes, plan)
+        if outcome == 'done':
             break
-
-        entity_id, day = min(pending, key=lambda pair: (pair[1], pair[0]))
-        candidates = _tasks_loading(project, entity_id, day, summary_ids)
-        analysis = project.schedule_analysis()  # recomputed post-move
-
-        def rank(task: Task, analysis=analysis):
-            found = analysis.get(task.id)
-            free_room = 0
-            if found:
-                free_room = (found.free_float if options.within_free_float
-                             else found.total_float)
-            # Lower priority first, then the later start, then the more
-            # room - Microsoft Project's Standard order, cut to the three
-            # keys this model carries.
-            return (priority_rank(task.priority),
-                    -(task.start_date or datetime.min).toordinal(),
-                    -free_room)
-
-        moved = False
-        for task in sorted(candidates, key=rank):
-            if (task.id, entity_id, day) in refused:
-                continue
-            locked = _hard_locked(task)
-            if locked is not None:
-                note = f"{task.name}: skipped - {locked}"
-                if note not in skipped_notes:
-                    skipped_notes.add(note)
-                    plan.skipped.append(note)
-                refused.add((task.id, entity_id, day))
-                continue
-
-            found = analysis.get(task.id)
-            room = 0
-            if found:
-                room = (found.free_float if options.within_free_float
-                        else found.total_float)
-            cap, _blocker = _allowed_delay(project, task,
-                                           max(room, 0), options)
-
-            # The delay that clears the day: the task must start on the
-            # first of its working days after it.
-            calendar = project.calendar_for(task)
-            clear_to = calendar.add_working_days(day, 2)
-            needed = calendar.working_days_between(
-                task.start_date, clear_to) - 1
-            if needed <= 0:
-                needed = 1
-            if cap < needed:
-                # Cannot clear this day without breaking the cap; a
-                # partial move still covers it, so it buys nothing.
-                refused.add((task.id, entity_id, day))
-                continue
-
-            if not _delay_task(project, task, needed):
-                refused.add((task.id, entity_id, day))
-                continue
-            project.reschedule()
-            logger.info("Levelling delayed %r by %s working day(s) off %s "
-                        "for %s (cap was %s)",
-                        task.name, needed, day.isoformat(),
-                        _entity_name(repo, entity_id), cap)
-            moved = True
-            break
-
-        if not moved:
-            dead_days.add((entity_id, day))
     else:
         plan.gave_up = True
         logger.warning("Levelling gave up after %s passes; "
                        "the plan may contain a dependency cycle",
                        options.max_passes)
 
-    # The moves: everything whose dates differ from before, whether the
-    # engine picked it or a dragged successor - both are "what changed".
+    _record_moves(project, before, plan)
+    _record_unresolved(project, repo, plan)
+    plan.finish_after = _project_finish(project)
+
+    logger.info("Levelling: %s overloaded day(s), %s task(s) moved, "
+                "%s unresolved, %s skipped%s",
+                plan.overallocations_found, len(plan.moves),
+                len(plan.unresolved), len(plan.skipped),
+                "; gave up at the pass cap" if plan.gave_up else "")
+    return plan
+
+
+def _snapshot_positions(project: Project) -> Dict[str, tuple]:
+    """Every task's start and finish before levelling begins."""
+    return {task.id: (task.start_date, task.end_date)
+            for task in project.tasks}
+
+
+def _project_finish(project: Project) -> Optional[datetime]:
+    """The plan's last finish, or None for an empty plan."""
+    return max((task.end_date or task.start_date)
+               for task in project.tasks
+               if task.start_date is not None) if project.tasks else None
+
+
+def _level_one_pass(project: Project, options: LevelingOptions,
+                    summary_ids: Set[str], dead_days: Set[Tuple[str, date]],
+                    refused: Set[Tuple[str, str, date]],
+                    skipped_notes: Set[str],
+                    plan: LevelingPlan) -> str:
+    """
+    Move one suitable task for the earliest overloaded day.
+
+    The result is ``done`` when no overload remains outside the dead set,
+    and ``continuing`` otherwise; a pass that cannot move anything records
+    its day as dead so the outer loop does not revisit it forever.
+    """
+    over = _overallocated(project)
+    pending = [(entity_id, day)
+               for entity_id, days in over.items()
+               for day in days
+               if (entity_id, day) not in dead_days]
+    if not pending:
+        return 'done'
+
+    entity_id, day = min(pending, key=lambda pair: (pair[1], pair[0]))
+    candidates = _tasks_loading(project, entity_id, day, summary_ids)
+    analysis = project.schedule_analysis()  # recomputed post-move
+
+    if not _move_first_candidate(project, options, candidates, analysis,
+                                 entity_id, day, refused,
+                                 skipped_notes, plan):
+        dead_days.add((entity_id, day))
+    return 'continuing'
+
+
+def _move_first_candidate(project: Project, options: LevelingOptions,
+                          candidates: List[Task], analysis,
+                          entity_id: str, day: date,
+                          refused: Set[Tuple[str, str, date]],
+                          skipped_notes: Set[str],
+                          plan: LevelingPlan) -> bool:
+    """Try the ranked candidates until one accepts the clearing delay."""
+    for task in sorted(candidates,
+                       key=lambda item: _leveling_rank(
+                           item, analysis, options)):
+        if _move_candidate(project, options, task, analysis, entity_id,
+                           day, refused, skipped_notes, plan):
+            return True
+    return False
+
+
+def _leveling_rank(task: Task, analysis, options: LevelingOptions):
+    """Priority, late start, then float room - Project's Standard order."""
+    found = analysis.get(task.id)
+    free_room = 0
+    if found:
+        free_room = (found.free_float if options.within_free_float
+                     else found.total_float)
+    return (priority_rank(task.priority),
+            -(task.start_date or datetime.min).toordinal(),
+            -free_room)
+
+
+def _move_candidate(project: Project, options: LevelingOptions,
+                    task: Task, analysis, entity_id: str, day: date,
+                    refused: Set[Tuple[str, str, date]],
+                    skipped_notes: Set[str],
+                    plan: LevelingPlan) -> bool:
+    """Delay one candidate when locks and float permit it."""
+    key = (task.id, entity_id, day)
+    if key in refused:
+        return False
+    locked = _hard_locked(task)
+    if locked is not None:
+        note = f"{task.name}: skipped - {locked}"
+        if note not in skipped_notes:
+            skipped_notes.add(note)
+            plan.skipped.append(note)
+        refused.add(key)
+        return False
+
+    found = analysis.get(task.id)
+    room = 0
+    if found:
+        room = (found.free_float if options.within_free_float
+                else found.total_float)
+    cap, _blocker = _allowed_delay(project, task, max(room, 0), options)
+
+    # The delay that clears the day: the task must start on the first of
+    # its working days after it.
+    calendar = project.calendar_for(task)
+    clear_to = calendar.add_working_days(day, 2)
+    needed = calendar.working_days_between(task.start_date, clear_to) - 1
+    if needed <= 0:
+        needed = 1
+    if cap < needed:
+        # Cannot clear this day without breaking the cap; a partial move
+        # still covers it, so it buys nothing.
+        refused.add(key)
+        return False
+
+    if not _delay_task(project, task, needed):
+        refused.add(key)
+        return False
+    project.reschedule()
+    logger.info("Levelling delayed %r by %s working day(s) off %s "
+                "for %s (cap was %s)",
+                task.name, needed, day.isoformat(),
+                _entity_name(project.resource_repository, entity_id), cap)
+    return True
+
+
+def _record_moves(project: Project, before: Dict[str, tuple],
+                  plan: LevelingPlan) -> None:
+    """Record every task whose dates differ, picked or dragged."""
     for task in project.tasks:
         old_start, old_end = before.get(task.id, (None, None))
         if (task.start_date, task.end_date) == (old_start, old_end):
@@ -449,8 +505,10 @@ def level_resources(project: Project,
             delay_days=max(delay, 0),
         ))
 
-    # Whatever is still over capacity is the unresolved list - named with
-    # the advice Project gives rather than left as a bare number.
+
+def _record_unresolved(project: Project, repo: ResourceRepository,
+                       plan: LevelingPlan) -> None:
+    """Record whatever load remains beyond capacity."""
     remaining = _overallocated(project)
     for entity_id, days in remaining.items():
         for day, extra in sorted(days.items()):
@@ -461,18 +519,6 @@ def level_resources(project: Project,
                 detail="consider reassigning, or allow levelling "
                        "beyond float",
             ))
-
-    plan.finish_after = max((task.end_date or task.start_date)
-                            for task in project.tasks
-                            if task.start_date is not None) \
-        if project.tasks else None
-
-    logger.info("Levelling: %s overloaded day(s), %s task(s) moved, "
-                "%s unresolved, %s skipped%s",
-                plan.overallocations_found, len(plan.moves),
-                len(plan.unresolved), len(plan.skipped),
-                "; gave up at the pass cap" if plan.gave_up else "")
-    return plan
 
 
 def preview(project: Project,

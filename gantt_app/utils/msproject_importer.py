@@ -428,21 +428,7 @@ def _parse_dependencies(element: ET.Element,
 
 def _parse_tasks(root: ET.Element, calendar_ids: Dict[str, str],
                  base_calendar: WorkingCalendar) -> List[Task]:
-    """
-    Every task in the file, in outline order and with its parent attached.
-
-    DEVELOPMENT NOTES:
-    ------------------
-    Two passes. The first builds the tasks and records which MSPDI UID each
-    one came from; the second attaches the links, because a task may name a
-    predecessor that appears after it in the file and there is no ordering
-    rule saying otherwise.
-
-    Hierarchy comes off a stack indexed by outline level. A file that skips a
-    level - straight from 1 to 3, which Project does not write but other
-    tools do - attaches the task to the deepest open row above it rather than
-    being dropped.
-    """
+    """Every task in the file, in outline order and with its parent attached."""
     elements = []
     by_uid: Dict[str, str] = {}
     tasks: List[Task] = []
@@ -451,86 +437,22 @@ def _parse_tasks(root: ET.Element, calendar_ids: Dict[str, str],
     for element in root.findall('Tasks/Task'):
         if _child_text(element, 'IsNull') == '1':
             continue
-
-        # A task at outline level 0 is the project summary row, which is the
-        # plan itself rather than work in it
+        # Outline level 0 is the project summary row, not work in the plan.
         if _child_text(element, 'OutlineLevel') == '0':
             continue
 
-        raw_level = _child_text(element, 'OutlineLevel', '1')
-        try:
-            level = max(int(raw_level), 1)
-        except (TypeError, ValueError):
-            logger.warning("Task %r has an unreadable outline level %r; "
-                           "reading it as top level",
-                           _child_text(element, 'Name', 'unnamed'), raw_level)
-            level = 1
-
-        uid = _child_text(element, 'UID')
-        name = _child_text(element, 'Name') or 'Unnamed Task'
-        start = _parse_datetime(_child_text(element, 'Start'))
-        if start is None:
-            logger.warning("Task %r has no start date; it is not imported",
-                           name)
+        level = _outline_level(element)
+        parsed = _task_from_element(element, len(tasks), level,
+                                    base_calendar, calendar_ids)
+        if parsed is None:
             continue
-        start = datetime(start.year, start.month, start.day)
-
-        is_summary = _child_text(element, 'Summary') == '1'
-        duration_days = _parse_duration_days(_child_text(element, 'Duration'))
-        finish = _parse_datetime(_child_text(element, 'Finish'))
-        is_milestone = (_child_text(element, 'Milestone') == '1'
-                        or (duration_days == 0 and not is_summary))
-
-        end = start if is_milestone else _inclusive_end(start, finish)
-        if end is None and not is_milestone and duration_days:
-            calendar = base_calendar
-            end = calendar.add_working_days(start, max(duration_days - 1, 0))
+        task, uid = parsed
 
         del stack[level - 1:]
         parent = stack[-1] if stack else None
-
-        raw_progress = _child_text(element, 'PercentComplete', '0')
-        try:
-            progress = max(0, min(100, int(float(raw_progress))))
-        except (TypeError, ValueError):
-            logger.warning("Task %r has an unreadable percent complete %r; "
-                           "reading it as 0%%", name, raw_progress)
-            progress = 0
-
-        task = Task(
-            id=uid or str(len(tasks) + 1),
-            name=name,
-            start_date=start,
-            end_date=end,
-            progress=progress,
-            dependencies=[],
-            color=MILESTONE_COLOR if is_milestone else DEFAULT_COLOR,
-            task_type=_task_type(is_milestone, is_summary, level),
-            is_milestone=is_milestone,
-            parent_task_id=parent.id if parent else None,
-            priority=_parse_priority(_child_text(element, 'Priority')),
-            status=_parse_status(_child_text(element, 'Status')),
-            details=_child_text(element, 'Notes', '') or '',
-            calendar_id=calendar_ids.get(_child_text(element, 'CalendarUID')),
-            # Imported rows were drawn where they came from (issue #72)
-            show_in_timeline=True,
-        )
+        task.parent_task_id = parent.id if parent else None
         task.task_type = child_type_for(parent, task)
-
-        constraint = _child_text(element, 'ConstraintType')
-        constraint_date = _parse_datetime(_child_text(element,
-                                                      'ConstraintDate'))
-        # A Start No Earlier Than sitting on the task's own start says only
-        # "stay where you are", which the dates already say. Only a floor
-        # naming some other date is carrying information worth keeping, and it
-        # comes in as the SNET constraint it is (issue #32).
-        if (constraint == CONSTRAINT_START_NO_EARLIER_THAN
-                and constraint_date is not None
-                and constraint_date.date() != start.date()):
-            task.constraint_type = 'SNET'
-            task.constraint_date = datetime(constraint_date.year,
-                                            constraint_date.month,
-                                            constraint_date.day)
+        _apply_imported_constraint(task, element)
 
         if uid is not None:
             by_uid[uid] = task.id
@@ -538,14 +460,105 @@ def _parse_tasks(root: ET.Element, calendar_ids: Dict[str, str],
         stack.append(task)
         elements.append((task, element))
 
+    _link_imported_tasks(elements, by_uid)
+    return tasks
+
+
+def _outline_level(element) -> int:
+    """A task's outline level, unreadable values read as top level."""
+    raw_level = _child_text(element, 'OutlineLevel', '1')
+    try:
+        return max(int(raw_level), 1)
+    except (TypeError, ValueError):
+        logger.warning("Task %r has an unreadable outline level %r; "
+                       "reading it as top level",
+                       _child_text(element, 'Name', 'unnamed'), raw_level)
+        return 1
+
+
+def _task_from_element(element, position: int, level: int, base_calendar,
+                       calendar_ids: Dict[str, str]):
+    """Build one task and its MSPDI UID, or None when it has no start."""
+    uid = _child_text(element, 'UID')
+    name = _child_text(element, 'Name') or 'Unnamed Task'
+    start = _parse_datetime(_child_text(element, 'Start'))
+    if start is None:
+        logger.warning("Task %r has no start date; it is not imported", name)
+        return None
+    start = datetime(start.year, start.month, start.day)
+
+    is_summary = _child_text(element, 'Summary') == '1'
+    duration_days = _parse_duration_days(_child_text(element, 'Duration'))
+    finish = _parse_datetime(_child_text(element, 'Finish'))
+    is_milestone = (_child_text(element, 'Milestone') == '1'
+                    or (duration_days == 0 and not is_summary))
+    end = _imported_end(start, finish, duration_days, is_milestone,
+                        base_calendar)
+
+    task = Task(
+        id=uid or str(position + 1),
+        name=name,
+        start_date=start,
+        end_date=end,
+        progress=_imported_progress(element, name),
+        dependencies=[],
+        color=MILESTONE_COLOR if is_milestone else DEFAULT_COLOR,
+        task_type=_task_type(is_milestone, is_summary, level),
+        is_milestone=is_milestone,
+        parent_task_id=None,
+        priority=_parse_priority(_child_text(element, 'Priority')),
+        status=_parse_status(_child_text(element, 'Status')),
+        details=_child_text(element, 'Notes', '') or '',
+        calendar_id=calendar_ids.get(_child_text(element, 'CalendarUID')),
+        # Imported rows were drawn where they came from (issue #72)
+        show_in_timeline=True,
+    )
+    return task, uid
+
+
+def _imported_end(start, finish, duration_days, is_milestone: bool,
+                  base_calendar):
+    """The inclusive finish an MSPDI task describes."""
+    end = start if is_milestone else _inclusive_end(start, finish)
+    if end is None and not is_milestone and duration_days:
+        end = base_calendar.add_working_days(start, max(duration_days - 1, 0))
+    return end
+
+
+def _imported_progress(element, name: str) -> int:
+    """Percent complete clamped to 0..100, unreadable as zero."""
+    raw_progress = _child_text(element, 'PercentComplete', '0')
+    try:
+        return max(0, min(100, int(float(raw_progress))))
+    except (TypeError, ValueError):
+        logger.warning("Task %r has an unreadable percent complete %r; "
+                       "reading it as 0%%", name, raw_progress)
+        return 0
+
+
+def _apply_imported_constraint(task: Task, element) -> None:
+    """Carry a meaningful Start No Earlier Than constraint onto a task."""
+    constraint = _child_text(element, 'ConstraintType')
+    constraint_date = _parse_datetime(_child_text(element, 'ConstraintDate'))
+    # A SNET on the task's own start only repeats the dates; one naming
+    # another date is information worth keeping (issue #32).
+    if (constraint == CONSTRAINT_START_NO_EARLIER_THAN
+            and constraint_date is not None
+            and constraint_date.date() != task.start_date.date()):
+        task.constraint_type = 'SNET'
+        task.constraint_date = datetime(constraint_date.year,
+                                        constraint_date.month,
+                                        constraint_date.day)
+
+
+def _link_imported_tasks(elements, by_uid: Dict[str, str]) -> None:
+    """Attach predecessor links once every UID has been seen."""
     for task, element in elements:
         for link in _parse_dependencies(element, by_uid):
             if link['task_id'] == task.id:
                 continue
             task.add_dependency(link['task_id'], dep_type=link['dep_type'],
                                 hardness=link['hardness'], lag=link['lag'])
-
-    return tasks
 
 
 # ---------------------------------------------------------------------------

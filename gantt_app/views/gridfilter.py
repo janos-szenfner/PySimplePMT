@@ -88,120 +88,143 @@ ALERT_NONE = '(none)'
 
 
 def column_value(task, column: str, project, context: Dict = None):
-    """
-    The value a grid cell carries, in its own type.
-
-    PARAMETERS:
-    -----------
-    task : Task
-        The row being read.
-    column : str
-        A grid column name - 'Task Name' for the tree column.
-    project : Project
-        The plan, for the questions a task cannot answer alone: its
-        outline level, the calendar name it resolves to, the numbers its
-        predecessors are shown as.
-    context : Dict, optional
-        Worked out once per filtering rather than once per row: 'variances'
-        the baseline compare answers, 'conflicts' the at-risk ids the
-        Alert column flags, 'numbers' the display ids.
-
-    RETURNS:
-    --------
-    A str for text and choice columns, a number for number columns, a
-    datetime for date columns. None where the cell is empty.
-    """
+    """The value a grid cell carries, in its own type."""
     context = context or {}
+    simple = _simple_column_value(task, column)
+    if simple is not _MISSING:
+        return simple
+
+    if column in ('Summary', 'Late'):
+        return _flag_column_value(task, column, project, context)
+    if column in ('Resources', 'Alert', 'Task Calendar', 'Dependencies',
+                  'Outline', 'Duration'):
+        return _project_column_value(task, column, project, context)
+    return _baseline_column_value(task, column, context)
+
+
+_MISSING = object()
+
+
+def _simple_column_value(task, column: str):
+    """The grid values read straight from the task, or _MISSING."""
+    value = _identity_column_value(task, column)
+    if value is not _MISSING:
+        return value
+    return _schedule_column_value(task, column)
+
+
+def _identity_column_value(task, column: str):
+    """The task's descriptive text and type columns, or _MISSING."""
     if column == TASK_NAME_COLUMN:
         return task.name or ''
     if column == 'Label':
         return getattr(task, 'label', '') or ''
     if column == 'Type':
-        # A milestone is a flagged Task (issue #73): the grid's Type cell
-        # shows Task, but a filter asking for milestones by type should
-        # still find them - as saved queries already do.
+        # A milestone is a flagged Task (issue #73): filtering by type
+        # still finds them.
         return 'Milestone' if task.effective_milestone \
             else (task.task_type or '')
     if column == 'Status':
         return task.status or ''
     if column == 'Milestone':
         return 'Yes' if task.effective_milestone else 'No'
+    return _MISSING
+
+
+def _schedule_column_value(task, column: str):
+    """The task's date, progress and deadline columns, or _MISSING."""
+    values = {
+        'Deadline': getattr(task, 'deadline', None),
+        'Progress': task.progress,
+        'Start': task.start_date,
+        'End': task.end_date,
+    }
+    return values.get(column, _MISSING)
+
+
+def _flag_column_value(task, column: str, project, context: Dict):
+    """The Yes/No answer of a computed flag column."""
     if column == 'Summary':
-        # A row holding children is a summary whatever its type says; a
-        # Phase qualifies even before it has any, the way the task list
-        # draws it as a container.
         summaries = context.get('summaries')
         if summaries is None and project is not None:
             summaries = project.get_summary_task_ids()
             context['summaries'] = summaries
         return ('Yes' if task.is_container or task.id in (summaries or ())
                 else 'No')
-    if column == 'Late':
-        # The same set the Highlight menu's Late Tasks paints: constraint
-        # and deadline trouble, plus work whose finish is already past.
-        late = context.get('late')
-        if late is None and project is not None:
-            late = project.late_task_ids()
-            context['late'] = late
-        return 'Yes' if task.id in (late or ()) else 'No'
-    if column == 'Deadline':
-        return getattr(task, 'deadline', None)
+
+    late = context.get('late')
+    if late is None and project is not None:
+        late = project.late_task_ids()
+        context['late'] = late
+    return 'Yes' if task.id in (late or ()) else 'No'
+
+
+def _project_column_value(task, column: str, project, context: Dict):
+    """A grid value answered with the project's help."""
     if column == 'Resources':
-        if project is None:
-            return ''
-        return ", ".join(project.task_resource_names(task))
+        return _resources_column_value(task, project)
     if column == 'Alert':
-        conflicts = context.get('conflicts')
-        if conflicts is None and project is not None:
-            # Worked out once and handed back through the context, so a
-            # plan filtered on Alert does not recompute it per row.
-            conflicts = project.tasks_in_conflict()
-            context['conflicts'] = conflicts
-        return ALERT_MARK if task.id in (conflicts or ()) else ''
+        return _alert_column_value(task, project, context)
     if column == 'Task Calendar':
-        named = project.calendars.get(getattr(task, 'calendar_id', None))
-        return named.name if named is not None else PROJECT_DEFAULT_LABEL
+        return _task_calendar_column_value(task, project)
     if column == 'Dependencies':
-        numbers = context.get('numbers')
-        if numbers is None and project is not None:
-            numbers = project.display_ids()
-        return format_links(task.dependencies, numbers or {})
+        return _dependencies_column_value(task, project, context)
     if column == 'Outline':
         return project.outline_level(task.id) if project is not None else 1
-    if column == 'Duration':
-        if task.is_container and project is not None:
-            return project.working_duration(task)
-        return task.duration_days
-    if column == 'Progress':
-        return task.progress
-    if column == 'Start':
-        return task.start_date
-    if column == 'End':
-        return task.end_date
+    if task.is_container and project is not None:
+        return project.working_duration(task)
+    return task.duration_days
 
+
+def _resources_column_value(task, project) -> str:
+    """The resource names assigned to a row."""
+    if project is None:
+        return ''
+    return ", ".join(project.task_resource_names(task))
+
+
+def _alert_column_value(task, project, context: Dict) -> str:
+    """The warning mark a scheduling-conflict row carries."""
+    conflicts = context.get('conflicts')
+    if conflicts is None and project is not None:
+        conflicts = project.tasks_in_conflict()
+        context['conflicts'] = conflicts
+    return ALERT_MARK if task.id in (conflicts or ()) else ''
+
+
+def _task_calendar_column_value(task, project) -> str:
+    """The display name of the calendar a task follows."""
+    named = project.calendars.get(getattr(task, 'calendar_id', None))
+    return named.name if named is not None else PROJECT_DEFAULT_LABEL
+
+
+def _dependencies_column_value(task, project, context: Dict) -> str:
+    """The predecessor text a row carries, in display numbering."""
+    numbers = context.get('numbers')
+    if numbers is None and project is not None:
+        numbers = project.display_ids()
+    return format_links(task.dependencies, numbers or {})
+
+
+def _baseline_column_value(task, column: str, context: Dict):
+    """The baseline or variance value one baseline column carries."""
     variance = (context.get('variances') or {}).get(task.id)
-    if column == 'Baseline Start':
-        return variance.baseline_start if variance is not None else None
-    if column == 'Baseline Finish':
-        return variance.baseline_finish if variance is not None else None
-    if column == 'Start Variance':
-        return variance.start_variance_days if variance is not None else None
-    if column == 'Finish Variance':
-        return variance.finish_variance_days if variance is not None else None
-    if column == 'Baseline Duration':
-        return variance.baseline_duration if variance is not None else None
-    if column == 'Duration Variance':
-        return variance.duration_variance_days if variance is not None else None
-    if column == 'Baseline Work':
-        return variance.baseline_work if variance is not None else None
-    if column == 'Work Variance':
-        return variance.work_variance_hours if variance is not None else None
-    if column == 'Baseline Cost':
-        return variance.baseline_cost if variance is not None else None
-    if column == 'Cost Variance':
-        return variance.cost_variance if variance is not None else None
-    return None
-
+    if variance is None:
+        return None
+    attributes = {
+        'Baseline Start': 'baseline_start',
+        'Baseline Finish': 'baseline_finish',
+        'Start Variance': 'start_variance_days',
+        'Finish Variance': 'finish_variance_days',
+        'Baseline Duration': 'baseline_duration',
+        'Duration Variance': 'duration_variance_days',
+        'Baseline Work': 'baseline_work',
+        'Work Variance': 'work_variance_hours',
+        'Baseline Cost': 'baseline_cost',
+        'Cost Variance': 'cost_variance',
+    }
+    attribute = attributes.get(column)
+    return getattr(variance, attribute) if attribute is not None else None
 
 def choice_values(project, column: str, context: Dict = None) -> list:
     """
@@ -267,31 +290,49 @@ def row_matches(task, column: str, spec, project,
     kind = COLUMN_KIND.get(column)
     value = column_value(task, column, project, context)
 
+    return _row_kind_matches(kind, value, spec)
+
+
+def _row_kind_matches(kind: str, value, spec) -> bool:
+    """Whether one typed cell value passes its column's spec."""
     if kind == 'text':
         return spec['text'].strip().lower() in str(value or '').lower()
     if kind == 'number':
-        if value is None:
-            return False
-        lower, upper = spec.get('min'), spec.get('max')
-        if lower is not None and value < lower:
-            return False
-        if upper is not None and value > upper:
-            return False
-        return True
+        return _within_optional_bounds(value, spec.get('min'), spec.get('max'))
     if kind == 'date':
-        if value is None:
-            return False
-        day = as_date(value)
-        lower, upper = spec.get('from'), spec.get('to')
-        if lower is not None and day < as_date(lower):
-            return False
-        if upper is not None and day > as_date(upper):
-            return False
-        return True
+        return _date_row_matches(value, spec)
     if kind == 'choice':
-        shown = ALERT_NONE if value == '' else value
-        return shown in {ALERT_NONE if v == '' else v
-                         for v in spec.get('allowed', ())}
+        return _choice_row_matches(value, spec)
+    return True
+
+
+def _date_row_matches(value, spec) -> bool:
+    """Whether a date cell passes the optional from/to bounds."""
+    if value is None:
+        return False
+    lower = spec.get('from')
+    upper = spec.get('to')
+    return _within_optional_bounds(
+        as_date(value),
+        as_date(lower) if lower is not None else None,
+        as_date(upper) if upper is not None else None)
+
+
+def _choice_row_matches(value, spec) -> bool:
+    """Whether a fixed-set cell is among the ticked values."""
+    shown = ALERT_NONE if value == '' else value
+    return shown in {ALERT_NONE if v == '' else v
+                     for v in spec.get('allowed', ())}
+
+
+def _within_optional_bounds(value, lower, upper) -> bool:
+    """Whether a value lies inside bounds that may be absent."""
+    if value is None:
+        return False
+    if lower is not None and value < lower:
+        return False
+    if upper is not None and value > upper:
+        return False
     return True
 
 
@@ -452,35 +493,49 @@ def rule_matches(task, rule: Dict, project,
         return empty if test == 'is_empty' else not empty
 
     if kind == 'text':
-        text = str(value or '')
-        wanted = _rule_value(rule)
-        if test == 'contains':
-            return wanted.lower() in text.lower()
-        if test == 'does_not_contain':
-            return wanted.lower() not in text.lower()
-        # Equals and its negative take MS Project's wildcards: * any run
-        # of characters, ? one character. A pattern without them is a
-        # plain case-insensitive equality.
-        matched = fnmatch.fnmatchcase(text.lower(), wanted.lower())
-        return matched if test == 'equals' else not matched
-
+        return _rule_text_matches(value, test, _rule_value(rule))
     if kind == 'choice':
-        shown = ALERT_NONE if value == '' else str(value or '')
-        if test in ('is_one_of', 'not_one_of'):
-            # The saved shape is a list; a comma-joined string is read the
-            # same, so a hand-edited file still works.
-            wanted = rule.get('value')
-            if isinstance(wanted, str):
-                wanted = [v.strip() for v in wanted.split(',')]
-            inside = shown in (wanted or [])
-            return inside if test == 'is_one_of' else not inside
-        matched = shown == _rule_value(rule)
-        return matched if test == 'equals' else not matched
+        return _rule_choice_matches(value, test, rule)
 
     # Number and date share the shape: compare the cell's typed value
     # against the rule's parsed bound(s).
     if value is None:
         return False
+    bounds = _rule_typed_bounds(value, kind, test, rule)
+    if bounds is None:
+        return False
+    point, lower, upper = bounds
+    return _rule_scalar_matches(point, test, lower, upper)
+
+
+def _rule_text_matches(value, test: str, wanted: str) -> bool:
+    """Whether a text cell passes a named-filter rule."""
+    text = str(value or '')
+    if test == 'contains':
+        return wanted.lower() in text.lower()
+    if test == 'does_not_contain':
+        return wanted.lower() not in text.lower()
+    # Equals and its negative take MS Project's wildcards: * any run of
+    # characters, ? one character.
+    matched = fnmatch.fnmatchcase(text.lower(), wanted.lower())
+    return matched if test == 'equals' else not matched
+
+
+def _rule_choice_matches(value, test: str, rule: Dict) -> bool:
+    """Whether a fixed-set cell passes a named-filter rule."""
+    shown = ALERT_NONE if value == '' else str(value or '')
+    if test in ('is_one_of', 'not_one_of'):
+        wanted = rule.get('value')
+        if isinstance(wanted, str):
+            wanted = [v.strip() for v in wanted.split(',')]
+        inside = shown in (wanted or [])
+        return inside if test == 'is_one_of' else not inside
+    matched = shown == _rule_value(rule)
+    return matched if test == 'equals' else not matched
+
+
+def _rule_typed_bounds(value, kind: str, test: str, rule: Dict):
+    """A cell and a rule's bounds as comparable numbers or dates."""
     if kind == 'number':
         try:
             point = float(value)
@@ -488,31 +543,34 @@ def rule_matches(task, rule: Dict, project,
             upper = (float(_rule_value(rule, 'value2'))
                      if test in TWO_VALUE_TESTS else None)
         except (TypeError, ValueError):
-            return False
-    else:
-        point = as_date(value)
-        lower = parse_date(_rule_value(rule))
-        upper = (parse_date(_rule_value(rule, 'value2'))
-                 if test in TWO_VALUE_TESTS else None)
-        if lower is not None:
-            lower = as_date(lower)
-        if upper is not None:
-            upper = as_date(upper)
-        if lower is None or (test in TWO_VALUE_TESTS and upper is None):
-            return False
+            return None
+        return point, lower, upper
 
-    if test == 'equals':
-        return point == lower
-    if test == 'does_not_equal':
-        return point != lower
-    if test == 'lt':
-        return point < lower
-    if test == 'lte':
-        return point <= lower
-    if test == 'gt':
-        return point > lower
-    if test == 'gte':
-        return point >= lower
+    point = as_date(value)
+    lower = parse_date(_rule_value(rule))
+    upper = (parse_date(_rule_value(rule, 'value2'))
+             if test in TWO_VALUE_TESTS else None)
+    if lower is not None:
+        lower = as_date(lower)
+    if upper is not None:
+        upper = as_date(upper)
+    if lower is None or (test in TWO_VALUE_TESTS and upper is None):
+        return None
+    return point, lower, upper
+
+
+def _rule_scalar_matches(point, test: str, lower, upper) -> bool:
+    """Whether a typed point passes a comparison or range rule."""
+    comparisons = {
+        'equals': point == lower,
+        'does_not_equal': point != lower,
+        'lt': point < lower,
+        'lte': point <= lower,
+        'gt': point > lower,
+        'gte': point >= lower,
+    }
+    if test in comparisons:
+        return comparisons[test]
     inside = lower <= point <= upper
     return inside if test == 'within' else not inside
 
@@ -610,55 +668,55 @@ def specs_to_rules(filters: Dict, project=None) -> list:
     """
     rules = []
     for column, spec in (filters or {}).items():
-        kind = COLUMN_KIND.get(column)
-        if spec is None:
-            continue
-        if kind == 'text':
-            text = (spec.get('text') or '').strip()
-            if len(text) >= TEXT_MIN:
-                rules.append({'field': column, 'test': 'contains',
-                              'value': text})
-        elif kind == 'number':
-            lower, upper = spec.get('min'), spec.get('max')
-            if lower is not None and upper is not None:
-                rules.append({'field': column, 'test': 'within',
-                              'value': str(lower), 'value2': str(upper)})
-            elif lower is not None:
-                rules.append({'field': column, 'test': 'gte',
-                              'value': str(lower)})
-            elif upper is not None:
-                rules.append({'field': column, 'test': 'lte',
-                              'value': str(upper)})
-        elif kind == 'date':
-            lower, upper = spec.get('from'), spec.get('to')
-            stamp = lambda d: d.strftime(DATE_FORMAT)
-            if lower is not None and upper is not None:
-                rules.append({'field': column, 'test': 'within',
-                              'value': stamp(lower), 'value2': stamp(upper)})
-            elif lower is not None:
-                rules.append({'field': column, 'test': 'gte',
-                              'value': stamp(lower)})
-            elif upper is not None:
-                rules.append({'field': column, 'test': 'lte',
-                              'value': stamp(upper)})
-        elif kind == 'choice':
-            allowed = spec.get('allowed')
-            if allowed is None:
-                continue
-            present = (set(choice_values(project, column))
-                       if project is not None else None)
-            if present is not None and set(allowed) == present:
-                continue
-            # One rule carrying the whole set: "Type is one of Task,
-            # Milestone" - the flat And/Or chain cannot say "(this or
-            # that) and (those)", and it does not have to.
-            rules.append({'field': column, 'test': 'is_one_of',
-                          'value': sorted(str(v) for v in allowed)})
+        if spec is not None:
+            rules.extend(_spec_to_rules(column, spec, project))
     # Every rule after the first joins with 'and' - the first row's join
     # is read but ignored, the way MS Project's is.
     for rule in rules:
         rule['join'] = 'and'
     return rules
+
+
+def _spec_to_rules(column: str, spec, project) -> list:
+    """One column filter spec as zero or more definition rules."""
+    kind = COLUMN_KIND.get(column)
+    if kind == 'text':
+        text = (spec.get('text') or '').strip()
+        return ([{'field': column, 'test': 'contains', 'value': text}]
+                if len(text) >= TEXT_MIN else [])
+    if kind == 'number':
+        return _range_spec_rules(column, spec.get('min'), spec.get('max'), str)
+    if kind == 'date':
+        stamp = lambda d: d.strftime(DATE_FORMAT)
+        return _range_spec_rules(column, spec.get('from'), spec.get('to'), stamp)
+    if kind == 'choice':
+        return _choice_spec_rules(column, spec, project)
+    return []
+
+
+def _range_spec_rules(column: str, lower, upper, stamp) -> list:
+    """A numeric or date range spec as its definition rule."""
+    if lower is not None and upper is not None:
+        return [{'field': column, 'test': 'within',
+                 'value': stamp(lower), 'value2': stamp(upper)}]
+    if lower is not None:
+        return [{'field': column, 'test': 'gte', 'value': stamp(lower)}]
+    if upper is not None:
+        return [{'field': column, 'test': 'lte', 'value': stamp(upper)}]
+    return []
+
+
+def _choice_spec_rules(column: str, spec, project) -> list:
+    """A checklist spec as one set-membership rule, unless it selects all."""
+    allowed = spec.get('allowed')
+    if allowed is None:
+        return []
+    present = (set(choice_values(project, column))
+               if project is not None else None)
+    if present is not None and set(allowed) == present:
+        return []
+    return [{'field': column, 'test': 'is_one_of',
+             'value': sorted(str(v) for v in allowed)}]
 
 
 def field_name_for_query(column: str) -> str:
@@ -690,36 +748,130 @@ def specs_to_query(filters: Dict, project=None) -> str:
     for column, spec in (filters or {}).items():
         if spec is None or not filter_is_active(column, spec, project):
             continue
-        kind = COLUMN_KIND.get(column)
-        name = field_name_for_query(column)
-        if kind == 'text':
-            parts.append(f'{name} ~ "{spec["text"].strip()}"')
-        elif kind == 'number':
-            lower, upper = spec.get('min'), spec.get('max')
-            if lower is not None and upper is not None:
-                parts.append(f'{name} within {lower}, {upper}')
-            elif lower is not None:
-                parts.append(f'{name} >= {lower}')
-            else:
-                parts.append(f'{name} <= {upper}')
-        elif kind == 'date':
-            lower, upper = spec.get('from'), spec.get('to')
-            stamp = lambda d: d.strftime(DATE_FORMAT)
-            if lower is not None and upper is not None:
-                parts.append(f'{name} within {stamp(lower)}, '
-                             f'{stamp(upper)}')
-            elif lower is not None:
-                parts.append(f'{name} >= {stamp(lower)}')
-            else:
-                parts.append(f'{name} <= {stamp(upper)}')
-        elif kind == 'choice':
-            allowed = sorted(str(v) for v in spec.get('allowed', ()))
-            if len(allowed) == 1:
-                parts.append(f'{name} = "{allowed[0]}"')
-            else:
-                parts.append(f"{name} in ("
-                             + ", ".join(f'"{v}"' for v in allowed) + ")")
+        parts.append(_spec_query_part(column, spec))
     return ' and '.join(parts)
+
+
+def _spec_query_part(column: str, spec) -> str:
+    """One active column filter written in query language."""
+    kind = COLUMN_KIND.get(column)
+    name = field_name_for_query(column)
+    if kind == 'text':
+        return f'{name} ~ "{spec["text"].strip()}"'
+    if kind == 'number':
+        return _range_query_part(name, spec.get('min'), spec.get('max'), str)
+    if kind == 'date':
+        stamp = lambda d: d.strftime(DATE_FORMAT)
+        return _range_query_part(name, spec.get('from'), spec.get('to'), stamp)
+
+    allowed = sorted(str(v) for v in spec.get('allowed', ()))
+    if len(allowed) == 1:
+        return f'{name} = "{allowed[0]}"'
+    return (f"{name} in ("
+            + ", ".join(f'"{v}"' for v in allowed) + ")")
+
+
+def _range_query_part(name: str, lower, upper, stamp) -> str:
+    """A one- or two-ended range written in query language."""
+    if lower is not None and upper is not None:
+        return f'{name} within {stamp(lower)}, {stamp(upper)}'
+    if lower is not None:
+        return f'{name} >= {stamp(lower)}'
+    return f'{name} <= {stamp(upper)}'
+
+
+def _flat_and_conditions(tree):
+    """A query tree as flat conditions, or None when it is not a flat AND."""
+    if tree[0] in ('or', 'not'):
+        return None
+    if tree[0] != 'and':
+        return [tree]
+
+    conditions = tree[1]
+    # A chain of ands nests left-deep: flatten it.
+    while conditions and conditions[0][0] == 'and':
+        conditions = conditions[0][1] + conditions[1:]
+    if any(c[0] in ('and', 'or', 'not') for c in conditions):
+        return None
+    return conditions
+
+
+def _present_choice_values(project) -> Dict:
+    """Canonical fixed-set values by field, lower-case keyed."""
+    present = {}
+    if project is None:
+        return present
+    for field_name in FILTER_FIELDS:
+        if COLUMN_KIND.get(field_name) == 'choice':
+            present[field_name] = {
+                str(v).lower(): v
+                for v in choice_values(project, field_name)}
+    return present
+
+
+def _condition_to_spec(field: str, test: str, values, project, present):
+    """One query condition as a Basic-tab spec, or None when inexpressible."""
+    kind = COLUMN_KIND.get(field)
+    if kind == 'text':
+        return {'text': values[0]} if test == 'contains' else None
+    if kind == 'number':
+        return _number_condition_spec(test, values)
+    if kind == 'date':
+        return _date_condition_spec(test, values)
+    if kind == 'choice':
+        return _choice_condition_spec(field, test, values, project, present)
+    return None
+
+
+def _number_condition_spec(test: str, values):
+    """A numeric condition as a min/max spec."""
+    spec = {'min': None, 'max': None}
+    if test == 'equals':
+        return {'min': float(values[0]), 'max': float(values[0])}
+    if test == 'within':
+        return {'min': float(values[0]), 'max': float(values[1])}
+    if test == 'gte':
+        spec['min'] = float(values[0])
+    elif test == 'lte':
+        spec['max'] = float(values[0])
+    else:
+        return None
+    return spec
+
+
+def _date_condition_spec(test: str, values):
+    """A date condition as a from/to spec."""
+    days = [parse_date(v) for v in values]
+    if any(d is None for d in days):
+        return None
+    spec = {'from': None, 'to': None}
+    if test == 'equals':
+        return {'from': days[0], 'to': days[0]}
+    if test == 'within':
+        return {'from': days[0], 'to': days[1]}
+    if test == 'gte':
+        spec['from'] = days[0]
+    elif test == 'lte':
+        spec['to'] = days[0]
+    else:
+        return None
+    return spec
+
+
+def _choice_condition_spec(field: str, test: str, values, project, present):
+    """A fixed-set condition as a checklist spec."""
+    canonical = [present.get(field, {}).get(
+        str(v).strip().lower(), str(v).strip())
+        for v in values]
+    if test == 'equals':
+        return {'allowed': {canonical[0]}}
+    if test == 'in':
+        return {'allowed': set(canonical)}
+    if test in ('not_equals', 'not_in') and project is not None:
+        # A whitelist only: "not X" is "everything but X".
+        excluded = {canonical[0]} if test == 'not_equals' else set(canonical)
+        return {'allowed': set(present.get(field, ())) - excluded}
+    return None
 
 
 def query_to_specs(text: str, project=None) -> Optional[Dict]:
@@ -741,87 +893,21 @@ def query_to_specs(text: str, project=None) -> Optional[Dict]:
         return None
     if tree is None:
         return {}
-    conditions = [tree] if tree[0] not in ('and', 'or', 'not') else None
-    if tree[0] == 'and':
-        conditions = tree[1]
-        # A chain of ands nests left-deep: flatten it.
-        while conditions and conditions[0][0] == 'and':
-            conditions = conditions[0][1] + conditions[1:]
+    conditions = _flat_and_conditions(tree)
     if conditions is None:
-        return None
-    if any(c[0] in ('and', 'or', 'not') for c in conditions):
         return None
 
     specs = {}
-    # A fixed-set value is canonicalized against what the plan carries,
-    # so "in progress" lands on "In Progress" in the checklist.
-    present = {}
-    if project is not None:
-        for field_name in FILTER_FIELDS:
-            if COLUMN_KIND.get(field_name) == 'choice':
-                present[field_name] = {
-                    str(v).lower(): v
-                    for v in choice_values(project, field_name)}
+    present = _present_choice_values(project)
 
     try:
         for field, test, values, _pos in conditions:
-            kind = COLUMN_KIND.get(field)
             if field in specs:
                 return None  # two conditions on one column - can't show
-            if kind == 'text':
-                if test != 'contains':
-                    return None
-                specs[field] = {'text': values[0]}
-            elif kind == 'number':
-                spec = {'min': None, 'max': None}
-                if test == 'equals':
-                    spec = {'min': float(values[0]),
-                            'max': float(values[0])}
-                elif test == 'within':
-                    spec = {'min': float(values[0]),
-                            'max': float(values[1])}
-                elif test == 'gte':
-                    spec['min'] = float(values[0])
-                elif test == 'lte':
-                    spec['max'] = float(values[0])
-                else:
-                    return None
-                specs[field] = spec
-            elif kind == 'date':
-                days = [parse_date(v) for v in values]
-                if any(d is None for d in days):
-                    return None
-                spec = {'from': None, 'to': None}
-                if test == 'equals':
-                    spec = {'from': days[0], 'to': days[0]}
-                elif test == 'within':
-                    spec = {'from': days[0], 'to': days[1]}
-                elif test == 'gte':
-                    spec['from'] = days[0]
-                elif test == 'lte':
-                    spec['to'] = days[0]
-                else:
-                    return None
-                specs[field] = spec
-            elif kind == 'choice':
-                canonical = [present.get(field, {}).get(
-                    str(v).strip().lower(), str(v).strip())
-                    for v in values]
-                if test == 'equals':
-                    specs[field] = {'allowed': {canonical[0]}}
-                elif test == 'in':
-                    specs[field] = {'allowed': set(canonical)}
-                elif test in ('not_equals', 'not_in') \
-                        and project is not None:
-                    # A whitelist only: "not X" is "everything but X".
-                    excluded = {canonical[0]} if test == 'not_equals' \
-                        else set(canonical)
-                    specs[field] = {
-                        'allowed': set(present.get(field, ())) - excluded}
-                else:
-                    return None
-            else:
+            spec = _condition_to_spec(field, test, values, project, present)
+            if spec is None:
                 return None
+            specs[field] = spec
     except (ValueError, IndexError):
         return None
     return specs
@@ -1258,32 +1344,43 @@ class GridFilterDialog(ctk.CTkToplevel):
     def _fill_sections(self, specs: Dict):
         """Refill the Basic tab's controls from a spec dict."""
         for column, control in self._controls.items():
-            kind = control[0]
-            spec = (specs or {}).get(column)
-            if kind == 'text':
-                control[1].delete(0, 'end')
-                if spec:
-                    control[1].insert(0, spec.get('text', ''))
-            elif kind == 'number':
-                control[1].delete(0, 'end')
-                control[2].delete(0, 'end')
-                if spec:
-                    if spec.get('min') is not None:
-                        control[1].insert(0, str(spec['min']))
-                    if spec.get('max') is not None:
-                        control[2].insert(0, str(spec['max']))
-            elif kind == 'date':
-                control[1].delete(0, 'end')
-                control[2].delete(0, 'end')
-                if spec:
-                    if spec.get('from') is not None:
-                        control[1].set_date(spec['from'])
-                    if spec.get('to') is not None:
-                        control[2].set_date(spec['to'])
-            elif kind == 'choice':
-                allowed = set(spec['allowed']) if spec else None
-                for value, var in control[1]:
-                    var.set(allowed is None or value in allowed)
+            self._fill_control(control, (specs or {}).get(column))
+
+    def _fill_control(self, control, spec) -> None:
+        """Refill one column's control set from its spec."""
+        kind = control[0]
+        if kind == 'text':
+            control[1].delete(0, 'end')
+            if spec:
+                control[1].insert(0, spec.get('text', ''))
+        elif kind == 'number':
+            self._fill_range_entries(control, spec, 'min', 'max')
+        elif kind == 'date':
+            self._fill_range_entries(control, spec, 'from', 'to', dates=True)
+        elif kind == 'choice':
+            allowed = set(spec['allowed']) if spec else None
+            for value, var in control[1]:
+                var.set(allowed is None or value in allowed)
+
+    @staticmethod
+    def _fill_range_entries(control, spec, lower_key, upper_key,
+                            dates: bool = False) -> None:
+        """Refill a pair of range controls from its spec."""
+        lower, upper = control[1], control[2]
+        lower.delete(0, 'end')
+        upper.delete(0, 'end')
+        if not spec:
+            return
+        if spec.get(lower_key) is not None:
+            if dates:
+                lower.set_date(spec[lower_key])
+            else:
+                lower.insert(0, str(spec[lower_key]))
+        if spec.get(upper_key) is not None:
+            if dates:
+                upper.set_date(spec[upper_key])
+            else:
+                upper.insert(0, str(spec[upper_key]))
 
     def _build_section(self, column: str, spec):
         """One column's controls: a caption, then the kind's widgets."""
@@ -1296,60 +1393,73 @@ class GridFilterDialog(ctk.CTkToplevel):
         ).pack(anchor="w")
 
         if kind == 'text':
-            entry = ctk.CTkEntry(section, placeholder_text="contains...",
-                                 width=280)
-            entry.pack(anchor="w", pady=2)
-            if spec:
-                entry.insert(0, spec.get('text', ''))
-            entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
-            self._controls[column] = ('text', entry)
-
+            self._build_text_control(column, section, spec)
         elif kind == 'number':
-            row = ctk.CTkFrame(section, fg_color="transparent")
-            row.pack(anchor="w", pady=2)
-            lower = ctk.CTkEntry(row, placeholder_text="from", width=110)
-            lower.pack(side="left")
-            ctk.CTkLabel(row, text=" to ").pack(side="left")
-            upper = ctk.CTkEntry(row, placeholder_text="to", width=110)
-            upper.pack(side="left")
-            if spec:
-                if spec.get('min') is not None:
-                    lower.insert(0, str(spec['min']))
-                if spec.get('max') is not None:
-                    upper.insert(0, str(spec['max']))
-            for entry in (lower, upper):
-                entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
-            self._controls[column] = ('number', lower, upper)
-
+            self._build_number_control(column, section, spec)
         elif kind == 'date':
-            row = ctk.CTkFrame(section, fg_color="transparent")
-            row.pack(anchor="w", pady=2)
-            lower = DateEntry(row)
-            lower.pack(side="left")
-            ctk.CTkLabel(row, text=" to ").pack(side="left")
-            upper = DateEntry(row)
-            upper.pack(side="left")
-            if spec:
-                if spec.get('from') is not None:
-                    lower.set_date(spec['from'])
-                if spec.get('to') is not None:
-                    upper.set_date(spec['to'])
-            self._controls[column] = ('date', lower, upper)
-
+            self._build_date_control(column, section, spec)
         elif kind == 'choice':
-            present = self._values(column)
-            allowed = (set(spec['allowed']) if spec
-                       and spec.get('allowed') is not None else set(present))
-            ticks = []
-            for value in present:
-                var = ctk.BooleanVar(value=value in allowed)
-                ctk.CTkCheckBox(
-                    section, text=str(value), variable=var,
-                    checkbox_width=18, checkbox_height=18,
-                    font=ctk.CTkFont(size=12),
-                ).pack(anchor="w", padx=8)
-                ticks.append((value, var))
-            self._controls[column] = ('choice', ticks)
+            self._build_choice_control(column, section, spec)
+
+    def _build_text_control(self, column, section, spec) -> None:
+        """Build a contains-text filter control."""
+        entry = ctk.CTkEntry(section, placeholder_text="contains...",
+                             width=280)
+        entry.pack(anchor="w", pady=2)
+        if spec:
+            entry.insert(0, spec.get('text', ''))
+        entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
+        self._controls[column] = ('text', entry)
+
+    def _build_number_control(self, column, section, spec) -> None:
+        """Build a numeric from/to filter control."""
+        row = ctk.CTkFrame(section, fg_color="transparent")
+        row.pack(anchor="w", pady=2)
+        lower = ctk.CTkEntry(row, placeholder_text="from", width=110)
+        lower.pack(side="left")
+        ctk.CTkLabel(row, text=" to ").pack(side="left")
+        upper = ctk.CTkEntry(row, placeholder_text="to", width=110)
+        upper.pack(side="left")
+        if spec:
+            if spec.get('min') is not None:
+                lower.insert(0, str(spec['min']))
+            if spec.get('max') is not None:
+                upper.insert(0, str(spec['max']))
+        for entry in (lower, upper):
+            entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
+        self._controls[column] = ('number', lower, upper)
+
+    def _build_date_control(self, column, section, spec) -> None:
+        """Build a date from/to filter control."""
+        row = ctk.CTkFrame(section, fg_color="transparent")
+        row.pack(anchor="w", pady=2)
+        lower = DateEntry(row)
+        lower.pack(side="left")
+        ctk.CTkLabel(row, text=" to ").pack(side="left")
+        upper = DateEntry(row)
+        upper.pack(side="left")
+        if spec:
+            if spec.get('from') is not None:
+                lower.set_date(spec['from'])
+            if spec.get('to') is not None:
+                upper.set_date(spec['to'])
+        self._controls[column] = ('date', lower, upper)
+
+    def _build_choice_control(self, column, section, spec) -> None:
+        """Build the checklist for a fixed-set column."""
+        present = self._values(column)
+        allowed = (set(spec['allowed']) if spec
+                   and spec.get('allowed') is not None else set(present))
+        ticks = []
+        for value in present:
+            var = ctk.BooleanVar(value=value in allowed)
+            ctk.CTkCheckBox(
+                section, text=str(value), variable=var,
+                checkbox_width=18, checkbox_height=18,
+                font=ctk.CTkFont(size=12),
+            ).pack(anchor="w", padx=8)
+            ticks.append((value, var))
+        self._controls[column] = ('choice', ticks)
 
     @staticmethod
     def _number(entry) -> Optional[float]:
@@ -1597,18 +1707,10 @@ class FilterDefinitionDialog(ctk.CTkToplevel):
 
     def _rebuild_value(self, row: Dict):
         """Redraw a row's value box(es) for its field and test."""
-        for key in ('value', 'value2', 'and_label'):
-            widget = row.pop(key, None)
-            if widget is not None:
-                widget.destroy()
-
+        self._destroy_value_widgets(row)
         kind = COLUMN_KIND.get(row['field_var'].get()) or 'text'
         test = row['by_label'].get(row['test_var'].get(), 'equals')
-        rule = row.get('rule') or {}
-        saved = str(rule.get('value', '')) if rule.get('value') is not None else ''
-        if isinstance(rule.get('value'), list):
-            saved = ", ".join(str(v) for v in rule['value'])
-        saved2 = str(rule.get('value2', '')) if rule.get('value2') is not None else ''
+        saved, saved2 = self._saved_rule_values(row.get('rule') or {})
 
         if test in NO_VALUE_TESTS:
             # "is empty" asks nothing after the test itself - no box to
@@ -1618,6 +1720,35 @@ class FilterDefinitionDialog(ctk.CTkToplevel):
             return
 
         holder = row['frame']
+        value = self._value_widget(holder, kind, row, saved)
+        value.pack(side="left", padx=2)
+        row['value'] = value
+
+        if test in TWO_VALUE_TESTS:
+            self._build_second_value(row, holder, kind, saved2)
+        # The row's own copy of the rule is spent once the boxes hold it.
+        row['rule'] = None
+        self._fit_width()
+
+    @staticmethod
+    def _destroy_value_widgets(row: Dict) -> None:
+        """Remove the value widgets a rule row is about to replace."""
+        for key in ('value', 'value2', 'and_label'):
+            widget = row.pop(key, None)
+            if widget is not None:
+                widget.destroy()
+
+    @staticmethod
+    def _saved_rule_values(rule: Dict):
+        """The first and second saved values as entry text."""
+        saved = str(rule.get('value', '')) if rule.get('value') is not None else ''
+        if isinstance(rule.get('value'), list):
+            saved = ", ".join(str(v) for v in rule['value'])
+        saved2 = str(rule.get('value2', '')) if rule.get('value2') is not None else ''
+        return saved, saved2
+
+    def _value_widget(self, holder, kind: str, row: Dict, saved: str):
+        """Build the first value widget for a row's field type."""
         if kind == 'date':
             value = DateEntry(holder)
             if saved:
@@ -1633,26 +1764,22 @@ class FilterDefinitionDialog(ctk.CTkToplevel):
             value = ctk.CTkEntry(holder, width=300)
             if saved:
                 value.insert(0, saved)
-        value.pack(side="left", padx=2)
-        row['value'] = value
+        return value
 
-        if test in TWO_VALUE_TESTS:
-            and_label = ctk.CTkLabel(holder, text="and", width=24)
-            and_label.pack(side="left", padx=2)
-            if kind == 'date':
-                value2 = DateEntry(holder)
-                if saved2:
-                    value2.insert(0, saved2)
-            else:
-                value2 = ctk.CTkEntry(holder, width=120)
-                if saved2:
-                    value2.insert(0, saved2)
-            value2.pack(side="left", padx=2)
-            row['and_label'] = and_label
-            row['value2'] = value2
-        # The row's own copy of the rule is spent once the boxes hold it.
-        row['rule'] = None
-        self._fit_width()
+    def _build_second_value(self, row: Dict, holder, kind: str,
+                            saved2: str) -> None:
+        """Build the second value widget of a range test."""
+        and_label = ctk.CTkLabel(holder, text="and", width=24)
+        and_label.pack(side="left", padx=2)
+        if kind == 'date':
+            value2 = DateEntry(holder)
+        else:
+            value2 = ctk.CTkEntry(holder, width=120)
+        if saved2:
+            value2.insert(0, saved2)
+        value2.pack(side="left", padx=2)
+        row['and_label'] = and_label
+        row['value2'] = value2
 
     def _drop_row(self, row: Dict):
         """Take a row out of the grid; the last row empties instead."""

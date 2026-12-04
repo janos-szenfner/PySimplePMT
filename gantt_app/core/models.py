@@ -611,7 +611,7 @@ class TaskFloat:
 class Task:
     """
     Represents a task or milestone in the project.
-    
+
     Attributes:
         id: Unique identifier for the task
         name: Display name of the task
@@ -709,7 +709,7 @@ class Task:
     #: gets without asking are folded in.
     style: TaskStyle = field(default_factory=TaskStyle)
     resource_assignments: List[Dict[str, object]] = field(default_factory=list)
-    
+
     def __post_init__(self):
         """
         Validate task data after initialization.
@@ -720,7 +720,7 @@ class Task:
         may still pass a plain list of task IDs. That keeps every existing
         `dependencies=[task.id]` call working and lets projects saved before
         dependencies carried a type load unchanged.
-        
+
         Handles backward compatibility for legacy is_milestone flag and
         old task_type values ('Deliverable', 'Subtask', 'Sub-Task').
         """
@@ -730,7 +730,7 @@ class Task:
         # one to tell them apart. See issue #3.
         if self.progress < 0 or self.progress > 100:
             raise ValueError("Progress must be between 0 and 100")
-        
+
         # A type this application no longer offers is read as the nearest
         # thing it does; see RETIRED_TASK_TYPES. Milestone is retired too,
         # but retiring it sets a flag rather than only renaming the type:
@@ -745,17 +745,17 @@ class Task:
         # Priority names from the retired five-step scale map onto the
         # ten-step one; see core/priority.LEGACY_PRIORITIES.
         self.priority = normalize_priority(self.priority)
-        
+
         # A milestone marks a moment: it takes no time, so its end is its
         # start. Older saves carried no end at all, which read in the grid
         # as N/A - and a red "empty" state - where the reference tool shows
         # the finish on the same day (issue #73).
         if self.is_milestone:
             self.end_date = self.start_date
-        
+
         # For container types, ensure they don't have end_date if they shouldn't
         # Actually, containers CAN have end dates as they roll up from children
-        
+
         # Validate status
         if self.status not in TASK_STATUSES:
             logger.warning(
@@ -951,7 +951,7 @@ class Task:
         before = len(self.dependencies)
         self.dependencies = [d for d in self.dependencies if d.task_id != task_id]
         return len(self.dependencies) < before
-    
+
     @classmethod
     def create_task(cls, name: str, start_date: datetime, end_date: datetime,
                    color: str = "#1f6aa5", progress: int = 0,
@@ -1008,7 +1008,7 @@ class Task:
             parent_task_id=None,
             show_in_timeline=show_in_timeline,
         )
-    
+
     @classmethod
     def create_subtask(cls, name: str, parent_task: 'Task',
                       end_date: Optional[datetime] = None,
@@ -1081,7 +1081,7 @@ class Task:
                      show_in_timeline: bool = False) -> 'Task':
         """
         Create a new Phase (high-level lifecycle container).
-        
+
         PARAMETERS:
         -----------
         name : str
@@ -1096,7 +1096,7 @@ class Task:
             List of task IDs this phase depends on
         task_id : str, optional
             Identifier to use; see create_task.
-        
+
         RETURNS:
         --------
         Task
@@ -1222,7 +1222,7 @@ class Task:
     def to_dict(self) -> dict:
         """
         Convert task to dictionary for serialization.
-        
+
         RETURNS:
         --------
         dict
@@ -1261,74 +1261,32 @@ class Task:
             # them; see TaskStyle.to_dict
             'style': self.style.to_dict(),
         }
-    
-    @classmethod
-    def from_dict(cls, data: dict) -> 'Task':
-        """
-        Create task from dictionary.
-        
-        PARAMETERS:
-        -----------
-        data : dict
-            Dictionary containing task data
-        
-        RETURNS:
-        --------
-        Task
-            A new Task instance populated from the dictionary
-        
-        DEVELOPMENT NOTES:
-        ------------------
-        Handles backward compatibility by providing defaults for new fields
-        (task_type and parent_task_id) if they don't exist in the data.
-        """
-        # Handle start_date (could be string or datetime)
-        start_date = data['start_date']
-        if isinstance(start_date, str):
-            try:
-                start_date = datetime.fromisoformat(start_date)
-            except (ValueError, TypeError):
-                logger.warning("Task %r has an unreadable start date %r; "
-                               "using today",
-                               data.get('name', 'unknown'), start_date)
-                start_date = datetime.now()
-        
-        # Handle end_date (could be string, datetime, or None)
-        end_date = data.get('end_date')
-        if isinstance(end_date, str):
-            try:
-                end_date = datetime.fromisoformat(end_date)
-            except (ValueError, TypeError):
-                logger.warning("Task %r has an unreadable end date %r; "
-                               "dropping it",
-                               data.get('name', 'unknown'), end_date)
-                end_date = None
-        
-        # Advanced tab: deadline and constraint. All absent in plans written
-        # before REQ-UI-041, which open unconstrained with no deadline.
-        deadline = data.get('deadline')
-        if isinstance(deadline, str):
-            try:
-                deadline = datetime.fromisoformat(deadline)
-            except (ValueError, TypeError):
-                logger.warning("Task %r has an unreadable deadline %r; "
-                               "dropping it",
-                               data.get('name', 'unknown'), deadline)
-                deadline = None
+
+    @staticmethod
+    def _read_optional_datetime(data: dict, key: str, label: str,
+                                use_today: bool = False, required: bool = False):
+        """One task date field, repaired the way the file reader allows."""
+        value = data[key] if required else data.get(key)
+        if not isinstance(value, str):
+            return value
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            logger.warning("Task %r has an unreadable %s %r; %s",
+                           data.get('name', 'unknown'), label, value,
+                           "using today" if use_today else "dropping it")
+            return datetime.now() if use_today else None
+
+    @staticmethod
+    def _read_constraint_fields(data: dict):
+        """The constraint pair a saved task carries, including migration."""
         constraint_type = data.get('constraint_type', 'NA')
         if constraint_type not in CONSTRAINT_TYPES:
             logger.info("Task %r has an unknown constraint %r; reading it as "
                         "N/A", data.get('name', 'unknown'), constraint_type)
             constraint_type = 'NA'
-        constraint_date = data.get('constraint_date')
-        if isinstance(constraint_date, str):
-            try:
-                constraint_date = datetime.fromisoformat(constraint_date)
-            except (ValueError, TypeError):
-                logger.warning("Task %r has an unreadable constraint date %r; "
-                               "dropping it",
-                               data.get('name', 'unknown'), constraint_date)
-                constraint_date = None
+        constraint_date = Task._read_optional_datetime(
+            data, 'constraint_date', 'constraint date')
         # A constraint that carries no date cannot keep one - an older file
         # or a hand-edit that left a stray date is tidied here.
         if constraint_type not in CONSTRAINTS_WITH_DATE:
@@ -1336,21 +1294,69 @@ class Task:
 
         # Migrate the retired "Earliest begin" floor (issue #32). It was
         # exactly a Start No Earlier Than by another name, so a plan that
-        # carries one and no real constraint keeps its floor as SNET. A task
-        # that already has a constraint set keeps that - the constraint is the
-        # canonical one, and the legacy floor is dropped.
-        legacy_floor = data.get('earliest_begin')
-        if isinstance(legacy_floor, str):
-            try:
-                legacy_floor = datetime.fromisoformat(legacy_floor)
-            except (ValueError, TypeError):
-                logger.warning("Task %r has an unreadable earliest-begin %r; "
-                               "dropping it",
-                               data.get('name', 'unknown'), legacy_floor)
-                legacy_floor = None
-        if (legacy_floor is not None and constraint_type == 'NA'):
+        # carries one and no real constraint keeps its floor as SNET.
+        legacy_floor = Task._read_optional_datetime(
+            data, 'earliest_begin', 'earliest-begin')
+        if legacy_floor is not None and constraint_type == 'NA':
             constraint_type = 'SNET'
             constraint_date = legacy_floor
+        return constraint_type, constraint_date
+
+    @staticmethod
+    def _read_status_fields(data: dict):
+        """The saved status and estimated flag, with legacy defaults."""
+        status = data.get('status', 'Active')
+        if status not in TASK_STATUSES:
+            logger.info(
+                "Task %r has an invalid status %r in the file; reading "
+                "it as Active", data.get('name', 'unknown'), status
+            )
+            status = 'Active'
+        # Older files carry no Estimated flag, so an Estimated status
+        # backfills it (issue #36).
+        estimated = bool(data.get('estimated', status == 'Estimated'))
+        return status, estimated
+
+    @staticmethod
+    def _read_assignments(data: dict):
+        """The assignment list, upgraded from the legacy single-resource fields."""
+        assignments = data.get('resource_assignments')
+        if not assignments and data.get('resource_id'):
+            assignments = [{
+                'resource_id': data['resource_id'],
+                'estimated_hours': data.get('estimated_hours', 0.0),
+                'resource_split': data.get('resource_split', 100.0),
+            }]
+        return assignments or []
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'Task':
+        """
+        Create task from dictionary.
+
+        PARAMETERS:
+        -----------
+        data : dict
+            Dictionary containing task data
+
+        RETURNS:
+        --------
+        Task
+            A new Task instance populated from the dictionary
+
+        DEVELOPMENT NOTES:
+        ------------------
+        Handles backward compatibility by providing defaults for new fields
+        (task_type and parent_task_id) if they don't exist in the data.
+        """
+        start_date = Task._read_optional_datetime(
+            data, 'start_date', 'start date', use_today=True,
+            required=True)
+        end_date = Task._read_optional_datetime(data, 'end_date', 'end date')
+        deadline = Task._read_optional_datetime(data, 'deadline', 'deadline')
+        constraint_type, constraint_date = Task._read_constraint_fields(data)
+        status, estimated = Task._read_status_fields(data)
+        assignments = Task._read_assignments(data)
 
         # Advanced tab Task Type / Effort-Driven. Absent in every plan saved
         # before this feature, which open as Fixed Units, effort-driven and
@@ -1360,28 +1366,6 @@ class Task:
         effort_driven = bool(data.get('effort_driven', DEFAULT_EFFORT_DRIVEN))
         manually_scheduled = bool(data.get('manually_scheduled', False))
 
-        # Validate status and provide default for backward compatibility
-        status = data.get('status', 'Active')
-        if status not in TASK_STATUSES:
-            logger.info(
-                "Task %r has an invalid status %r in the file; reading "
-                "it as Active", data.get('name', 'unknown'), status
-            )
-            status = 'Active'
-
-        # The Estimated flag; older files carry none, so an Estimated status
-        # backfills it (issue #36).
-        estimated = bool(data.get('estimated', status == 'Estimated'))
-
-        assignments = data.get('resource_assignments')
-        if not assignments and data.get('resource_id'):
-            assignments = [{
-                'resource_id': data['resource_id'],
-                'estimated_hours': data.get('estimated_hours', 0.0),
-                'resource_split': data.get('resource_split', 100.0),
-            }]
-        assignments = assignments or []
-        
         return cls(
             id=data['id'],
             name=data['name'],
@@ -1423,7 +1407,7 @@ class Task:
 class Project:
     """
     Represents a project containing multiple tasks.
-    
+
     Attributes:
         name: Project name
         tasks: List of Task objects
@@ -1630,15 +1614,15 @@ class Project:
         """Calculate project start and end dates from tasks."""
         if not self.tasks:
             return
-        
+
         start_dates = [task.start_date for task in self.tasks]
         end_dates = [task.end_date for task in self.tasks if task.end_date is not None]
-        
+
         if start_dates:
             self.start_date = min(start_dates)
         if end_dates:
             self.end_date = max(end_dates)
-    
+
     @staticmethod
     def _clamped_priority(value) -> int:
         """
@@ -2523,41 +2507,41 @@ class Project:
         siblings.insert(target_index, siblings.pop(index))
         self.tasks = self._flatten(children)
         return True
-    
+
     def remove_task(self, task_id: str) -> bool:
         """
         Remove a task by ID and update dates.
-        
+
         PARAMETERS:
         -----------
         task_id : str
             The ID of the task to remove
-        
+
         RETURNS:
         --------
         bool
             True if task was removed, False otherwise
-        
+
         DEVELOPMENT NOTES:
         ------------------
         Also removes any subtasks that belong to the removed task.
         Removes the task from dependencies of other tasks.
         """
         initial_count = len(self.tasks)
-        
+
         # First, find all subtasks of the task being removed
         subtask_ids = [t.id for t in self.tasks if t.parent_task_id == task_id]
-        
+
         # Remove the task and all its subtasks
         self.tasks = [t for t in self.tasks if t.id != task_id and t.id not in subtask_ids]
-        
+
         # Remove task from dependencies of other tasks
         for task in self.tasks:
             task.remove_dependency(task_id)
             # Also remove any subtask dependencies
             for subtask_id in subtask_ids:
                 task.remove_dependency(subtask_id)
-        
+
         if len(self.tasks) < initial_count:
             self._id_to_task = None
             # Deliverables hold the tasks assigned to them by id, so a
@@ -2595,7 +2579,7 @@ class Project:
         if self._id_to_task is None:
             self._rebuild_id_index()
         return self._id_to_task.get(task_id)
-    
+
     def get_dependencies(self, task_id: str) -> List[Task]:
         """Get all tasks that this task depends on."""
         task = self.get_task_by_id(task_id)
@@ -2603,36 +2587,36 @@ class Project:
             return []
         return [self.get_task_by_id(dep_id) for dep_id in task.dependency_ids
                 if self.get_task_by_id(dep_id) is not None]
-    
+
     def get_dependents(self, task_id: str) -> List[Task]:
         """Get all tasks that depend on this task."""
         return [task for task in self.tasks if task_id in task.dependency_ids]
-    
+
     def get_subtasks(self, task_id: str) -> List[Task]:
         """
         Get all subtasks for a given task.
-        
+
         PARAMETERS:
         -----------
         task_id : str
             The ID of the parent task
-        
+
         RETURNS:
         --------
         List[Task]
             List of subtasks that have the specified task as parent
         """
         return [task for task in self.tasks if task.parent_task_id == task_id]
-    
+
     def get_parent_task(self, task_id: str) -> Optional[Task]:
         """
         Get the parent task for a subtask.
-        
+
         PARAMETERS:
         -----------
         task_id : str
             The ID of the subtask
-        
+
         RETURNS:
         --------
         Optional[Task]
@@ -2642,7 +2626,7 @@ class Project:
         if task and task.parent_task_id:
             return self.get_task_by_id(task.parent_task_id)
         return None
-    
+
     #: Ceiling on the walk up a parent chain in outline_level. A plan cannot
     #: nest deeper than this, and a file whose parents form a cycle should
     #: cost a warning rather than a loop with no end.
@@ -2724,26 +2708,7 @@ class Project:
         for task in self.tasks:
             if task.id in summary_ids:
                 continue
-            found = analysis.get(task.id)
-            if found is None:
-                continue
-
-            new_start = self.date_for_offset(found.late_start)
-            if new_start is None:
-                continue
-
-            if task.effective_milestone:
-                if as_date(task.start_date) != as_date(new_start):
-                    task.start_date = new_start
-                    moved = True
-                continue
-
-            new_end = self.date_for_offset(found.late_finish)
-            current = (as_date(task.start_date),
-                       as_date(task.end_date) if task.end_date else None)
-            if current != (as_date(new_start), as_date(new_end)):
-                task.start_date = new_start
-                task.end_date = new_end
+            if self._move_task_to_late_dates(task, analysis.get(task.id)):
                 moved = True
 
         self.enforce_working_calendar()
@@ -2758,6 +2723,29 @@ class Project:
                         as_date(self.deadline) if self.deadline
                         else 'its own finish')
         return moved
+
+    def _move_task_to_late_dates(self, task: Task, analysis) -> bool:
+        """Place one leaf task on its backward-pass late dates."""
+        if analysis is None:
+            return False
+        new_start = self.date_for_offset(analysis.late_start)
+        if new_start is None:
+            return False
+
+        if task.effective_milestone:
+            if as_date(task.start_date) == as_date(new_start):
+                return False
+            task.start_date = new_start
+            return True
+
+        new_end = self.date_for_offset(analysis.late_finish)
+        current = (as_date(task.start_date),
+                   as_date(task.end_date) if task.end_date else None)
+        if current == (as_date(new_start), as_date(new_end)):
+            return False
+        task.start_date = new_start
+        task.end_date = new_end
+        return True
 
     def shift_to_finish(self, deadline: datetime) -> bool:
         """
@@ -2956,44 +2944,8 @@ class Project:
         moved = 0
 
         for task in self.tasks:
-            if task.id in summary_ids or task.is_container:
-                continue
-            if task.status == 'Inactive' or task.progress >= 100:
-                continue
-            if task.constraint_type in HARD_CONSTRAINTS:
-                continue
-            if task.start_date is None:
-                continue
-
-            calendar = self.calendar_for(task)
-            start = as_date(task.start_date)
-            finish = as_date(task.end_date) if task.end_date else start
-            # The calendar keeps the type it is handed, and task dates are
-            # datetimes - feeding it the stripped date would write bare
-            # dates into fields the rest of the model compares as
-            # datetimes.
-            resume = calendar.get_next_working_day(after)
-            # Measured before either date moves: a duration read off the
-            # dates afterwards would see the new start against the old
-            # finish and come out wrong.
-            duration = self.working_duration(task)
-
-            if task.progress <= 0:
-                if start >= line:
-                    continue
-                if task.effective_milestone:
-                    task.start_date = task.end_date = resume
-                else:
-                    task.start_date = resume
-                    task.end_date = calendar.add_working_days(
-                        resume, duration)
-                moved += 1
-            elif finish < line:
-                # Underway but late: the worked part stays in the past and
-                # the share still to do resumes on the line.
-                remaining = max(1, int(round(
-                    duration * (100 - task.progress) / 100)))
-                task.end_date = calendar.add_working_days(resume, remaining)
+            if self._reschedule_uncompleted_task(task, after, line,
+                                                 summary_ids):
                 moved += 1
 
         if moved:
@@ -3003,6 +2955,60 @@ class Project:
             logger.info("Rescheduled %d row(s) of uncompleted work to start "
                         "on or after %s", moved, line)
         return moved
+
+    def _reschedule_uncompleted_task(self, task: Task, after: datetime,
+                                     line, summary_ids: set) -> bool:
+        """Move one row's unworked part behind the status line."""
+        if not self._uncompleted_work_applies(task, summary_ids):
+            return False
+
+        calendar = self.calendar_for(task)
+        start = as_date(task.start_date)
+        finish = as_date(task.end_date) if task.end_date else start
+        # The calendar keeps the type it is handed, and task dates are
+        # datetimes - feeding it the stripped date would write bare dates
+        # into fields the rest of the model compares as datetimes.
+        resume = calendar.get_next_working_day(after)
+        # Measured before either date moves: a duration read off the dates
+        # afterwards would see the new start against the old finish.
+        duration = self.working_duration(task)
+
+        if task.progress <= 0:
+            return self._move_unstarted_work(task, start, line, resume,
+                                             calendar, duration)
+        if finish < line:
+            # Underway but late: the worked part stays in the past and the
+            # share still to do resumes on the line.
+            remaining = max(1, int(round(
+                duration * (100 - task.progress) / 100)))
+            task.end_date = calendar.add_working_days(resume, remaining)
+            return True
+        return False
+
+    @staticmethod
+    def _uncompleted_work_applies(task: Task, summary_ids: set) -> bool:
+        """Whether the Update Project operation may move this row."""
+        return not (
+            task.id in summary_ids
+            or task.is_container
+            or task.status == 'Inactive'
+            or task.progress >= 100
+            or task.constraint_type in HARD_CONSTRAINTS
+            or task.start_date is None
+        )
+
+    @staticmethod
+    def _move_unstarted_work(task: Task, start, line, resume,
+                             calendar, duration: int) -> bool:
+        """Move a task that has not started so it begins on the line."""
+        if start >= line:
+            return False
+        if task.effective_milestone:
+            task.start_date = task.end_date = resume
+        else:
+            task.start_date = resume
+            task.end_date = calendar.add_working_days(resume, duration)
+        return True
 
     def lag_days(self, dependency) -> int:
         """
@@ -3599,7 +3605,7 @@ class Project:
     def get_root_tasks(self) -> List[Task]:
         """
         Get all root-level tasks (not subtasks).
-        
+
         RETURNS:
         --------
         List[Task]
@@ -3982,35 +3988,48 @@ class Project:
             if not any(d.id in selected for d in siblings):
                 continue
             before = [d.id for d in siblings]
-
-            if where == 'top':
-                siblings[:] = (
-                    [d for d in siblings if d.id in selected]
-                    + [d for d in siblings if d.id not in selected]
-                )
-            elif where == 'bottom':
-                siblings[:] = (
-                    [d for d in siblings if d.id not in selected]
-                    + [d for d in siblings if d.id in selected]
-                )
-            elif where == 'up':
-                for index in range(1, len(siblings)):
-                    if (siblings[index].id in selected
-                            and siblings[index - 1].id not in selected):
-                        siblings[index - 1], siblings[index] = (
-                            siblings[index], siblings[index - 1])
-            else:
-                for index in range(len(siblings) - 2, -1, -1):
-                    if (siblings[index].id in selected
-                            and siblings[index + 1].id not in selected):
-                        siblings[index], siblings[index + 1] = (
-                            siblings[index + 1], siblings[index])
-
+            self._reorder_deliverable_siblings(siblings, selected, where)
             moved = moved or before != [d.id for d in siblings]
 
         if moved:
             self.deliverables = self._deliverable_flatten(children)
         return moved
+
+    @staticmethod
+    def _reorder_deliverable_siblings(siblings, selected, where: str) -> None:
+        """Apply one ordering verb inside one sibling group."""
+        if where == 'top':
+            siblings[:] = (
+                [d for d in siblings if d.id in selected]
+                + [d for d in siblings if d.id not in selected]
+            )
+        elif where == 'bottom':
+            siblings[:] = (
+                [d for d in siblings if d.id not in selected]
+                + [d for d in siblings if d.id in selected]
+            )
+        elif where == 'up':
+            Project._move_selected_siblings_up(siblings, selected)
+        else:
+            Project._move_selected_siblings_down(siblings, selected)
+
+    @staticmethod
+    def _move_selected_siblings_up(siblings, selected) -> None:
+        """Bubble every selected sibling one place earlier."""
+        for index in range(1, len(siblings)):
+            if (siblings[index].id in selected
+                    and siblings[index - 1].id not in selected):
+                siblings[index - 1], siblings[index] = (
+                    siblings[index], siblings[index - 1])
+
+    @staticmethod
+    def _move_selected_siblings_down(siblings, selected) -> None:
+        """Bubble every selected sibling one place later."""
+        for index in range(len(siblings) - 2, -1, -1):
+            if (siblings[index].id in selected
+                    and siblings[index + 1].id not in selected):
+                siblings[index], siblings[index + 1] = (
+                    siblings[index + 1], siblings[index])
 
     def sort_deliverables(self, key, reverse: bool = False) -> bool:
         """
@@ -4320,126 +4339,76 @@ class Project:
             return None
 
     @classmethod
-    def from_dict(cls, data: dict) -> 'Project':
-        """Create project from dictionary."""
-        # Create project without tasks first
-        start_date = None
-        end_date = None
-        
-        # The file reader's object hook has already turned a well-formed
-        # string into a datetime by the time this runs, so a datetime is
-        # taken as it stands and only a string still needs parsing.
-        if data.get('start_date'):
-            if isinstance(data['start_date'], datetime):
-                start_date = data['start_date']
-            else:
-                try:
-                    start_date = datetime.fromisoformat(data['start_date'])
-                except (ValueError, TypeError):
-                    logger.warning("Project %r has an unreadable start date %r; "
-                                   "dropping it",
-                                   data.get('name', 'unknown'), data['start_date'])
-                    start_date = None
-        
-        if data.get('end_date'):
-            if isinstance(data['end_date'], datetime):
-                end_date = data['end_date']
-            else:
-                try:
-                    end_date = datetime.fromisoformat(data['end_date'])
-                except (ValueError, TypeError):
-                    logger.warning("Project %r has an unreadable end date %r; "
-                                   "dropping it",
-                                   data.get('name', 'unknown'), data['end_date'])
-                    end_date = None
-        
-        # Create empty project first. A file saved before projects carried a
-        # calendar has no calendar block, and WorkingCalendar.from_dict answers
-        # the standard week for it - which is what those plans were built on.
-        project = cls(
-            name=data['name'],
-            # Absent from every plan saved before the flag existed
-            # (issue #91). Those plans cannot tell whether their name was
-            # chosen deliberately, so the placeholder answers for them:
-            # a file still named "New Project" was never named and may
-            # adopt a chosen file name, while any other name is kept as
-            # something its author wrote.
-            name_was_set=data.get('name_was_set',
-                                  data['name'] != DEFAULT_PROJECT_NAME),
-            start_date=start_date,
-            end_date=end_date,
-            tasks=[],  # Start with empty tasks to avoid __post_init__ updating dates prematurely
-            calendar=WorkingCalendar.from_dict(data.get('calendar')),
-            # Nothing is invented for a file that did not have it. A plan
-            # written before calendars could be named opens with none, and
-            # the settings dialog's New... is one click away if its author
-            # wants some - which is a better answer than three calendars
-            # appearing in a file nobody added them to. Only a brand new
-            # project is seeded; see the field's default.
-            calendars=CalendarRegistry.from_dict(data.get('calendars')),
-            # Absent from every plan saved before the plan itself could
-            # follow a named calendar - those plans were on their own.
-            calendar_id=data.get('calendar_id') or None,
-            # Absent from every plan saved before the settings existed, and
-            # the defaults are what those plans meant: scheduled forward,
-            # no deadline, reported against today
-            schedule_from=data.get('schedule_from', SCHEDULE_FROM_START),
-            deadline=cls._read_date(data.get('deadline')),
-            status_date=cls._read_date(data.get('status_date')),
-            priority=data.get('priority', DEFAULT_PROJECT_PRIORITY),
-            hours_per_day=cls._read_hours_per_day(data.get('hours_per_day')),
-            # Absent from plans saved before the columns could be hidden -
-            # they read the way the field defaults: Label out of view.
-            hidden_grid_columns=list(
+    def _project_endpoint_dates(cls, data: dict):
+        """The project's saved start and finish, repaired independently."""
+        start_date = cls._read_date(data.get('start_date'))
+        end_date = cls._read_date(data.get('end_date'))
+        return start_date, end_date
+
+    @classmethod
+    def _constructor_fields(cls, data: dict) -> dict:
+        """The persisted fields a Project is constructed with."""
+        start_date, end_date = cls._project_endpoint_dates(data)
+        return {
+            'name': data['name'],
+            # Absent from every plan saved before the flag existed (#91).
+            # Those plans cannot tell whether their name was chosen
+            # deliberately, so the placeholder answers for them.
+            'name_was_set': data.get(
+                'name_was_set', data['name'] != DEFAULT_PROJECT_NAME),
+            'start_date': start_date,
+            'end_date': end_date,
+            # Start with empty tasks to avoid __post_init__ updating dates
+            # prematurely.
+            'tasks': [],
+            'calendar': WorkingCalendar.from_dict(data.get('calendar')),
+            # Nothing is invented for a file that did not have named
+            # calendars; only a brand new project is seeded.
+            'calendars': CalendarRegistry.from_dict(data.get('calendars')),
+            'calendar_id': data.get('calendar_id') or None,
+            # Absent settings mean what those plans meant: scheduled
+            # forward, no deadline, reported against today.
+            'schedule_from': data.get('schedule_from', SCHEDULE_FROM_START),
+            'deadline': cls._read_date(data.get('deadline')),
+            'status_date': cls._read_date(data.get('status_date')),
+            'priority': data.get('priority', DEFAULT_PROJECT_PRIORITY),
+            'hours_per_day': cls._read_hours_per_day(
+                data.get('hours_per_day')),
+            # Absent from plans saved before columns could be hidden.
+            'hidden_grid_columns': list(
                 data.get('hidden_grid_columns', ['Label'])),
-            # A saved order can name columns the build no longer has, or
-            # miss ones added since - keep the known ones in their saved
-            # order and put the rest at the end, rather than trusting it.
-            # Then the standing rule: whatever is hidden trails the rest.
-            grid_column_order=order_grid_columns(
+            # Keep known columns in their saved order and put the rest at
+            # the end; whatever is hidden trails the rest.
+            'grid_column_order': order_grid_columns(
                 cls._read_grid_column_order(data.get('grid_column_order')),
                 data.get('hidden_grid_columns', ['Label'])),
-            resource_repository=ResourceRepository.from_dict({
+            'resource_repository': ResourceRepository.from_dict({
                 'resources': data.get('resources', []),
                 'teams': data.get('teams', []),
                 'materials': data.get('materials', []),
                 'costs': data.get('costs', []),
             }),
-            # Absent from every plan saved before filters could be named;
-            # an empty list is what those plans meant.
-            custom_filters=cls._read_custom_filters(
+            # Absent from every plan saved before filters could be named.
+            'custom_filters': cls._read_custom_filters(
                 data.get('custom_filters')),
-            # Absent from every plan saved before the Deliverables tab -
-            # nothing is owed in one, which is what the file says.
-            deliverables=[Deliverable.from_dict(d)
-                          for d in data.get('deliverables', [])
-                          if isinstance(d, dict)],
-        )
-        
-        # Add tasks manually
-        project.tasks = [Task.from_dict(task_data) for task_data in data.get('tasks', [])]
-        # The file order is the row order the grid shows (issue #64). A
-        # file written before that rule held - or edited by hand - can list
-        # a child after a later root, so the list is flattened back into
-        # display order; the tree was going to draw it that way regardless.
-        project.tasks = project.display_order()
+            # Absent from every plan saved before the Deliverables tab.
+            'deliverables': [Deliverable.from_dict(d)
+                             for d in data.get('deliverables', [])
+                             if isinstance(d, dict)],
+        }
 
-        # A deliverable points at its tasks by id; a file can name one that
-        # is not in the plan, and a dangling id would count a missing row
-        # into the roll-up, so unknown ids are dropped here.
-        known_task_ids = {task.id for task in project.tasks}
-        for deliverable in project.deliverables:
-            if deliverable.task_ids:
-                kept = [t for t in deliverable.task_ids
-                        if t in known_task_ids]
-                dropped = [t for t in deliverable.task_ids
-                           if t not in known_task_ids]
-                if dropped:
-                    logger.warning(
-                        "Deliverable %s named task(s) %s, which are not in "
-                        "the plan; the link is dropped",
-                        deliverable.id, dropped)
-                    deliverable.task_ids = kept
+    @classmethod
+    def from_dict(cls, data: dict) -> 'Project':
+        """Create project from dictionary."""
+        project = cls(**cls._constructor_fields(data))
+
+        # Add tasks manually. The file order is the row order the grid shows
+        # (issue #64); flatten hand-edited or legacy files back into display
+        # order because the tree was going to draw them that way regardless.
+        project.tasks = [Task.from_dict(task_data)
+                         for task_data in data.get('tasks', [])]
+        project.tasks = project.display_order()
+        project._drop_unknown_deliverable_tasks()
 
         # If tasks exist, update project dates based on tasks
         if project.tasks:
@@ -4447,7 +4416,23 @@ class Project:
             project._update_dates()
 
         return project
-    
+
+    def _drop_unknown_deliverable_tasks(self) -> None:
+        """Drop deliverable links that name tasks absent from the plan."""
+        known_task_ids = {task.id for task in self.tasks}
+        for deliverable in self.deliverables:
+            if not deliverable.task_ids:
+                continue
+            kept = [t for t in deliverable.task_ids if t in known_task_ids]
+            dropped = [t for t in deliverable.task_ids
+                       if t not in known_task_ids]
+            if dropped:
+                logger.warning(
+                    "Deliverable %s named task(s) %s, which are not in "
+                    "the plan; the link is dropped",
+                    deliverable.id, dropped)
+                deliverable.task_ids = kept
+
     def constrained_dates(self, task: Task):
         """
         Work out the dates a task's dependency links require.
@@ -4491,35 +4476,9 @@ class Project:
         hard_ends, floor_ends = [], []
 
         for dependency in task.dependencies:
-            predecessor = self.get_task_by_id(dependency.task_id)
-            if predecessor is None:
+            required = self._required_dependency_date(dependency)
+            if required is None:
                 continue
-
-            predecessor_start = predecessor.start_date
-            predecessor_end = predecessor.end_date or predecessor.start_date
-            if predecessor_start is None:
-                continue
-
-            # A milestone marks a moment rather than occupying a day, so the
-            # inclusive-end rule below does not apply to it: a task following
-            # a milestone on the 15th starts on the 15th, not the 16th.
-            finish = (predecessor_start if predecessor.is_milestone
-                      else predecessor_end + timedelta(days=1))
-
-            if dependency.dep_type == 'SS':
-                required = predecessor_start
-            elif dependency.dep_type == 'FS':
-                required = finish
-            elif dependency.dep_type == 'FF':
-                required = predecessor_end
-            else:                                   # SF
-                required = predecessor_start
-
-            # Counted on the plan's own calendar, whatever week either end
-            # of the link keeps; see _shift_working_days.
-            required = self._shift_working_days(required,
-                                                self.lag_days(dependency))
-
             if dependency.constrains_finish:
                 target = hard_ends if dependency.hardness == 'Hard' else floor_ends
             else:
@@ -4531,6 +4490,36 @@ class Project:
         end = self._resolve_constraint(hard_ends, floor_ends,
                                        task.end_date or task.start_date)
         return start, end
+
+    def _required_dependency_date(self, dependency) -> Optional[datetime]:
+        """The date one dependency requires, lag included, or None."""
+        predecessor = self.get_task_by_id(dependency.task_id)
+        if predecessor is None:
+            return None
+
+        predecessor_start = predecessor.start_date
+        predecessor_end = predecessor.end_date or predecessor.start_date
+        if predecessor_start is None:
+            return None
+
+        # A milestone marks a moment rather than occupying a day, so the
+        # inclusive-end rule below does not apply to it: a task following a
+        # milestone on the 15th starts on the 15th, not the 16th.
+        finish = (predecessor_start if predecessor.is_milestone
+                  else predecessor_end + timedelta(days=1))
+
+        if dependency.dep_type == 'SS':
+            required = predecessor_start
+        elif dependency.dep_type == 'FS':
+            required = finish
+        elif dependency.dep_type == 'FF':
+            required = predecessor_end
+        else:                                   # SF
+            required = predecessor_start
+
+        # Counted on the plan's own calendar, whatever week either end of
+        # the link keeps; see _shift_working_days.
+        return self._shift_working_days(required, self.lag_days(dependency))
 
     def _shift_working_days(self, moment: datetime, days: int,
                             calendar: Optional[WorkingCalendar] = None
@@ -4715,81 +4704,114 @@ class Project:
         lands a task on a Saturday means it starts on the Monday.
         """
         required_start, required_end = self.constrained_dates(task)
+        required_start, required_end = self._forward_requirements(
+            task, required_start, required_end, forward_only)
         if required_start is None and required_end is None:
             return False
 
-        if forward_only:
-            if required_start is not None and required_start < task.start_date:
-                required_start = None
-            current_end = task.end_date or task.start_date
-            if required_end is not None and required_end < current_end:
-                required_end = None
-            if required_start is None and required_end is None:
-                return False
-
         duration = self.working_duration(task)
-        new_start, new_end = task.start_date, task.end_date
-
-        # Both edges held is not a conflict to resolve - it is a span being
-        # stated. Start-Start onto the first task and Finish-Finish onto the
-        # last is how a row is made to cover a stretch of the plan, and there
-        # is nothing else the pair can mean. Honouring only the start and
-        # putting the old length back left such a row the length of whatever
-        # it happened to be before, which for a phase linked across two of
-        # its tasks was the length of the first one.
-        holds_span = (required_start is not None and required_end is not None
-                      and not task.is_milestone
-                      and required_end >= required_start)
-
         calendar = self.calendar_for(task)
-
-        if holds_span:
-            new_start = calendar.get_next_working_day(required_start)
-            new_end = calendar.get_next_working_day(required_end)
-            if new_end < new_start:
-                # Both landed in the same weekend
-                new_end = new_start
-        elif required_start is not None:
-            if required_end is not None:
-                # A finish required before the start is not a span but a
-                # contradiction. The start still places the task, and saying
-                # so beats silently drawing a bar that runs backwards.
-                logger.warning(
-                    "Task %r is required to finish on %s, before the %s its "
-                    "links require it to start; keeping its length",
-                    task.name, required_end.date(), required_start.date()
-                )
-            new_start = calendar.get_next_working_day(required_start)
-            if preserve_duration and task.end_date is not None:
-                new_end = calendar.add_working_days(new_start, duration)
-        elif required_end is not None:
-            # Forward, not back, for a finish landing on a weekend. A link
-            # says a task may not finish before a date, so pulling it back to
-            # the Friday would break the link it is being moved to satisfy.
-            new_end = calendar.get_next_working_day(required_end)
-            if preserve_duration:
-                new_start = calendar.subtract_working_days(new_end, duration)
+        new_start, new_end, holds_span = self._dates_required_by_links(
+            task, required_start, required_end, duration, calendar,
+            preserve_duration)
 
         if task.is_milestone:
             new_end = new_start
-
         if new_start == task.start_date and new_end == task.end_date:
             return False
 
         task.start_date = new_start
         task.end_date = new_end
 
-        # A span redefines how much the task holds, so a duration written onto
-        # it has to follow. Left alone, the stored number and the two dates
-        # disagreed, and the next pass over the working calendar rebuilt the
-        # finish from the stale number and undid the span - the two rules then
-        # took turns until the reschedule loop gave up and reported a cycle
-        # that was not there.
+        # A span redefines how much the task holds, so a duration written
+        # onto it has to follow. Left alone, the stored number and the two
+        # dates disagreed, and the next pass rebuilt the finish from the
+        # stale number and undid the span.
         if holds_span and task.duration is not None:
             task.duration = max(
                 calendar.working_days_between(new_start, new_end), 1)
-
         return True
+
+    @staticmethod
+    def _forward_requirements(task: Task, required_start, required_end,
+                              forward_only: bool):
+        """Drop requirements that would pull a task earlier in a forward pass."""
+        if not forward_only:
+            return required_start, required_end
+        if required_start is not None and required_start < task.start_date:
+            required_start = None
+        current_end = task.end_date or task.start_date
+        if required_end is not None and required_end < current_end:
+            required_end = None
+        return required_start, required_end
+
+    def _dates_required_by_links(self, task: Task, required_start,
+                                 required_end, duration: int, calendar,
+                                 preserve_duration: bool):
+        """The dates and span decision the two required edges describe."""
+        new_start, new_end = task.start_date, task.end_date
+
+        # Both edges held is not a conflict to resolve - it is a span being
+        # stated. Start-Start onto the first task and Finish-Finish onto the
+        # last is how a row is made to cover a stretch of the plan.
+        holds_span = (required_start is not None and required_end is not None
+                      and not task.is_milestone
+                      and required_end >= required_start)
+        if holds_span:
+            new_start, new_end = self._span_dates_required(
+                required_start, required_end, calendar)
+        elif required_start is not None:
+            new_start, new_end = self._start_dates_required(
+                task, required_start, required_end, duration, calendar,
+                preserve_duration, new_end)
+        elif required_end is not None:
+            new_start, new_end = self._end_dates_required(
+                required_end, duration, calendar, preserve_duration,
+                new_start)
+        return new_start, new_end, holds_span
+
+    @staticmethod
+    def _span_dates_required(required_start, required_end, calendar):
+        """Both edges held: the task covers exactly that stretch."""
+        new_start = calendar.get_next_working_day(required_start)
+        new_end = calendar.get_next_working_day(required_end)
+        if new_end < new_start:
+            # Both landed in the same weekend
+            new_end = new_start
+        return new_start, new_end
+
+    @staticmethod
+    def _start_dates_required(task: Task, required_start, required_end,
+                              duration: int, calendar,
+                              preserve_duration: bool, current_end):
+        """A required start places the task, with its length following."""
+        if required_end is not None:
+            # A finish required before the start is not a span but a
+            # contradiction. The start still places the task, and saying so
+            # beats silently drawing a bar that runs backwards.
+            logger.warning(
+                "Task %r is required to finish on %s, before the %s its "
+                "links require it to start; keeping its length",
+                task.name, required_end.date(), required_start.date()
+            )
+        new_start = calendar.get_next_working_day(required_start)
+        new_end = current_end
+        if preserve_duration and task.end_date is not None:
+            new_end = calendar.add_working_days(new_start, duration)
+        return new_start, new_end
+
+    @staticmethod
+    def _end_dates_required(required_end, duration: int, calendar,
+                            preserve_duration: bool, current_start):
+        """A required finish places the end, with the start following."""
+        # Forward, not back, for a finish landing on a weekend. A link says
+        # a task may not finish before a date, so pulling it back to the
+        # Friday would break the link it is being moved to satisfy.
+        new_end = calendar.get_next_working_day(required_end)
+        new_start = current_start
+        if preserve_duration:
+            new_start = calendar.subtract_working_days(new_end, duration)
+        return new_start, new_end
 
     def place_by_constraint(self, task: Task) -> bool:
         """
@@ -4986,54 +5008,67 @@ class Project:
         if ctype == 'NA' or cd is None:
             return None
 
+        flags = self._constraint_conflict_flags(task, cd)
+        reason = self._constraint_conflict_reason(ctype, flags)
+        if reason is None:
+            return None
+        return self._constraint_conflict_description(task, ctype, cd, reason)
+
+    def _constraint_conflict_flags(self, task: Task, constraint_date) -> dict:
+        """The boundary comparisons a constraint conflict is judged on."""
         calendar = self.calendar_for(task)
         req_start, req_end = self.constrained_dates(task)
 
-        def _later(a, b) -> bool:
+        def later(a, b) -> bool:
             return (calendar.get_next_working_day(a)
                     > calendar.get_next_working_day(b))
 
-        def _max_date(a, b):
+        def max_date(a, b):
             if a is None:
                 return b
             if b is None:
                 return a
             return max(a, b)
 
-        # For a hard lock (MSO/MFO) the conflict is whether the *links* push a
-        # boundary past the lock date, so only the dependency-required dates
-        # are weighed.
-        start_late = req_start is not None and _later(req_start, cd)
-        finish_late = req_end is not None and _later(req_end, cd)
+        # For a hard lock the conflict is whether the links push a boundary
+        # past the lock date, so only dependency-required dates are weighed.
+        start_late = req_start is not None and later(req_start, constraint_date)
+        finish_late = req_end is not None and later(req_end, constraint_date)
 
-        # A No-Later-Than is broken whenever the task actually lands past its
-        # date, whatever holds it there. Reading only the direct links missed a
-        # task delayed by its parent summary or sitting late for any other
-        # reason - a child whose summary starts after the date reported no
-        # conflict at all (issue #28). The scheduler is forward-only and never
-        # pulls a task earlier than where it sits, so its placed boundary is
-        # the earliest it will really begin/finish; the required date is folded
-        # in for the case a caller has not rescheduled yet.
+        # A No-Later-Than is broken whenever the task actually lands past
+        # its date, whatever holds it there (issue #28). The scheduler is
+        # forward-only, so its placed boundary is the earliest it will really
+        # begin/finish; the required date covers a caller that has not
+        # rescheduled yet.
         placed_start = task.start_date
         placed_end = task.end_date or task.start_date
-        eff_start = _max_date(req_start, placed_start)
-        eff_end = _max_date(req_end, placed_end)
-        start_breaks = eff_start is not None and _later(eff_start, cd)
-        finish_breaks = eff_end is not None and _later(eff_end, cd)
+        eff_start = max_date(req_start, placed_start)
+        eff_end = max_date(req_end, placed_end)
+        return {
+            'start_late': start_late,
+            'finish_late': finish_late,
+            'start_breaks': (eff_start is not None
+                             and later(eff_start, constraint_date)),
+            'finish_breaks': (eff_end is not None
+                              and later(eff_end, constraint_date)),
+        }
 
-        reason = None
-        if ctype == 'MSO' and start_late:
-            reason = 'predecessor'          # links push start past the lock
-        elif ctype == 'MFO' and (finish_late or start_late):
-            reason = 'predecessor'          # links push finish past the lock
-        elif ctype == 'SNLT' and start_breaks:
-            reason = 'late'                 # starts after the No-Later date
-        elif ctype == 'FNLT' and (finish_breaks or start_breaks):
-            reason = 'late'                 # finishes after the No-Later date
+    @staticmethod
+    def _constraint_conflict_reason(ctype: str, flags: dict) -> Optional[str]:
+        """The conflict kind one constraint type can produce."""
+        if ctype == 'MSO' and flags['start_late']:
+            return 'predecessor'          # links push start past the lock
+        if ctype == 'MFO' and (flags['finish_late'] or flags['start_late']):
+            return 'predecessor'          # links push finish past the lock
+        if ctype == 'SNLT' and flags['start_breaks']:
+            return 'late'                 # starts after the No-Later date
+        if ctype == 'FNLT' and (flags['finish_breaks'] or flags['start_breaks']):
+            return 'late'                 # finishes after the No-Later date
+        return None
 
-        if reason is None:
-            return None
-
+    def _constraint_conflict_description(self, task: Task, ctype: str,
+                                         constraint_date, reason: str) -> dict:
+        """The predecessor detail the conflict dialog displays."""
         numbers = self.display_ids()
         predecessors = [
             (numbers.get(dep.id, dep.id), dep.name)
@@ -5042,7 +5077,7 @@ class Project:
         return {
             'task_id': task.id,
             'constraint_type': ctype,
-            'constraint_date': cd,
+            'constraint_date': constraint_date,
             'reason': reason,
             'predecessors': predecessors,
         }
@@ -5136,58 +5171,78 @@ class Project:
                             and int(new_duration) != int(old_duration))
 
         if task.effective_milestone:
-            # A milestone is a flag on a Task, not a kind of row: its end is
-            # its start, its length is 0, and its three boxes stay editable
-            # (issue #73). A length typed on a moment turns the flag back
-            # off - the row grows a finish; an end typed beyond the start
-            # does the same. The flag itself is written by the caller from
-            # whether the duration that comes back is 0.
-            if new_duration is not None and int(new_duration) > 0:
-                start = (calendar.get_next_working_day(new_start)
-                         if start_changed else old_start)
-                end = calendar.add_working_days(start, int(new_duration))
-                return (start, end, int(new_duration),
-                        start if start_changed else None)
-            if (end_changed and new_end is not None
-                    and as_date(new_end) > as_date(old_start)):
-                start = old_start
-                end = calendar.get_next_working_day(new_end)
-                duration = max(
-                    calendar.working_days_between(start, end), 1)
-                return start, end, duration, None
-            if start_changed:
-                placed = calendar.get_next_working_day(new_start)
-                return placed, placed, 0, placed
-            return old_start, old_start, 0, None
-
+            return self._reconcile_milestone_schedule(
+                calendar, old_start, new_start, new_end, new_duration,
+                start_changed, end_changed)
         if start_changed:
-            start = calendar.get_next_working_day(new_start)
-            end = new_end if end_changed else old_end
-            duration = calendar.working_days_between(start, end)
-            if duration < 1:
-                # The start was pushed to or past the end; keep at least a
-                # day rather than a span that runs backwards.
-                duration = 1
-                end = calendar.add_working_days(start, duration)
-            return start, end, duration, start
-
+            return self._reconcile_start_change(
+                calendar, new_start, old_end, new_end, end_changed)
         if duration_changed:
-            if int(new_duration) <= 0:
-                # Nought days is a moment, not a length: the flag goes on
-                # and the row reads as a milestone (issue #73). The caller
-                # writes is_milestone from the duration that comes back.
-                return old_start, old_start, 0, None
-            start = old_start
-            duration = int(new_duration)
-            end = calendar.add_working_days(start, duration)
-            return start, end, duration, None
-
+            return self._reconcile_duration_change(
+                calendar, old_start, new_duration)
         if end_changed:
-            end = calendar.get_next_working_day(new_end)
-            start = calendar.subtract_working_days(end, old_duration)
-            return start, end, old_duration, None
-
+            return self._reconcile_end_change(
+                calendar, new_end, old_duration)
         return old_start, old_end, old_duration, None
+
+    def _reconcile_milestone_schedule(self, calendar, old_start, new_start,
+                                      new_end, new_duration,
+                                      start_changed: bool,
+                                      end_changed: bool):
+        """Settle a moment, including the edit that grows it back into work."""
+        # A milestone is a flag on a Task, not a kind of row: its end is its
+        # start, its length is 0, and its three boxes stay editable (issue
+        # #73). A length typed on a moment turns the flag back off; an end
+        # typed beyond the start does the same. The caller writes the flag
+        # from whether the duration that comes back is 0.
+        if new_duration is not None and int(new_duration) > 0:
+            start = (calendar.get_next_working_day(new_start)
+                     if start_changed else old_start)
+            end = calendar.add_working_days(start, int(new_duration))
+            return (start, end, int(new_duration),
+                    start if start_changed else None)
+        if (end_changed and new_end is not None
+                and as_date(new_end) > as_date(old_start)):
+            start = old_start
+            end = calendar.get_next_working_day(new_end)
+            duration = max(calendar.working_days_between(start, end), 1)
+            return start, end, duration, None
+        if start_changed:
+            placed = calendar.get_next_working_day(new_start)
+            return placed, placed, 0, placed
+        return old_start, old_start, 0, None
+
+    @staticmethod
+    def _reconcile_start_change(calendar, new_start, old_end, new_end,
+                                end_changed: bool):
+        """A changed start sets its floor; the end is held."""
+        start = calendar.get_next_working_day(new_start)
+        end = new_end if end_changed else old_end
+        duration = calendar.working_days_between(start, end)
+        if duration < 1:
+            # The start was pushed to or past the end; keep at least a day
+            # rather than a span that runs backwards.
+            duration = 1
+            end = calendar.add_working_days(start, duration)
+        return start, end, duration, start
+
+    @staticmethod
+    def _reconcile_duration_change(calendar, old_start, new_duration):
+        """A changed duration moves the end while the start is held."""
+        if int(new_duration) <= 0:
+            # Nought days is a moment, not a length: the flag goes on and
+            # the row reads as a milestone (issue #73).
+            return old_start, old_start, 0, None
+        duration = int(new_duration)
+        end = calendar.add_working_days(old_start, duration)
+        return old_start, end, duration, None
+
+    @staticmethod
+    def _reconcile_end_change(calendar, new_end, old_duration: int):
+        """A changed end moves the start while the duration is held."""
+        end = calendar.get_next_working_day(new_end)
+        start = calendar.subtract_working_days(end, old_duration)
+        return start, end, old_duration, None
 
     def tasks_in_conflict(self) -> set:
         """
@@ -5914,23 +5969,36 @@ class Project:
             while stack:
                 task, expanded = stack.pop()
                 if expanded:
-                    in_progress.discard(task.id)
-                    if task.id not in placed:
-                        placed.add(task.id)
-                        ordered.append(task)
+                    self._place_ordered_task(task, ordered, placed, in_progress)
                     continue
                 if task.id in placed or task.id in in_progress:
                     continue
                 in_progress.add(task.id)
                 stack.append((task, True))
-                for dep_id in task.dependency_ids:
-                    predecessor = self.get_task_by_id(dep_id)
-                    if (predecessor is not None
-                            and predecessor.id not in placed
-                            and predecessor.id not in in_progress):
-                        stack.append((predecessor, False))
+                self._push_unplaced_predecessors(task, stack, placed,
+                                                 in_progress)
 
         return ordered
+
+    @staticmethod
+    def _place_ordered_task(task: Task, ordered: List[Task], placed: Set[str],
+                            in_progress: Set[str]) -> None:
+        """Place a task whose dependencies have already been walked."""
+        in_progress.discard(task.id)
+        if task.id not in placed:
+            placed.add(task.id)
+            ordered.append(task)
+
+    def _push_unplaced_predecessors(self, task: Task, stack,
+                                    placed: Set[str],
+                                    in_progress: Set[str]) -> None:
+        """Put a task's unresolved predecessors beneath it on the stack."""
+        for dep_id in task.dependency_ids:
+            predecessor = self.get_task_by_id(dep_id)
+            if (predecessor is not None
+                    and predecessor.id not in placed
+                    and predecessor.id not in in_progress):
+                stack.append((predecessor, False))
 
     def reschedule(self, forward_only: bool = True) -> bool:
         """
@@ -5983,47 +6051,15 @@ class Project:
         if self.normalise_milestones():
             changed = True
 
-        # The order and the summary set are structural - nothing a pass
-        # does changes a link or a parent, only dates - so both are worked
-        # out once rather than once per pass.
+        # The order and the summary set are structural - nothing a pass does
+        # changes a link or a parent, only dates - so both are worked out once
+        # rather than once per pass.
         schedule_order = self._schedule_order()
         summary_ids = self.get_summary_task_ids()
 
         for _ in range(self.MAX_SCHEDULE_PASSES):
-            moved = False
-            for task in schedule_order:
-                if task.id in summary_ids:
-                    if self._pull_branch_after_its_links(
-                            task, forward_only=forward_only):
-                        moved = True
-                    continue
-                # A hard constraint (MSO/MFO) drives the task's dates itself
-                # and overrides its predecessors, so the link pass is skipped
-                # for it - otherwise the two would fight to a false cycle. A
-                # semi-flexible floor (SNET/FNET) runs after the links and only
-                # pushes the task later. Every other task - all NA ones among
-                # them - takes the link pass exactly as before.
-                if task.constraint_type not in HARD_CONSTRAINTS:
-                    task_changed = self.apply_dependency_constraints(
-                        task, preserve_duration=True,
-                        forward_only=forward_only)
-                    if not task_changed:
-                        # A child with no links of its own follows the date its
-                        # collection's predecessor sets, rather than sitting where
-                        # it happened to be placed (issue #25).
-                        task_changed = self._align_orphan_child(task)
-                    if task_changed:
-                        moved = True
-                if self.place_by_constraint(task):
-                    moved = True
-
-            if self.enforce_working_calendar():
-                moved = True
-
-            if self.roll_up_summaries():
-                moved = True
-
-            if not moved:
+            if not self._reschedule_pass(schedule_order, summary_ids,
+                                         forward_only):
                 break
             changed = True
         else:
@@ -6036,6 +6072,48 @@ class Project:
         if changed:
             self._update_dates()
         return changed
+
+    def _reschedule_pass(self, schedule_order: List[Task], summary_ids: set,
+                         forward_only: bool) -> bool:
+        """Run one links/calendar/rollup pass; True when anything moved."""
+        moved = False
+        for task in schedule_order:
+            if self._reschedule_one_task(task, summary_ids, forward_only):
+                moved = True
+
+        if self.enforce_working_calendar():
+            moved = True
+        if self.roll_up_summaries():
+            moved = True
+        return moved
+
+    def _reschedule_one_task(self, task: Task, summary_ids: set,
+                             forward_only: bool) -> bool:
+        """Settle one task within a whole-plan scheduling pass."""
+        moved = False
+        if task.id in summary_ids:
+            return self._pull_branch_after_its_links(
+                task, forward_only=forward_only)
+
+        # A hard constraint (MSO/MFO) drives the task's dates itself and
+        # overrides its predecessors, so the link pass is skipped for it -
+        # otherwise the two would fight to a false cycle. A semi-flexible
+        # floor (SNET/FNET) runs after the links and only pushes the task
+        # later. Every other task takes the link pass exactly as before.
+        if task.constraint_type not in HARD_CONSTRAINTS:
+            task_changed = self.apply_dependency_constraints(
+                task, preserve_duration=True,
+                forward_only=forward_only)
+            if not task_changed:
+                # A child with no links of its own follows the date its
+                # collection's predecessor sets, rather than sitting where it
+                # happened to be placed (issue #25).
+                task_changed = self._align_orphan_child(task)
+            if task_changed:
+                moved = True
+        if self.place_by_constraint(task):
+            moved = True
+        return moved
 
     def get_summary_task_ids(self) -> set:
         """
@@ -6227,164 +6305,136 @@ class Project:
 
         by_id = {task.id: task for task in tasks}
         origin = min(task.start_date for task in tasks)
+        offset = self._analysis_offsetter(origin, tasks)
+        early_start, early_finish, span = self._early_positions(tasks, offset)
+        finish = max(early_finish.values())
+        successors = self._successor_network(tasks, by_id)
+        late_finish = self._late_finishes(
+            tasks, by_id, successors, finish, span, offset)
+        return self._assemble_float_analysis(
+            tasks, by_id, successors, early_start, early_finish, span,
+            late_finish)
 
-        # Every date the plan touches, counted once - see _working_day_axis
+    def _analysis_offsetter(self, origin: datetime, tasks: List[Task]):
+        """The plan-calendar working-day axis every float is measured on."""
+        # Every date the plan touches, counted once - see _working_day_axis.
         axis = self._working_day_axis(origin, tasks)
 
         def offset(moment: datetime) -> int:
-            """
-            Working days from the plan's first day to a date.
-
-            Measured on the plan's own calendar even where a task follows
-            another. This is the axis every task's float is compared on, and
-            a task measured against its own week would sit at a different
-            number for the same day - so slack between two tasks on different
-            calendars would come out as whatever the difference between their
-            weeks happened to be.
-
-            Read from a table built once rather than counted from the plan's
-            first day on every call; see _working_day_axis. A date outside
-            the table - which nothing in the plan should produce - falls back
-            to counting, so an unexpected one is slow rather than wrong.
-            """
+            """Working days from the plan's first day to a date."""
             found = axis.get(as_date(moment))
             if found is not None:
                 return found
             return max(self.plan_calendar().working_days_between(origin, moment) - 1, 0)
 
-        # ---- forward: where each task is, as scheduled ------------------
+        return offset
+
+    @staticmethod
+    def _early_positions(tasks: List[Task], offset):
+        """The scheduled start, finish and axis span of every task."""
         early_start = {t.id: offset(t.start_date) for t in tasks}
 
-        # Read off the axis rather than added to the start as a length.
-        #
-        # A task's duration is counted on the calendar that task follows,
-        # and the axis counts the plan's. For a plan on one calendar those
-        # agree exactly and this is the same number either way. For a task
-        # on a calendar of its own they do not: five days of a 24/7 run
-        # spans three of the plan's working days, and adding the five put
-        # the task's finish two days past where it actually is - which came
-        # out as two days of negative float on a task that was never even
-        # late. Both ends are measured with the one ruler instead.
+        # Both ends are measured with the plan's one ruler rather than adding
+        # a task-calendar duration to the start; the two calendars do not
+        # count the same days when a task follows a calendar of its own.
         early_finish = {
             t.id: max(offset(t.end_date or t.start_date), early_start[t.id])
             for t in tasks
         }
-
-        #: How much of the axis each task covers. Zero for a milestone, and
-        #: for anything else the distance between its own two ends.
         span = {t.id: 0 if t.effective_milestone
                 else early_finish[t.id] - early_start[t.id]
                 for t in tasks}
+        return early_start, early_finish, span
 
-        finish = max(early_finish.values())
-
-        # ---- the network, both ways ------------------------------------
+    def _successor_network(self, tasks: List[Task],
+                           by_id: Dict[str, Task]):
+        """The dependency network keyed by predecessor."""
         # The children map is built once for every resolution - walking it
         # per edge rebuilt the whole hierarchy once per dependency.
         children = self._children_by_parent()
         successors: Dict[str, List[Dependency]] = {t.id: [] for t in tasks}
         for task in tasks:
             for dependency in task.dependencies:
-                for resolved in self._resolve_to_work(dependency.task_id,
-                                                      by_id, children):
-                    successors[resolved].append(
-                        Dependency(task_id=task.id,
-                                   dep_type=dependency.dep_type,
-                                   hardness=dependency.hardness,
-                                   lag=dependency.lag,
-                                   lag_unit=dependency.lag_unit)
-                    )
+                self._add_successor_edges(task, dependency, by_id, children,
+                                          successors)
+        return successors
 
-        # ---- backward: how late each could be without moving the end ----
-        #
-        # Walked in reverse topological order so a task is answered only once
-        # everything that follows it has been. A cycle in the links would
-        # never settle, so the pass is capped and what is left keeps the
-        # finish date it started with - wrong, but finite and visible.
+    def _add_successor_edges(self, task: Task, dependency,
+                             by_id: Dict[str, Task], children,
+                             successors) -> None:
+        """Add one dependency's resolved edge(s) to the successor network."""
+        for resolved in self._resolve_to_work(dependency.task_id,
+                                              by_id, children):
+            successors[resolved].append(
+                Dependency(task_id=task.id,
+                           dep_type=dependency.dep_type,
+                           hardness=dependency.hardness,
+                           lag=dependency.lag,
+                           lag_unit=dependency.lag_unit)
+            )
+
+    def _late_finishes(self, tasks: List[Task], by_id: Dict[str, Task],
+                       successors, finish: int, span, offset) -> Dict[str, int]:
+        """How late each task could finish without moving the plan's end."""
         late_finish: Dict[str, int] = {}
-
-        def latest_finish(task_id: str) -> int:
-            """The latest finish that still clears everything downstream."""
-            task = by_id.get(task_id)
-            limit = finish
-            # A deadline is a limit of its own: a task's slack is measured
-            # against it rather than the plan's end, so a finish past it
-            # reads as the negative float it is (issue #39).
-            deadline = getattr(task, 'deadline', None) if task else None
-            if deadline is not None:
-                limit = min(limit, offset(deadline))
-            for link in successors[task_id]:
-                other = by_id.get(link.task_id)
-                if other is None:
-                    continue
-                if other.id not in late_finish:
-                    # Reached before its own successors were settled, which
-                    # only happens inside a dependency cycle - the order the
-                    # backward pass walks is otherwise exactly the order that
-                    # prevents it. The edge contributes nothing rather than
-                    # the whole analysis failing on a plan that has one.
-                    logger.warning(
-                        "Link from %r to %r could not be measured; the plan "
-                        "probably contains a dependency cycle",
-                        by_id[task_id].name, other.name
-                    )
-                    continue
-                other_late_start = late_finish[other.id] - span[other.id]
-                # In days, whatever the link states it in. For a link in
-                # days this is the link's own number, so the backward pass
-                # computes exactly what it computed before; see lag_days.
-                lag = self.lag_days(link)
-                if link.dep_type == 'FS':
-                    allowed = other_late_start - 1 - lag
-                elif link.dep_type == 'SS':
-                    # Only the start has to clear, so this may run on past it
-                    allowed = (other_late_start - lag
-                               + span[task_id])
-                elif link.dep_type == 'FF':
-                    allowed = late_finish[other.id] - lag
-                else:                                   # SF
-                    allowed = (late_finish[other.id] - lag
-                               + span[task_id])
-                limit = min(limit, allowed)
-            return limit
-
         for task in self._reverse_schedule_order(tasks, successors):
-            late_finish[task.id] = latest_finish(task.id)
-
+            late_finish[task.id] = self._latest_finish(
+                task.id, by_id, successors, late_finish, finish, span, offset)
         for task in tasks:
             late_finish.setdefault(task.id, finish)
+        return late_finish
 
-        # Free float: how far the task can slip before the *early* dates
-        # of whatever follows it have to move. Each link type pins a
-        # different end, so the allowance is read the way the backward
-        # pass reads it - an FS successor needs this task finished, an SS
-        # one only needs it started. A task with nothing after it can
-        # slip as far as the plan's finish allows, which is its total
-        # float.
-        def free_slack(task: Task) -> int:
-            if not successors[task.id]:
-                return late_finish[task.id] - early_finish[task.id]
-            room = None
-            for link in successors[task.id]:
-                other = by_id.get(link.task_id)
-                if other is None:
-                    continue
-                lag = self.lag_days(link)
-                if link.dep_type == 'FS':
-                    allow = (early_start[other.id] - 1 - lag
-                             - early_finish[task.id])
-                elif link.dep_type == 'SS':
-                    allow = (early_start[other.id] - lag
-                             - early_start[task.id])
-                elif link.dep_type == 'FF':
-                    allow = (early_finish[other.id] - lag
-                             - early_finish[task.id])
-                else:                                   # SF
-                    allow = (early_finish[other.id] - lag
-                             - early_start[task.id])
-                room = allow if room is None else min(room, allow)
-            return room if room is not None else 0
+    def _latest_finish(self, task_id: str, by_id: Dict[str, Task],
+                       successors, late_finish, finish: int, span,
+                       offset) -> int:
+        """The latest finish that still clears everything downstream."""
+        task = by_id.get(task_id)
+        limit = finish
+        # A deadline is a limit of its own: a task's slack is measured
+        # against it rather than the plan's end, so a finish past it reads
+        # as the negative float it is (issue #39).
+        deadline = getattr(task, 'deadline', None) if task else None
+        if deadline is not None:
+            limit = min(limit, offset(deadline))
+        for link in successors[task_id]:
+            allowed = self._finish_allowed_by_successor(
+                task_id, link, by_id, successors, late_finish, span)
+            if allowed is not None:
+                limit = min(limit, allowed)
+        return limit
 
+    def _finish_allowed_by_successor(self, task_id: str, link,
+                                     by_id: Dict[str, Task], successors,
+                                     late_finish, span) -> Optional[int]:
+        """The finish one successor link permits, or None in a cycle."""
+        other = by_id.get(link.task_id)
+        if other is None:
+            return None
+        if other.id not in late_finish:
+            # Reached before its own successors were settled, which only
+            # happens inside a dependency cycle. The edge contributes nothing
+            # rather than the whole analysis failing on a plan that has one.
+            logger.warning(
+                "Link from %r to %r could not be measured; the plan "
+                "probably contains a dependency cycle",
+                by_id[task_id].name, other.name
+            )
+            return None
+        other_late_start = late_finish[other.id] - span[other.id]
+        lag = self.lag_days(link)
+        if link.dep_type == 'FS':
+            return other_late_start - 1 - lag
+        if link.dep_type == 'SS':
+            # Only the start has to clear, so this may run on past it.
+            return other_late_start - lag + span[task_id]
+        if link.dep_type == 'FF':
+            return late_finish[other.id] - lag
+        return late_finish[other.id] - lag + span[task_id]   # SF
+
+    def _assemble_float_analysis(self, tasks: List[Task], by_id,
+                                 successors, early_start, early_finish,
+                                 span, late_finish) -> Dict[str, 'TaskFloat']:
+        """Turn the early and late positions into per-task float records."""
         analysis: Dict[str, TaskFloat] = {}
         for task in tasks:
             late = late_finish[task.id]
@@ -6396,11 +6446,40 @@ class Project:
                 late_start=late - span[task.id],
                 late_finish=late,
                 total_float=total_float,
-                free_float=free_slack(task),
+                free_float=self._free_slack(
+                    task, by_id, successors, early_start, early_finish,
+                    late_finish),
                 is_critical=total_float <= 0,
             )
-
         return analysis
+
+    def _free_slack(self, task: Task, by_id, successors, early_start,
+                    early_finish, late_finish) -> int:
+        """How far a task can slip before any successor's early dates move."""
+        if not successors[task.id]:
+            return late_finish[task.id] - early_finish[task.id]
+        room = None
+        for link in successors[task.id]:
+            allow = self._slack_allowed_by_successor(
+                task, link, by_id, early_start, early_finish)
+            if allow is not None:
+                room = allow if room is None else min(room, allow)
+        return room if room is not None else 0
+
+    def _slack_allowed_by_successor(self, task: Task, link, by_id,
+                                    early_start, early_finish) -> Optional[int]:
+        """The free float one successor link permits."""
+        other = by_id.get(link.task_id)
+        if other is None:
+            return None
+        lag = self.lag_days(link)
+        if link.dep_type == 'FS':
+            return early_start[other.id] - 1 - lag - early_finish[task.id]
+        if link.dep_type == 'SS':
+            return early_start[other.id] - lag - early_start[task.id]
+        if link.dep_type == 'FF':
+            return early_finish[other.id] - lag - early_finish[task.id]
+        return early_finish[other.id] - lag - early_start[task.id]   # SF
 
     def _resolve_to_work(self, task_id: str, by_id: Dict[str, Task],
                          children: Dict[Optional[str], List[Task]]
@@ -6463,23 +6542,29 @@ class Project:
             while stack:
                 task, expanded = stack.pop()
                 if expanded:
-                    in_progress.discard(task.id)
-                    if task.id not in placed:
-                        placed.add(task.id)
-                        ordered.append(task)
+                    Project._place_ordered_task(task, ordered, placed,
+                                                in_progress)
                     continue
                 if task.id in placed or task.id in in_progress:
                     continue
                 in_progress.add(task.id)
                 stack.append((task, True))
-                for link in successors.get(task.id, []):
-                    following = by_id.get(link.task_id)
-                    if (following is not None
-                            and following.id not in placed
-                            and following.id not in in_progress):
-                        stack.append((following, False))
+                Project._push_unplaced_successors(
+                    task, by_id, successors, stack, placed, in_progress)
 
         return ordered
+
+    @staticmethod
+    def _push_unplaced_successors(task: Task, by_id, successors, stack,
+                                  placed: Set[str],
+                                  in_progress: Set[str]) -> None:
+        """Put a task's unresolved successors beneath it on the stack."""
+        for link in successors.get(task.id, []):
+            following = by_id.get(link.task_id)
+            if (following is not None
+                    and following.id not in placed
+                    and following.id not in in_progress):
+                stack.append((following, False))
 
     def get_critical_path(self) -> List[Task]:
         """

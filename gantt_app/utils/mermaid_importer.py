@@ -262,12 +262,14 @@ class MermaidImporter:
     @staticmethod
     def _split_row_fields(line: str):
         """The colon-separated name, id field and remaining fields."""
-        match = re.match(r'^(.+?)\s*:\s*([^,]+),\s*(.+)$', line)
-        if not match:
-            match = re.match(r'^([^:]+)\s*:\s*([^,]+),\s*(.+)$', line)
-        if not match:
+        name, colon, after_name = line.partition(':')
+        task_id, comma, rest = after_name.partition(',')
+        if not colon or not comma:
             return None
-        return match.group(1).strip(), match.group(2).strip(), match.group(3).strip()
+        name, task_id, rest = name.strip(), task_id.strip(), rest.strip()
+        if not name or not task_id or not rest:
+            return None
+        return name, task_id, rest
 
     def _consume_state_tags(self, task_id: str, rest: str):
         """Move leading Mermaid state tags out of the ID field."""

@@ -1001,63 +1001,85 @@ class TaskFormDialog(FormChecks, ctk.CTkToplevel):
             return                      # the form is still being built
 
         milestone = self.is_milestone_var.get()
-
-        # A length and the flag say the same thing (issue #73): a nought
-        # typed on a task flicks the switch on, and a length typed on a
-        # milestone flicks it back off - the row is a task again.
         if field == 'duration':
-            try:
-                length = self._typed_duration()
-            except ValueError:
-                length = None
-            if length is not None:
-                if length > 0 and milestone:
-                    self.is_milestone_var.set(False)
-                    self.milestone_check.deselect()
-                    milestone = False
-                    self._update_field_states()
-                elif length == 0 and not milestone:
-                    self.is_milestone_var.set(True)
-                    self.milestone_check.select()
-                    milestone = True
-                    self._update_field_states()
+            milestone = self._sync_milestone_from_duration(milestone)
 
         self._recalculating = True
         try:
             if milestone:
-                # A moment ends where it starts; the end box just shows it
-                if field == 'start_date':
-                    start = self._read_date(self.start_date_entry)
-                    if start is not None:
-                        self._write_date(self.end_date_entry, start)
+                self._settle_milestone_schedule(field)
             else:
-                calendar = self.working_calendar
-                if field == 'duration':
-                    start = self._read_date(self.start_date_entry)
-                    length = self._typed_duration()
-                    if start is not None and length:
-                        self._write_date(self.end_date_entry,
-                                         calendar.add_working_days(start, length))
-                elif field == 'end_date':
-                    end = self._read_date(self.end_date_entry)
-                    length = self._typed_duration()
-                    if end is not None and length:
-                        self._write_date(
-                            self.start_date_entry,
-                            calendar.subtract_working_days(end, length))
-                elif field == 'start_date':
-                    start = self._read_date(self.start_date_entry)
-                    end = self._read_date(self.end_date_entry)
-                    if start is not None and end is not None:
-                        length = calendar.working_days_between(start, end)
-                        if length >= 1:
-                            self.duration_var.set(str(length))
+                self._settle_task_schedule(field)
         except (tk.TclError, ValueError, OverflowError):
             logger.debug("Nothing to settle the schedule from yet")
         finally:
             self._recalculating = False
 
         self._check_fields()
+
+    def _sync_milestone_from_duration(self, milestone: bool) -> bool:
+        """Keep the milestone switch in step with a typed length."""
+        try:
+            length = self._typed_duration()
+        except ValueError:
+            return milestone
+        if length is None:
+            return milestone
+        if length > 0 and milestone:
+            self.is_milestone_var.set(False)
+            self.milestone_check.deselect()
+            self._update_field_states()
+            return False
+        if length == 0 and not milestone:
+            self.is_milestone_var.set(True)
+            self.milestone_check.select()
+            self._update_field_states()
+            return True
+        return milestone
+
+    def _settle_milestone_schedule(self, field: str) -> None:
+        """A moment ends where it starts; the end box just shows it."""
+        if field != 'start_date':
+            return
+        start = self._read_date(self.start_date_entry)
+        if start is not None:
+            self._write_date(self.end_date_entry, start)
+
+    def _settle_task_schedule(self, field: str) -> None:
+        """Apply the live duration/start/end rule for ordinary work."""
+        calendar = self.working_calendar
+        if field == 'duration':
+            self._settle_end_from_duration(calendar)
+        elif field == 'end_date':
+            self._settle_start_from_end(calendar)
+        elif field == 'start_date':
+            self._settle_duration_from_span(calendar)
+
+    def _settle_end_from_duration(self, calendar) -> None:
+        """Move the end when a new duration is typed."""
+        start = self._read_date(self.start_date_entry)
+        length = self._typed_duration()
+        if start is not None and length:
+            self._write_date(self.end_date_entry,
+                             calendar.add_working_days(start, length))
+
+    def _settle_start_from_end(self, calendar) -> None:
+        """Move the start when a new end is typed."""
+        end = self._read_date(self.end_date_entry)
+        length = self._typed_duration()
+        if end is not None and length:
+            self._write_date(
+                self.start_date_entry,
+                calendar.subtract_working_days(end, length))
+
+    def _settle_duration_from_span(self, calendar) -> None:
+        """Count the span when a new start is typed."""
+        start = self._read_date(self.start_date_entry)
+        end = self._read_date(self.end_date_entry)
+        if start is not None and end is not None:
+            length = calendar.working_days_between(start, end)
+            if length >= 1:
+                self.duration_var.set(str(length))
 
     def _typed_duration(self) -> Optional[int]:
         """

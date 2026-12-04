@@ -803,67 +803,62 @@ class GanttApp(ctk.CTk):
         Which modifier this binds - Command on a Mac, Control elsewhere -
         is settled by gantt_app.utils.shortcuts; see setup_keyboard_bindings.
         """
-        def on_copy():
-            """Copy the selected rows of the view on top."""
-            if self._active_view == "Deliverables":
-                board = getattr(self, 'deliverables_board', None)
-                if board is not None:
-                    board.copy_deliverables()
-                return
-            if self._active_view != TASK_PLANNING_VIEW:
-                return
-            if not self._task_list_ready():
-                return
-            selected = self.task_list.get_selected_task_ids()
+        setup_keyboard_bindings(self, self._copy_selection,
+                                self._cut_selection, self._paste_selection,
+                                on_delete=self._delete_selection)
+
+    def _clipboard_target(self):
+        """The object and operation family the active view copies."""
+        if self._active_view == "Deliverables":
+            return getattr(self, 'deliverables_board', None), 'deliverables'
+        if (self._active_view != TASK_PLANNING_VIEW
+                or not self._task_list_ready()):
+            return None, None
+        return self.task_list, 'tasks'
+
+    def _copy_selection(self):
+        """Copy the selected rows of the view on top."""
+        target, kind = self._clipboard_target()
+        if kind == 'deliverables' and target is not None:
+            target.copy_deliverables()
+        elif kind == 'tasks':
+            selected = target.get_selected_task_ids()
             if selected:
-                self.task_list.copy_tasks(selected)
+                target.copy_tasks(selected)
 
-        def on_cut():
-            """Cut the selected rows of the view on top."""
-            if self._active_view == "Deliverables":
-                board = getattr(self, 'deliverables_board', None)
-                if board is not None:
-                    board.cut_deliverables()
-                return
-            if self._active_view != TASK_PLANNING_VIEW:
-                return
-            if not self._task_list_ready():
-                return
-            selected = self.task_list.get_selected_task_ids()
+    def _cut_selection(self):
+        """Cut the selected rows of the view on top."""
+        target, kind = self._clipboard_target()
+        if kind == 'deliverables' and target is not None:
+            target.cut_deliverables()
+        elif kind == 'tasks':
+            selected = target.get_selected_task_ids()
             if selected:
-                self.task_list.cut_tasks(selected)
+                target.cut_tasks(selected)
 
-        def on_paste():
-            """Paste at the row the cursor is on, in the view on top."""
-            if self._active_view == "Deliverables":
-                board = getattr(self, 'deliverables_board', None)
-                if board is not None:
-                    board.paste_deliverables()
-                return
-            if self._active_view != TASK_PLANNING_VIEW:
-                return
-            if not self._task_list_ready():
-                return
-            self.task_list.paste_tasks()
+    def _paste_selection(self):
+        """Paste at the row the cursor is on, in the view on top."""
+        target, kind = self._clipboard_target()
+        if kind == 'deliverables' and target is not None:
+            target.paste_deliverables()
+        elif kind == 'tasks':
+            target.paste_tasks()
 
-        def on_delete():
-            """
-            Delete the selected rows of the view on top.
+    def _delete_selection(self):
+        """
+        Delete the selected rows of the view on top.
 
-            DEVELOPMENT NOTES:
-            ------------------
-            The toolbar's own dispatch is used rather than a second
-            routing written here, so the shortcut, the ribbon button and
-            the menu entry cannot drift apart - the same press, whichever
-            way it arrived (issue #114).
-            """
-            toolbar = getattr(self, 'toolbar', None)
-            dispatch = getattr(toolbar, '_delete_selected_tasks', None)
-            if callable(dispatch):
-                dispatch()
-
-        setup_keyboard_bindings(self, on_copy, on_cut, on_paste,
-                                on_delete=on_delete)
+        DEVELOPMENT NOTES:
+        ------------------
+        The toolbar's own dispatch is used rather than a second routing
+        written here, so the shortcut, the ribbon button and the menu entry
+        cannot drift apart - the same press, whichever way it arrived
+        (issue #114).
+        """
+        toolbar = getattr(self, 'toolbar', None)
+        dispatch = getattr(toolbar, '_delete_selected_tasks', None)
+        if callable(dispatch):
+            dispatch()
 
     def _task_list_ready(self) -> bool:
         """Whether there is a task list for a shortcut to act on."""

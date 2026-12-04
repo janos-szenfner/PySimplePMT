@@ -315,8 +315,25 @@ class TaskContextMenu:
         """
         menu = tk.Menu(self.tree, tearoff=0)
         has_task = task_id is not None
-
         move_ids = self._selection_including(task_id)
+        level_ids = self._selection_including(task_id)
+
+        self._add_move_entries(menu, project, task_id, move_ids)
+        menu.add_separator()
+        self._add_level_entries(menu, project, has_task, level_ids)
+        menu.add_separator()
+        self._add_create_entries(menu, task_id)
+        self._add_edit_entries(menu, has_task, task_id)
+        self._add_timeline_entry(menu, has_task, task_id)
+        menu.add_separator()
+        self._add_clipboard_entries(menu, has_task, task_id)
+        menu.add_separator()
+        self._add_undo_entries(menu)
+        return menu
+
+    def _add_move_entries(self, menu, project, task_id, move_ids) -> None:
+        """The four ordering commands, enabled by the selection's position."""
+        has_task = task_id is not None
         if has_task:
             selected = set(project.topmost_of(move_ids))
             siblings = project.get_siblings(task_id)
@@ -337,7 +354,6 @@ class TaskContextMenu:
             'down': can_move_down,
             'bottom': can_move_down,
         }
-
         for label, target in MOVE_ACTIONS:
             menu.add_command(
                 label=label,
@@ -345,18 +361,11 @@ class TaskContextMenu:
                 command=lambda t=target: self._invoke_move(move_ids, t),
             )
 
-        menu.add_separator()
-
-        # Indent and outdent act on everything selected, as copy and cut do.
-        # Acting on the clicked row alone meant a selection of five rows had
-        # one of them indented and the other four left where they were.
-        level_ids = self._selection_including(task_id)
-
-        # Indent needs a row above to go under, and outdent needs a parent to
-        # come out of, so both are greyed out where they would do nothing.
-        # Enabled when *any* of the chosen rows can move: a selection whose
-        # first row happens to be the top of its group should still indent
-        # the rest, and does.
+    def _add_level_entries(self, menu, project, has_task, level_ids) -> None:
+        """Indent and outdent, enabled when any selected row can move."""
+        # Indent needs a row above to go under, and outdent needs a parent
+        # to come out of. Enabled when *any* chosen row can move: a selection
+        # whose first row is the top of its group still indents the rest.
         level_allowed = {
             'indent': has_task and self._on_indent is not None
             and any(project.can_indent(chosen) for chosen in level_ids),
@@ -370,13 +379,11 @@ class TaskContextMenu:
                 command=lambda a=action: self._invoke_level(level_ids, a),
             )
 
-        menu.add_separator()
-
+    def _add_create_entries(self, menu, task_id) -> None:
+        """The Create cascade, safe over a row or the empty space."""
         create = tk.Menu(menu, tearoff=0)
+        can_create = self._on_create is not None
         for task_type in CREATE_TYPES:
-            # Every remaining type is safe over empty space: the row is
-            # added at the end of the plan when no row was pointed at.
-            can_create = self._on_create is not None
             create.add_command(
                 label=task_type,
                 state=tk.NORMAL if can_create else tk.DISABLED,
@@ -388,6 +395,8 @@ class TaskContextMenu:
         # collected once this method returns, and the entry stops working
         menu._create_submenu = create
 
+    def _add_edit_entries(self, menu, has_task, task_id) -> None:
+        """Edit and Delete, separated from the moves."""
         menu.add_command(
             label="Edit",
             state=tk.NORMAL if (has_task and self._on_edit) else tk.DISABLED,
@@ -399,9 +408,8 @@ class TaskContextMenu:
             command=lambda: self._after_menu(self._invoke_delete, task_id),
         )
 
-        # Add to Timeline turns the Show-in-timeline flag on for every
-        # selected row (issue #34) - the way a planner puts the tasks they
-        # want drawn onto the Gantt, since a new task starts off it.
+    def _add_timeline_entry(self, menu, has_task, task_id) -> None:
+        """The command that puts the selected rows onto the timeline."""
         menu.add_command(
             label="Add to Timeline",
             state=tk.NORMAL if (has_task and self._on_add_to_timeline)
@@ -409,13 +417,10 @@ class TaskContextMenu:
             command=lambda: self._invoke_add_to_timeline(task_id),
         )
 
-        menu.add_separator()
-
-        # Add Copy, Cut, Paste menu items
-        # Get selected IDs from the tree
+    def _add_clipboard_entries(self, menu, has_task, task_id) -> None:
+        """Copy, Cut and the two paste positions."""
         selected_ids = self.tree.selection()
         can_copy_cut = (self._can_copy_or_cut and self._can_copy_or_cut(selected_ids)) if has_task else False
-        
         menu.add_command(
             label="Copy",
             state=tk.NORMAL if (can_copy_cut and self._on_copy) else tk.DISABLED,
@@ -426,17 +431,16 @@ class TaskContextMenu:
             state=tk.NORMAL if (can_copy_cut and self._on_cut) else tk.DISABLED,
             command=lambda: self._invoke_cut(selected_ids),
         )
-        
+
         # A paste takes the place of the clicked row, at its own level.
-        # Putting the rows inside it is the separate entry below, which says
-        # so - see ClipboardService.resolve_target.
+        # Putting the rows inside it is the separate entry below - see
+        # ClipboardService.resolve_target.
         anchor_id = task_id if has_task else None
         can_paste = (self._can_paste and self._can_paste(anchor_id)) if self._can_paste else False
         can_paste_inside = (
             has_task and self._can_accept_paste(task_id)
             and self._can_paste and self._can_paste(task_id, True)
         ) if self._can_paste else False
-
         menu.add_command(
             label="Paste",
             state=tk.NORMAL if (can_paste and self._on_paste) else tk.DISABLED,
@@ -449,8 +453,8 @@ class TaskContextMenu:
             command=lambda: self._invoke_paste(task_id, True),
         )
 
-        menu.add_separator()
-
+    def _add_undo_entries(self, menu) -> None:
+        """Undo and Redo, live over empty space as well as rows."""
         menu.add_command(
             label="Undo",
             state=tk.NORMAL if (self._can_undo and self._can_undo())
@@ -463,8 +467,6 @@ class TaskContextMenu:
             else tk.DISABLED,
             command=self._invoke_redo,
         )
-
-        return menu
 
     def _after_menu(self, action, *args):
         """

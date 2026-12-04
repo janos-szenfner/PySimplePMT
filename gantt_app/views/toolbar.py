@@ -431,139 +431,137 @@ class CTkDropdownMenu(ctk.CTkToplevel):
 
     def _create_menu_item(self, container, item: Dict):
         """Create a single menu item based on its type."""
-        # Determine item type - check if it has submenu/items first
-        if item.get("type") == "separator":
-            item_type = "separator"
-        elif item.get("type") == "header":
-            item_type = "header"
-        elif item.get("type") == "preview":
-            item_type = "preview"
-        elif "submenu" in item or "items" in item:
-            item_type = "submenu"
-        elif item.get("type") == "toggle":
-            item_type = "toggle"
-        else:
-            item_type = "action"
-            
+        item_type = self._menu_item_type(item)
         label_text = item.get("label", item.get("text", ""))
-        
-        # Row container
+
         row = ctk.CTkFrame(container, fg_color="transparent", corner_radius=6, height=self.ITEM_HEIGHT)
         row.pack(fill="x", pady=1)
 
         if item_type == "separator":
-            # Create a separator line
             separator = ctk.CTkFrame(row, height=1, fg_color=theme.SEPARATOR, corner_radius=0)
             separator.pack(fill="x", pady=4)
-            return
-
-        if item_type == "header":
-            # A section title, muted and answering no click. It names the
-            # two halves of the preset menu - Standard and Custom.
-            ctk.CTkLabel(
-                row, text=label_text, anchor="w",
-                text_color=theme.MUTED_TEXT,
-                font=ctk.CTkFont(size=11, weight="bold"),
-            ).pack(fill="x", padx=10)
-            return
-
-        if item_type == "toggle":
-            var = item.get("variable")
-            # The tick sits in the same left gutter the action and submenu
-            # rows leave with their four leading spaces, so the label lines
-            # up with theirs whether it is ticked or not. The indicator is
-            # always one character - the tick or a space standing in for it -
-            # followed by three spaces, coming to the four the others use;
-            # two spaces left the label a space short and hanging out to the
-            # left of every other entry.
-            check_str = "✓" if (var and var.get()) else " "
-
-            # Create handler to avoid lambda scoping issues
-            def make_toggle_handler(i, v):
-                return lambda: self._handle_toggle(i, v)
-
-            btn = ctk.CTkButton(
-                row,
-                text=f"{check_str}   {label_text}",
-                anchor="w",
-                fg_color="transparent",
-                text_color=WIN_MENU_TEXT,
-                hover_color=WIN_MENU_HOVER,
-                height=self.ITEM_HEIGHT - 2,
-                corner_radius=6,
-                command=make_toggle_handler(item, var)
-            )
-            highlight_on_hover(btn)
-            btn.pack(fill="x", expand=True)
-            self._answer_across_the_row(row, btn,
-                                        make_toggle_handler(item, var))
-
+        elif item_type == "header":
+            self._create_header_item(row, label_text)
+        elif item_type == "toggle":
+            self._create_toggle_item(row, item, label_text)
         elif item_type == "action":
-            # Create handler to avoid lambda scoping issues
-            def make_action_handler(i):
-                return lambda: self._handle_action(i)
-
-            btn = ctk.CTkButton(
-                row,
-                text=f"    {label_text}",
-                anchor="w",
-                fg_color="transparent",
-                text_color=WIN_MENU_TEXT,
-                hover_color=WIN_MENU_HOVER,
-                height=self.ITEM_HEIGHT - 2,
-                corner_radius=6,
-                # A row flagging "bold" draws its label in the menu's own
-                # face at the heavier weight - the emphasis the compare
-                # list gives the baseline being compared against (issue
-                # #88).
-                font=ctk.CTkFont(weight="bold") if item.get("bold") else None,
-                command=make_action_handler(item)
-            )
-            highlight_on_hover(btn)
-            btn.pack(fill="x", expand=True)
-            self._answer_across_the_row(row, btn, make_action_handler(item))
-
+            self._create_action_item(row, item, label_text)
         elif item_type == "preview":
             self._build_preview_row(row, item)
-
         elif item_type == "submenu":
-            submenu_items = item.get("submenu", item.get("items", []))
-            
-            # Create handler to avoid lambda scoping issues
-            def make_submenu_handler(i, s, r):
-                return lambda: self._handle_submenu(i, s, r)
-            
-            btn = ctk.CTkButton(
-                row,
-                text=f"    {label_text}",
-                anchor="w",
-                fg_color="transparent",
-                text_color=WIN_MENU_TEXT,
-                hover_color=WIN_MENU_HOVER,
-                height=self.ITEM_HEIGHT - 2,
-                corner_radius=6,
-                command=make_submenu_handler(item, submenu_items, row)
-            )
-            highlight_on_hover(btn)
-            btn.pack(side="left", fill="x", expand=True)
-            
-            arrow = ctk.CTkLabel(row, text=">", text_color=theme.SEPARATOR, width=20)
-            arrow.pack(side="right", padx=5)
-            
-            # Store submenu reference for hover support
-            btn.submenu_items = submenu_items
-            btn.row_frame = row
-            
-            # Bind hover events for submenu - use a wrapper to avoid scoping issues
-            def make_hover_handler(s_items, r, b):
-                return lambda e: self._on_submenu_hover(s_items, r, b)
-            
-            btn.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
-            row.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
-            arrow.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
+            self._create_submenu_item(row, item, label_text)
 
-            self._answer_across_the_row(
-                row, btn, make_submenu_handler(item, submenu_items, row))
+    @staticmethod
+    def _menu_item_type(item: Dict) -> str:
+        """The menu row shape an item description asks for."""
+        if item.get("type") in ("separator", "header", "preview"):
+            return item["type"]
+        if "submenu" in item or "items" in item:
+            return "submenu"
+        if item.get("type") == "toggle":
+            return "toggle"
+        return "action"
+
+    @staticmethod
+    def _create_header_item(row, label_text: str) -> None:
+        """A section title, muted and answering no click."""
+        ctk.CTkLabel(
+            row, text=label_text, anchor="w",
+            text_color=theme.MUTED_TEXT,
+            font=ctk.CTkFont(size=11, weight="bold"),
+        ).pack(fill="x", padx=10)
+
+    def _create_toggle_item(self, row, item: Dict, label_text: str) -> None:
+        """Create the checkable row a toggle item describes."""
+        var = item.get("variable")
+        # The tick stands in the same four-character gutter the action and
+        # submenu rows leave, whether the row is ticked or not.
+        check_str = "✓" if (var and var.get()) else " "
+
+        def make_toggle_handler(i, v):
+            return lambda: self._handle_toggle(i, v)
+
+        handler = make_toggle_handler(item, var)
+        btn = ctk.CTkButton(
+            row,
+            text=f"{check_str}   {label_text}",
+            anchor="w",
+            fg_color="transparent",
+            text_color=WIN_MENU_TEXT,
+            hover_color=WIN_MENU_HOVER,
+            height=self.ITEM_HEIGHT - 2,
+            corner_radius=6,
+            command=handler
+        )
+        highlight_on_hover(btn)
+        btn.pack(fill="x", expand=True)
+        self._answer_across_the_row(row, btn, handler)
+
+    def _create_action_item(self, row, item: Dict, label_text: str) -> None:
+        """Create the plain clickable row an action item describes."""
+        def make_action_handler(i):
+            return lambda: self._handle_action(i)
+
+        handler = make_action_handler(item)
+        btn = ctk.CTkButton(
+            row,
+            text=f"    {label_text}",
+            anchor="w",
+            fg_color="transparent",
+            text_color=WIN_MENU_TEXT,
+            hover_color=WIN_MENU_HOVER,
+            height=self.ITEM_HEIGHT - 2,
+            corner_radius=6,
+            # A row flagging "bold" draws its label in the menu's own face
+            # at the heavier weight - the emphasis the compare list gives
+            # the baseline being compared against (issue #88).
+            font=ctk.CTkFont(weight="bold") if item.get("bold") else None,
+            command=handler
+        )
+        highlight_on_hover(btn)
+        btn.pack(fill="x", expand=True)
+        self._answer_across_the_row(row, btn, handler)
+
+    def _create_submenu_item(self, row, item: Dict, label_text: str) -> None:
+        """Create the row and hover arrow a submenu item describes."""
+        submenu_items = item.get("submenu", item.get("items", []))
+
+        def make_submenu_handler(i, submenu, menu_row):
+            return lambda: self._handle_submenu(i, submenu, menu_row)
+
+        handler = make_submenu_handler(item, submenu_items, row)
+        btn = ctk.CTkButton(
+            row,
+            text=f"    {label_text}",
+            anchor="w",
+            fg_color="transparent",
+            text_color=WIN_MENU_TEXT,
+            hover_color=WIN_MENU_HOVER,
+            height=self.ITEM_HEIGHT - 2,
+            corner_radius=6,
+            command=handler
+        )
+        highlight_on_hover(btn)
+        btn.pack(side="left", fill="x", expand=True)
+
+        arrow = ctk.CTkLabel(row, text=">", text_color=theme.SEPARATOR, width=20)
+        arrow.pack(side="right", padx=5)
+
+        btn.submenu_items = submenu_items
+        btn.row_frame = row
+        self._bind_submenu_hover(row, btn, arrow, submenu_items)
+        self._answer_across_the_row(row, btn, handler)
+
+    def _bind_submenu_hover(self, row, btn, arrow, submenu_items) -> None:
+        """Make every part of a submenu row open it on hover."""
+        def make_hover_handler(items, menu_row, menu_button):
+            return lambda _event: self._on_submenu_hover(
+                items, menu_row, menu_button)
+
+        handler = make_hover_handler(submenu_items, row, btn)
+        btn.bind(ENTER_SEQUENCE, handler)
+        row.bind(ENTER_SEQUENCE, handler)
+        arrow.bind(ENTER_SEQUENCE, handler)
 
     #: The width of a preview row's badge and its live chip, in pixels.
     PREVIEW_BADGE_WIDTH = 22
@@ -1999,80 +1997,75 @@ class Toolbar(ctk.CTkFrame):
         """
         from gantt_app.views.holidaydialog import choose_holidays
 
-        #: Whether any tab moved the plan, so the chart is redrawn once
-        #: rather than three times - the callbacks fire back to back on the
-        #: same Apply, and the dialog calls `applied` after the last of them.
+        #: Whether any tab moved the plan, so the chart is redrawn once.
         changed = []
-
-        def apply_working_week(week):
-            """Change which weekdays are worked at all."""
-            if week == self.project.calendar.non_working_days:
-                return
-
-            if self.project.set_working_week(week):
-                logger.info("Project %r now works a %d-day week",
-                            self.project.name, 7 - len(week))
-                changed.append(True)
-
-        def apply(codes):
-            """Observe the chosen countries, and settle the plan on them."""
-            if set(codes) == self.project.calendar.countries:
-                return
-
-            self.project.set_holiday_countries(codes)
-            logger.info("Project %r now observes holidays for %s",
-                        self.project.name,
-                        ', '.join(sorted(codes)) if codes else 'no countries')
-            changed.append(True)
-
-        def apply_overrides(overrides):
-            """Take the hand-made rulings, and settle the plan on them."""
-            if list(overrides) == self.project.calendar.sorted_overrides():
-                return
-
-            self.project.set_date_overrides(overrides)
-            logger.info("Project %r now carries %d manual date override(s)",
-                        self.project.name, len(overrides))
-            changed.append(True)
-
-        def apply_calendars(calendars):
-            """
-            Take the edited named calendars, and settle the plan on them.
-
-            The set is stored centrally as well as on the plan: named
-            calendars are a library shared by every project rather than a
-            preference rebuilt per file, so the change is written to the
-            application's own settings and offered to the next plan too
-            (issue #92).
-            """
-            if list(calendars) == list(self.project.calendars):
-                return
-
-            self.project.set_calendars(calendars)
-            logger.info("Project %r now holds %d named calendar(s)",
-                        self.project.name, len(calendars))
-
-            library = getattr(self.master, 'calendar_library', None)
-            if library is not None:
-                from gantt_app.views.preferences import (
-                    save_calendar_library)
-                self.master.calendar_library = self.project.calendars
-                save_calendar_library(self.project.calendars)
-            changed.append(True)
-
-        def applied():
-            """Redraw once, if any of the tabs actually moved the plan."""
-            if changed and self.on_project_changed:
-                self.on_project_changed()
-
         logger.info("Opening the working week and holidays dialog")
-        choose_holidays(self.master,
-                        sorted(self.project.calendar.countries), apply,
-                        self.project.calendar.sorted_overrides(),
-                        apply_overrides,
-                        self.project.calendar.non_working_days,
-                        apply_working_week, applied,
-                        self.project.calendars, apply_calendars)
+        choose_holidays(
+            self.master,
+            sorted(self.project.calendar.countries),
+            lambda codes: self._apply_holiday_countries(codes, changed),
+            self.project.calendar.sorted_overrides(),
+            lambda overrides: self._apply_date_overrides(overrides, changed),
+            self.project.calendar.non_working_days,
+            lambda week: self._apply_working_week(week, changed),
+            lambda: self._holiday_edit_applied(changed),
+            self.project.calendars,
+            lambda calendars: self._apply_calendar_edit(calendars, changed))
+
+    def _apply_working_week(self, week, changed) -> None:
+        """Change which weekdays are worked at all."""
+        if week == self.project.calendar.non_working_days:
+            return
+        if self.project.set_working_week(week):
+            logger.info("Project %r now works a %d-day week",
+                        self.project.name, 7 - len(week))
+            changed.append(True)
+
+    def _apply_holiday_countries(self, codes, changed) -> None:
+        """Observe the chosen countries, and settle the plan on them."""
+        if set(codes) == self.project.calendar.countries:
+            return
+        self.project.set_holiday_countries(codes)
+        logger.info("Project %r now observes holidays for %s",
+                    self.project.name,
+                    ', '.join(sorted(codes)) if codes else 'no countries')
+        changed.append(True)
+
+    def _apply_date_overrides(self, overrides, changed) -> None:
+        """Take the hand-made rulings, and settle the plan on them."""
+        if list(overrides) == self.project.calendar.sorted_overrides():
+            return
+        self.project.set_date_overrides(overrides)
+        logger.info("Project %r now carries %d manual date override(s)",
+                    self.project.name, len(overrides))
+        changed.append(True)
+
+    def _apply_calendar_edit(self, calendars, changed) -> None:
+        """
+        Take the edited named calendars, and settle the plan on them.
+
+        The set is stored centrally as well as on the plan: named calendars
+        are a library shared by every project rather than a preference
+        rebuilt per file, so the change is written to the application's own
+        settings and offered to the next plan too (issue #92).
+        """
+        if list(calendars) == list(self.project.calendars):
+            return
+        self.project.set_calendars(calendars)
+        logger.info("Project %r now holds %d named calendar(s)",
+                    self.project.name, len(calendars))
+
+        library = getattr(self.master, 'calendar_library', None)
+        if library is not None:
+            from gantt_app.views.preferences import save_calendar_library
+            self.master.calendar_library = self.project.calendars
+            save_calendar_library(self.project.calendars)
+        changed.append(True)
+
+    def _holiday_edit_applied(self, changed) -> None:
+        """Redraw once, if any of the tabs actually moved the plan."""
+        if changed and self.on_project_changed:
+            self.on_project_changed()
 
     def show_critical_path(self):
         """
@@ -2696,37 +2689,10 @@ class Toolbar(ctk.CTkFrame):
         on. A name is only asked for when there is something to save.
         """
         from tkinter import simpledialog
-        from gantt_app.views.gridfilter import specs_to_rules
 
-        payload = payload or {}
-        if payload.get('mode') == 'advanced':
-            from gantt_app.views import filterlang
-            query = (payload.get('query') or '').strip()
-            if not query:
-                messagebox.showinfo(
-                    SAVE_FILTER_LABEL, "The query box is empty - "
-                    "write a filter first.")
-                return
-            try:
-                filterlang.parse_query(query)
-            except filterlang.QueryError as error:
-                messagebox.showinfo(
-                    SAVE_FILTER_LABEL,
-                    f"The query does not parse: {error} "
-                    f"(position {error.position})")
-                return
-            definition = {'name': '', 'show_in_menu': True,
-                          'query': query}
-        else:
-            rules = specs_to_rules(payload.get('specs'), self.project)
-            if not rules:
-                messagebox.showinfo(
-                    SAVE_FILTER_LABEL,
-                    "There is nothing set to save - give a column a rule "
-                    "first.")
-                return
-            definition = {'name': '', 'show_in_menu': True,
-                          'rules': rules}
+        definition = self._filter_definition_from_payload(payload or {})
+        if definition is None:
+            return
 
         name = simpledialog.askstring(
             SAVE_FILTER_LABEL, "Name for this filter:",
@@ -2748,6 +2714,44 @@ class Toolbar(ctk.CTkFrame):
                                 or self.winfo_toplevel())
             return
         self._report(f"Filter '{name}' saved.")
+
+    def _filter_definition_from_payload(self, payload: dict):
+        """The definition a filter window payload can save, or None."""
+        if payload.get('mode') == 'advanced':
+            return self._query_filter_definition(payload)
+        return self._rules_filter_definition(payload)
+
+    @staticmethod
+    def _query_filter_definition(payload: dict):
+        """The saved-query definition an Advanced payload describes."""
+        from gantt_app.views import filterlang
+        query = (payload.get('query') or '').strip()
+        if not query:
+            messagebox.showinfo(
+                SAVE_FILTER_LABEL, "The query box is empty - "
+                "write a filter first.")
+            return None
+        try:
+            filterlang.parse_query(query)
+        except filterlang.QueryError as error:
+            messagebox.showinfo(
+                SAVE_FILTER_LABEL,
+                f"The query does not parse: {error} "
+                f"(position {error.position})")
+            return None
+        return {'name': '', 'show_in_menu': True, 'query': query}
+
+    def _rules_filter_definition(self, payload: dict):
+        """The saved-rules definition a Basic payload describes."""
+        from gantt_app.views.gridfilter import specs_to_rules
+        rules = specs_to_rules(payload.get('specs'), self.project)
+        if not rules:
+            messagebox.showinfo(
+                SAVE_FILTER_LABEL,
+                "There is nothing set to save - give a column a rule "
+                "first.")
+            return None
+        return {'name': '', 'show_in_menu': True, 'rules': rules}
 
     def _apply_grid_filters(self, payload: dict):
         """What the filter window's Apply asks of the grid."""
@@ -2946,68 +2950,68 @@ class Toolbar(ctk.CTkFrame):
         """Load a project from a specific JSON file path."""
         logger.info("Loading project from %s", file_path)
         project = load_project(file_path)
-        if project:
-            # Save writes back here from now on, rather than asking
-            self.current_file_path = file_path
-            # The file's name is the user's own choice, not one the app
-            # derived from the project name - renaming the plan does not
-            # move it (issue #91).
-            self._file_name_locked = True
-            # Tie the plan to the file it came from. The window title uses
-            # the file stem; exports prefer a deliberately-set title.
-            project.file_path = file_path
-            # Replace current project. Native project files already use the
-            # app's IDs and carry baseline snapshots keyed by those IDs, so
-            # we keep them as-is; imports use their own renumbering path.
-            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
-            # Named calendars are a shared library, not a plan's own: the
-            # file's customs are adopted into it so a calendar built in any
-            # project is offered to every other (issue #92).
-            self._merge_loaded_calendars(project)
-            self._take_on_project_fields(project)
-            self.project.file_path = file_path
-
-            # Restore any baseline data that was saved with the project
-            if self.baseline_manager is not None:
-                try:
-                    with open(file_path, 'r', encoding='utf-8') as f:
-                        data = json.load(f)
-                    if isinstance(data, dict) and 'baselines' in data:
-                        self.baseline_manager.from_dict(data['baselines'])
-                        logger.info("Restored baseline slots from %s", file_path)
-                    # A slot's name and colour are preferences, kept
-                    # centrally rather than per file: they overlay whatever
-                    # the file carried (issue #92).
-                    from gantt_app.views.preferences import (
-                        apply_baseline_slot_preferences)
-                    apply_baseline_slot_preferences(self.baseline_manager)
-                except Exception:
-                    logger.exception("Could not restore baselines from %s", file_path)
-                self.refresh_menus()
-                if self.task_list is not None:
-                    self.task_list.set_active_baseline(
-                        self.baseline_manager,
-                        self.baseline_manager.active_slot_number)
-                if self.gantt_chart is not None:
-                    self.gantt_chart.set_active_baseline(
-                        self.baseline_manager,
-                        self.baseline_manager.active_slot_number)
-
-            self._forget_the_previous_plan()
-
-            if self.on_project_changed:
-                self.on_project_changed()
-
-            startup_settings = getattr(self.master, 'startup_settings', None)
-            if startup_settings is not None:
-                logger.info("Recording %s in the recent-projects list", file_path)
-                startup_settings.add(file_path, self.project.name)
-
-            if hasattr(self.master, 'mark_clean'):
-                self.master.mark_clean()
-        else:
+        if not project:
             logger.error("Failed to load project from %s", file_path)
             messagebox.showerror("Error", "Failed to load project")
+            return
+        self._adopt_loaded_project(project, file_path)
+
+    def _adopt_loaded_project(self, project: Project, file_path: str) -> None:
+        """Replace the open plan with a project read from disk."""
+        # Save writes back here from now on, rather than asking
+        self.current_file_path = file_path
+        # The file's name is the user's own choice, not one the app derived
+        # from the project name - renaming the plan does not move it (#91).
+        self._file_name_locked = True
+        project.file_path = file_path
+        logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
+        # Named calendars are a shared library, not a plan's own: the file's
+        # customs are adopted into it so a calendar built in any project is
+        # offered to every other (issue #92).
+        self._merge_loaded_calendars(project)
+        self._take_on_project_fields(project)
+        self.project.file_path = file_path
+
+        if self.baseline_manager is not None:
+            self._restore_saved_baselines(file_path)
+
+        self._forget_the_previous_plan()
+
+        if self.on_project_changed:
+            self.on_project_changed()
+
+        startup_settings = getattr(self.master, 'startup_settings', None)
+        if startup_settings is not None:
+            logger.info("Recording %s in the recent-projects list", file_path)
+            startup_settings.add(file_path, self.project.name)
+
+        if hasattr(self.master, 'mark_clean'):
+            self.master.mark_clean()
+
+    def _restore_saved_baselines(self, file_path: str) -> None:
+        """Restore baseline slots from a project file when it carries them."""
+        try:
+            with open(file_path, 'r', encoding='utf-8') as handle:
+                data = json.load(handle)
+            if isinstance(data, dict) and 'baselines' in data:
+                self.baseline_manager.from_dict(data['baselines'])
+                logger.info("Restored baseline slots from %s", file_path)
+            # A slot's name and colour are preferences, kept centrally rather
+            # than per file: they overlay whatever the file carried (#92).
+            from gantt_app.views.preferences import (
+                apply_baseline_slot_preferences)
+            apply_baseline_slot_preferences(self.baseline_manager)
+        except Exception:
+            logger.exception("Could not restore baselines from %s", file_path)
+        self.refresh_menus()
+        if self.task_list is not None:
+            self.task_list.set_active_baseline(
+                self.baseline_manager,
+                self.baseline_manager.active_slot_number)
+        if self.gantt_chart is not None:
+            self.gantt_chart.set_active_baseline(
+                self.baseline_manager,
+                self.baseline_manager.active_slot_number)
 
     def _merge_loaded_calendars(self, project: Project):
         """
@@ -3316,6 +3320,13 @@ class Toolbar(ctk.CTkFrame):
         this is the line that stops the clipboard editing a plan nobody can
         see.
         """
+        self._clear_plan_history()
+        self._clear_plan_view_state()
+        self._reset_task_list_plan_state()
+        self._close_grid_filter_dialog()
+
+    def _clear_plan_history(self) -> None:
+        """Drop undo and clipboard state belonging to the replaced plan."""
         if self.undo_redo_manager:
             self.undo_redo_manager.clear()
             self.update_undo_redo_buttons()
@@ -3324,40 +3335,41 @@ class Toolbar(ctk.CTkFrame):
             self.clipboard_manager.clear()
             self.clipboard_manager.set_project(self.project)
 
-        # The highlight is a question asked of the plan that was open; a new
-        # plan has not answered it, and the ids it painted belong to rows
-        # that are gone. The critical path's paint and the column filters
-        # go the same way.
+    def _clear_plan_view_state(self) -> None:
+        """Drop filters, highlights, sorting and autofilter state."""
         self._active_highlight = None
         self._grid_filters = {}
         self._active_named_filter = None
         self._active_query = None
-        # A new plan starts in its own order with plain headings - the
-        # sort keys and autofilter ticks asked questions of rows that are
-        # gone, so both are lifted here (issues #45, #46, #81).
         autofilter_var = getattr(self, 'autofilter_var', None)
         if autofilter_var is not None:
             autofilter_var.set(False)
+
+    def _reset_task_list_plan_state(self) -> None:
+        """Lift every per-plan answer painted onto the task grid."""
         task_list = getattr(self, 'task_list', None)
-        if task_list is not None:
-            if hasattr(task_list, 'clear_highlight'):
-                task_list.clear_highlight()
-            if hasattr(task_list, 'clear_critical_path_rows'):
-                task_list.clear_critical_path_rows()
-            if hasattr(task_list, 'clear_grid_filters'):
-                task_list.clear_grid_filters()
-            if hasattr(task_list, 'set_autofilter'):
-                task_list.set_autofilter(False)
-            if hasattr(task_list, 'clear_sort'):
-                task_list.clear_sort()
+        if task_list is None:
+            return
+        for method_name in ('clear_highlight', 'clear_critical_path_rows',
+                            'clear_grid_filters', 'clear_sort'):
+            method = getattr(task_list, method_name, None)
+            if callable(method):
+                method()
+        set_autofilter = getattr(task_list, 'set_autofilter', None)
+        if callable(set_autofilter):
+            set_autofilter(False)
+
+    def _close_grid_filter_dialog(self) -> None:
+        """Close the filter window belonging to the replaced plan."""
         dialog = getattr(self, '_grid_filter_dialog', None)
-        if dialog is not None:
-            try:
-                if dialog.winfo_exists():
-                    dialog.destroy()
-            except tk.TclError:
-                pass
-            self._grid_filter_dialog = None
+        if dialog is None:
+            return
+        try:
+            if dialog.winfo_exists():
+                dialog.destroy()
+        except tk.TclError:
+            pass
+        self._grid_filter_dialog = None
 
     def import_gan(self):
         """Import a GanttProject (.gan) file."""
@@ -4679,7 +4691,7 @@ class Toolbar(ctk.CTkFrame):
                      "keysym=%r char=%r keycode=%r state=%r", *described)
         return self._hotkey_new_task(event)
 
-    def _hotkey_new_task(self, _event=None):
+    def _hotkey_new_task(self, _event=None):  # NOSONAR - Tk bindings consume the key by returning "break"
         """Create a task at the cursor from the keyboard."""
         task_list = getattr(self, 'task_list', None)
         if task_list is None or not hasattr(task_list, 'create_task_at_cursor'):
@@ -4689,7 +4701,7 @@ class Toolbar(ctk.CTkFrame):
         task_list.create_task_at_cursor()
         return 'break'
 
-    def _hotkey_style(self, kind: str):
+    def _hotkey_style(self, kind: str):  # NOSONAR - Tk bindings consume the key by returning "break"
         """Toggle one emphasis from the keyboard, if anything is selected."""
         bar = getattr(getattr(self, 'icon_toolbar', None), 'style_bar', None)
         if bar is None or not bar.enabled:

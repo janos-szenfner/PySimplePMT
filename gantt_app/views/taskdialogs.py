@@ -135,63 +135,9 @@ class EditTaskDialog(TaskFormDialog):
         saved.
         """
         try:
-            # A blank name is allowed; a task need not be named. See issue #3.
-            name = self.name_entry.get().strip()
-
-            is_milestone = self.is_milestone_var.get()
-            progress = self._typed_progress()
-
-            details = self.details_text.get("1.0", tk.END).strip()
-            # Read (and validate) the Advanced tab before anything is written,
-            # so a bad date there stops the save with the rest untouched.
-            advanced = self.advanced_tab.read_values()
-
-            # Settle the three schedule boxes against each other (issue #31):
-            # which one changed decides how the other two follow, and a changed
-            # start asks for a Start No Earlier Than on its date. A container's
-            # dates come from its children, so they are taken as-is.
-            raw_start, raw_end, raw_duration = self._typed_schedule()
-            if self.task.is_container:
-                start, end, duration, snet = \
-                    raw_start, raw_end, raw_duration, None
-            else:
-                start, end, duration, snet = self.project.reconcile_schedule(
-                    self.task, raw_start, raw_end, raw_duration)
-
-            # The flag is a length of nought days (issue #73): the switch
-            # writes a 0 into the box, a 0 typed into the box switches the
-            # flag on, and a real length typed on a milestone brings the row
-            # back to a task - the reconciled figure is the one true answer.
-            is_milestone = (duration == 0)
-
-            # The Advanced tab is the explicit constraint editor; a start
-            # edited here sets its Start No Earlier Than unless the reader has
-            # changed the constraint on that tab this time, in which case that
-            # wins (issue #31, with #28's rule that it can be removed there).
-            advanced_changed = (
-                advanced['constraint_type'] != self.task.constraint_type
-                or advanced['constraint_date'] != self.task.constraint_date)
-            if snet is not None and not advanced_changed:
-                constraint_type, constraint_date = 'SNET', snet
-            else:
-                constraint_type = advanced['constraint_type']
-                constraint_date = advanced['constraint_date']
-
-            # CPM conflict check before anything is committed: probe the task
-            # as it would be, and if the constraint clashes with the network
-            # let the reader Keep or Cancel it. A Cancel aborts the save.
-            probe = copy.copy(self.task)
-            probe.constraint_type = constraint_type
-            probe.constraint_date = constraint_date
-            if self._dependency_editor is not None:
-                probe.dependencies = self._dependency_editor.get_links()
-            if not self._constraint_permitted(probe):
+            values = self._read_form_values()
+            if values is None:
                 return False
-            # Remove Predecessors pulls the task to meet its No-Later date;
-            # apply the pulled dates over the reconciled ones here (issue #28).
-            forced = self.__dict__.pop('_forced_dates', None)
-            if forced is not None:
-                start, end = forced
 
             # Capture the pre-edit task before mutating the live object. The
             # dialog has to keep self.task in step with the project, but using
@@ -200,147 +146,229 @@ class EditTaskDialog(TaskFormDialog):
             old_task = copy.copy(self.task)
             old_task.dependencies = [copy.copy(d) for d in self.task.dependencies]
 
-            # Task Type / Effort-Driven: reconcile the edited duration and
-            # assignments against the effort maths before anything is written.
-            # Leaf work items only - a container rolls its length up from its
-            # children and a milestone has no effort. A cancelled conflict
-            # prompt aborts the save with the live task still untouched.
-            assignments = self.resource_tab.get_assignments()
-            if not self.task.is_container and not is_milestone:
-                reconciled = self._reconcile_effort(
-                    old_task, duration, assignments,
-                    advanced['effort_type'], advanced['effort_driven'])
-                if reconciled is None:
-                    return False
-                duration, assignments = reconciled
+            self._write_form_values(values)
+            milestone_children, structure_before, structure_after = \
+                self._normalise_saved_milestone()
 
-            self.task.name = name
-            self.task.label = self.label_entry.get().strip()
-            # Whatever the menu says, wherever the row sits; see
-            # seed_type_locked
-            self.task.task_type = self.task_type_var.get()
-            self.task.start_date = start
-            self.task.end_date = end
-            self.task.is_milestone = is_milestone
-            self.task.progress = progress
-            # A row with children takes its length from the work inside
-            # it, so nothing is written here for one. The form derives the
-            # number from the two dates even where its own rules have greyed
-            # the box out, and storing that froze a container at whatever its
-            # children happened to span on the day it was last edited.
-            if not self.task.is_container:
-                self.task.duration = duration
-            self.task.priority = self.priority_var.get()
-            self.task.status = self.status_value()
-            self.task.estimated = self.estimated_flag()
-            logger.debug("Task %r status updated to %s (estimated=%s)",
-                         self.task.name, self.task.status, self.task.estimated)
-            self.task.shape = self.shape_var.get()
-            self.task.show_in_timeline = self.show_in_timeline_var.get()
-            self.task.deadline = advanced['deadline']
-            self.task.constraint_type = constraint_type
-            self.task.constraint_date = constraint_date
-            self.task.effort_type = advanced['effort_type']
-            self.task.effort_driven = advanced['effort_driven']
-            self.task.ignores_resource_calendars = \
-                advanced['ignores_resource_calendars']
-            logger.debug(
-                "Task %r advanced set: deadline=%s constraint=%s%s",
-                self.task.name,
-                self.task.deadline.date() if self.task.deadline else None,
-                self.task.constraint_type,
-                f" on {self.task.constraint_date.date()}"
-                if self.task.constraint_date else "")
-            self.task.calendar_id = self.chosen_calendar_id()
-            self.task.details = details
-            self.task.color = self.color_entry.get()
-            self.task.resource_assignments = assignments
-            logger.info(
-                "Task %s %r has %d resource assignment(s)",
-                self.task.id, self.task.name,
-                len(self.task.resource_assignments))
-            logger.debug("Assignments for %s: %r", self.task.id,
-                         self.task.resource_assignments)
-            if self._dependency_editor is not None:
-                # Untouched tab means untouched links
-                self.task.dependencies = self._dependency_editor.get_links()
-
-            milestone_children = []
-            if self.task.effective_milestone:
-                milestone_children = \
-                    self.project.get_subtasks(self.task.id)
-            structure_before = structure_after = None
-            if milestone_children:
-                # A milestone cannot hold children: the rows under it move
-                # up to its own level here, inside this save, where undo
-                # can see the reparenting (issue #58). Leaving it to the
-                # next refresh's normalise pass put the move outside the
-                # undo record entirely, which is why undo could not
-                # reverse it.
-                structure_before = self.project.structure_snapshot()
-                self.project.normalise_milestones()
-                structure_after = self.project.structure_snapshot()
-
-            if self.project_tracker:
-                new_task = copy.copy(self.task)
-                # The task write and the Deliverables tab's membership write
-                # are one Save, so they land as one undo entry: the update
-                # command and, when the ticks changed, a deliverable snapshot
-                # of the membership change, compounded.
-                command = create_update_task_command(
-                    self.project, old_task.id, old_task, new_task)
-                membership_command = \
-                    self._deliverable_membership_command(old_task.id)
-                if membership_command is not None:
-                    command = create_compound_command(
-                        [command, membership_command], name=command.name)
-                if milestone_children:
-                    # The reparenting ran above; this leg of the save's one
-                    # undo entry records the before/after structure so undo
-                    # puts the rows back under the row they came from.
-                    command = create_compound_command(
-                        [command, create_restructure_tasks_command(
-                            self.project, structure_before, structure_after,
-                            "Promote the milestone's sub-tasks")],
-                        name=command.name)
-                if self.project_tracker.manager.execute(command):
-                    logger.info("Edited task %s %r with %d resource assignment(s)",
-                                new_task.id, new_task.name,
-                                len(new_task.resource_assignments))
-                    if membership_command is not None:
-                        logger.info(
-                            "Task %s now feeds deliverables %s",
-                            new_task.id,
-                            sorted(self.deliverables_tab.selected_ids()))
-                    logger.debug(
-                        "Recorded status change for task '%s': %s -> %s",
-                        old_task.id, old_task.status, new_task.status
-                    )
-                    if self.on_save:
-                        self.on_save(new_task)
-                    self._show_effort_warnings()
-                    return True
-
-            # No undo tracker: the membership write still has to happen.
-            chosen = self.deliverables_tab.selected_ids()
-            if chosen != {d.id for d in
-                          self.project.deliverables_for_task(self.task.id)}:
-                self.project.set_task_deliverables(
-                    self.task.id, sorted(chosen))
-                logger.info("Task %s now feeds deliverables %s",
-                            self.task.id, sorted(chosen))
-
-            logger.info("Edited task %s %r with %d resource assignment(s)",
-                        self.task.id, self.task.name,
-                        len(self.task.resource_assignments))
-            if self.on_save:
-                self.on_save(self.task)
-            self._show_effort_warnings()
+            if self.project_tracker and self._record_tracked_save(
+                    old_task, milestone_children, structure_before,
+                    structure_after):
+                return True
+            self._record_untracked_save()
             return True
 
         except ValueError as error:
             self._report_invalid(error)
             return False
+
+    def _read_form_values(self):
+        """Read and validate every field before any of them is written."""
+        # A blank name is allowed; a task need not be named. See issue #3.
+        name = self.name_entry.get().strip()
+        progress = self._typed_progress()
+        details = self.details_text.get("1.0", tk.END).strip()
+        # Read (and validate) the Advanced tab before anything is written,
+        # so a bad date there stops the save with the rest untouched.
+        advanced = self.advanced_tab.read_values()
+
+        # Settle the three schedule boxes against each other (issue #31):
+        # which one changed decides how the other two follow, and a changed
+        # start asks for a Start No Earlier Than on its date. A container's
+        # dates come from its children, so they are taken as-is.
+        raw_start, raw_end, raw_duration = self._typed_schedule()
+        if self.task.is_container:
+            start, end, duration, snet = \
+                raw_start, raw_end, raw_duration, None
+        else:
+            start, end, duration, snet = self.project.reconcile_schedule(
+                self.task, raw_start, raw_end, raw_duration)
+
+        # The flag is a length of nought days (issue #73): the switch writes
+        # a 0 into the box, a 0 typed into the box switches the flag on, and
+        # a real length typed on a milestone brings the row back to a task.
+        is_milestone = (duration == 0)
+        constraint_type, constraint_date = self._chosen_constraint(
+            advanced, snet)
+
+        # CPM conflict check before anything is committed: probe the task as
+        # it would be, and if the constraint clashes with the network let the
+        # reader Keep or Cancel it. A Cancel aborts the save.
+        probe = copy.copy(self.task)
+        probe.constraint_type = constraint_type
+        probe.constraint_date = constraint_date
+        if self._dependency_editor is not None:
+            probe.dependencies = self._dependency_editor.get_links()
+        if not self._constraint_permitted(probe):
+            return None
+        # Remove Predecessors pulls the task to meet its No-Later date; apply
+        # the pulled dates over the reconciled ones here (issue #28).
+        forced = self.__dict__.pop('_forced_dates', None)
+        if forced is not None:
+            start, end = forced
+
+        # Task Type / Effort-Driven: reconcile the edited duration and
+        # assignments against the effort maths before anything is written.
+        # Leaf work items only - a container rolls its length up from its
+        # children and a milestone has no effort. A cancelled conflict prompt
+        # aborts the save with the live task still untouched.
+        assignments = self.resource_tab.get_assignments()
+        if not self.task.is_container and not is_milestone:
+            reconciled = self._reconcile_effort(
+                self.task, duration, assignments,
+                advanced['effort_type'], advanced['effort_driven'])
+            if reconciled is None:
+                return None
+            duration, assignments = reconciled
+
+        return {
+            'name': name,
+            'progress': progress,
+            'details': details,
+            'advanced': advanced,
+            'start': start,
+            'end': end,
+            'duration': duration,
+            'is_milestone': is_milestone,
+            'constraint_type': constraint_type,
+            'constraint_date': constraint_date,
+            'assignments': assignments,
+        }
+
+    def _chosen_constraint(self, advanced, snet):
+        """The constraint the Save writes, advanced tab winning when edited."""
+        advanced_changed = (
+            advanced['constraint_type'] != self.task.constraint_type
+            or advanced['constraint_date'] != self.task.constraint_date)
+        if snet is not None and not advanced_changed:
+            return 'SNET', snet
+        return advanced['constraint_type'], advanced['constraint_date']
+
+    def _write_form_values(self, values) -> None:
+        """Write a validated form onto the live task."""
+        advanced = values['advanced']
+        self.task.name = values['name']
+        self.task.label = self.label_entry.get().strip()
+        # Whatever the menu says, wherever the row sits; see seed_type_locked
+        self.task.task_type = self.task_type_var.get()
+        self.task.start_date = values['start']
+        self.task.end_date = values['end']
+        self.task.is_milestone = values['is_milestone']
+        self.task.progress = values['progress']
+        # A row with children takes its length from the work inside it, so
+        # nothing is written here for one. The form derives the number from
+        # the two dates even where its own rules have greyed the box out, and
+        # storing that froze a container at whatever its children happened to
+        # span on the day it was last edited.
+        if not self.task.is_container:
+            self.task.duration = values['duration']
+        self.task.priority = self.priority_var.get()
+        self.task.status = self.status_value()
+        self.task.estimated = self.estimated_flag()
+        logger.debug("Task %r status updated to %s (estimated=%s)",
+                     self.task.name, self.task.status, self.task.estimated)
+        self.task.shape = self.shape_var.get()
+        self.task.show_in_timeline = self.show_in_timeline_var.get()
+        self.task.deadline = advanced['deadline']
+        self.task.constraint_type = values['constraint_type']
+        self.task.constraint_date = values['constraint_date']
+        self.task.effort_type = advanced['effort_type']
+        self.task.effort_driven = advanced['effort_driven']
+        self.task.ignores_resource_calendars = \
+            advanced['ignores_resource_calendars']
+        logger.debug(
+            "Task %r advanced set: deadline=%s constraint=%s%s",
+            self.task.name,
+            self.task.deadline.date() if self.task.deadline else None,
+            self.task.constraint_type,
+            f" on {self.task.constraint_date.date()}"
+            if self.task.constraint_date else "")
+        self.task.calendar_id = self.chosen_calendar_id()
+        self.task.details = values['details']
+        self.task.color = self.color_entry.get()
+        self.task.resource_assignments = values['assignments']
+        logger.info(
+            "Task %s %r has %d resource assignment(s)",
+            self.task.id, self.task.name,
+            len(self.task.resource_assignments))
+        logger.debug("Assignments for %s: %r", self.task.id,
+                     self.task.resource_assignments)
+        if self._dependency_editor is not None:
+            # Untouched tab means untouched links
+            self.task.dependencies = self._dependency_editor.get_links()
+
+    def _normalise_saved_milestone(self):
+        """Promote a milestone's children inside the same undoable save."""
+        milestone_children = []
+        if self.task.effective_milestone:
+            milestone_children = self.project.get_subtasks(self.task.id)
+        structure_before = structure_after = None
+        if milestone_children:
+            # A milestone cannot hold children: the rows under it move up to
+            # its own level here, inside this save, where undo can see the
+            # reparenting (issue #58).
+            structure_before = self.project.structure_snapshot()
+            self.project.normalise_milestones()
+            structure_after = self.project.structure_snapshot()
+        return milestone_children, structure_before, structure_after
+
+    def _record_tracked_save(self, old_task, milestone_children,
+                             structure_before, structure_after) -> bool:
+        """Record the edit and its side effects as one undoable command."""
+        new_task = copy.copy(self.task)
+        # The task write and the Deliverables tab's membership write are one
+        # Save, so they land as one undo entry: the update command and, when
+        # the ticks changed, a deliverable snapshot of the membership change,
+        # compounded.
+        command = create_update_task_command(
+            self.project, old_task.id, old_task, new_task)
+        membership_command = self._deliverable_membership_command(old_task.id)
+        if membership_command is not None:
+            command = create_compound_command(
+                [command, membership_command], name=command.name)
+        if milestone_children:
+            # The reparenting ran above; this leg of the save's one undo
+            # entry records the before/after structure so undo puts the rows
+            # back under the row they came from.
+            command = create_compound_command(
+                [command, create_restructure_tasks_command(
+                    self.project, structure_before, structure_after,
+                    "Promote the milestone's sub-tasks")],
+                name=command.name)
+        if not self.project_tracker.manager.execute(command):
+            return False
+        logger.info("Edited task %s %r with %d resource assignment(s)",
+                    new_task.id, new_task.name,
+                    len(new_task.resource_assignments))
+        if membership_command is not None:
+            logger.info(
+                "Task %s now feeds deliverables %s",
+                new_task.id,
+                sorted(self.deliverables_tab.selected_ids()))
+        logger.debug(
+            "Recorded status change for task '%s': %s -> %s",
+            old_task.id, old_task.status, new_task.status
+        )
+        if self.on_save:
+            self.on_save(new_task)
+        self._show_effort_warnings()
+        return True
+
+    def _record_untracked_save(self) -> None:
+        """Finish a save where no undo tracker is attached."""
+        chosen = self.deliverables_tab.selected_ids()
+        if chosen != {d.id for d in
+                      self.project.deliverables_for_task(self.task.id)}:
+            self.project.set_task_deliverables(
+                self.task.id, sorted(chosen))
+            logger.info("Task %s now feeds deliverables %s",
+                        self.task.id, sorted(chosen))
+
+        logger.info("Edited task %s %r with %d resource assignment(s)",
+                    self.task.id, self.task.name,
+                    len(self.task.resource_assignments))
+        if self.on_save:
+            self.on_save(self.task)
+        self._show_effort_warnings()
 
     def _deliverable_membership_command(self, task_id: str):
         """
