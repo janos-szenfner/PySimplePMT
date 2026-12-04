@@ -796,9 +796,6 @@ class MermaidExporter:
     toolbar's copy learned to write sections.
     """
 
-    def __init__(self):
-        pass
-
     def _generate_task_id(self, task: Task, used_ids: set) -> str:
         """Generate a unique task ID for Mermaid export."""
         if task.id and task.id not in used_ids:

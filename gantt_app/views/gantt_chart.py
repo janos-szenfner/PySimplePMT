@@ -16,6 +16,7 @@ This module provides the visual Gantt chart display for the application.
    - The core chart drawing logic can be reused for export if needed
 """
 
+import math
 import tkinter as tk
 from tkinter import ttk
 import customtkinter as ctk
@@ -379,7 +380,7 @@ class GanttChart(ctk.CTkFrame):
         # preferred_width's floor is about legibility at 100%, and holding it
         # would make the zoom-out button do nothing on a short plan.
         width = preferred_width(self.project, available)
-        if self._zoom != 1.0:
+        if not math.isclose(self._zoom, 1.0):
             width = max(int(width * self._zoom), MIN_ZOOMED_WIDTH)
 
         plan = self._row_plan()

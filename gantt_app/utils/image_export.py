@@ -262,7 +262,7 @@ def _board_image(draw_fn, width: int, height: int, scale: float):
     image = Image.new('RGB', (int(width * scale), int(height * scale)),
                       'white')
     draw_fn(ImagePen(image, scale), width, height)
-    if scale != 1.0:
+    if not math.isclose(scale, 1.0):
         image = image.resize((width, height), Image.LANCZOS)
     return image
 
