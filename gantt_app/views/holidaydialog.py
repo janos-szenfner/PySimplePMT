@@ -531,8 +531,7 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
         """Every row built so far, countries and regions together."""
         for row in self.rows:
             yield row
-            for region in self.region_rows.get(row[0], ()):
-                yield region
+            yield from self.region_rows.get(row[0], ())
 
     def _visible_rows(self, needle):
         """

@@ -188,8 +188,5 @@ def check_app_has_icon(initialized_app):
 @then("the icon dimensions should be 64x64")
 def check_app_icon_dimensions(initialized_app):
     icon = getattr(initialized_app, '_icon', None)
-    try:
-        if icon is not None:
-            assert (icon.width(), icon.height()) == (64, 64)
-    except Exception:
-        assert icon is not None
+    assert icon is not None
+    assert (icon.width(), icon.height()) == (64, 64)

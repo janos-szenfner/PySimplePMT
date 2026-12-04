@@ -124,7 +124,8 @@ def check_text_contains(result, text):
 @then(parsers.parse("the percentage should be {pct:g}"))
 def check_percentage(result, pct):
     """And the number behind it."""
-    assert isinstance(result, tuple) and len(result) == 3, result
+    assert isinstance(result, tuple), result
+    assert len(result) == 3, result
     assert result[2] == pct
 
 
@@ -332,7 +333,8 @@ def check_dropdown_filtered(tab):
 def check_assignments_include_both(tab, first, second):
     """Confirming a match adds it beside what was there."""
     ids = [row["resource_id"] for row in tab.get_assignments()]
-    assert first in ids and second in ids, ids
+    assert first in ids, ids
+    assert second in ids, ids
 
 
 @then(parsers.parse(

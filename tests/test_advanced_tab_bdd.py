@@ -310,13 +310,15 @@ def _markers(layout, kind):
 @then("the deadline marker is green")
 def deadline_green(layout):
     marks = _markers(layout, "deadline")
-    assert marks and marks[0]["color"] == cr.DEADLINE_ON_TRACK
+    assert marks
+    assert marks[0]["color"] == cr.DEADLINE_ON_TRACK
 
 
 @then("the deadline marker is red")
 def deadline_red(layout):
     marks = _markers(layout, "deadline")
-    assert marks and marks[0]["color"] == cr.DEADLINE_SLIPPED
+    assert marks
+    assert marks[0]["color"] == cr.DEADLINE_SLIPPED
 
 
 @then("the deadline marker has a dashed guide line")
@@ -339,10 +341,12 @@ def bar_slipped(layout):
 @then("there is a red lock marker")
 def red_lock(layout):
     marks = _markers(layout, "constraint_lock")
-    assert marks and marks[0]["color"] == cr.CONSTRAINT_RED
+    assert marks
+    assert marks[0]["color"] == cr.CONSTRAINT_RED
 
 
 @then("there is a blue bracket marker")
 def blue_bracket(layout):
     marks = _markers(layout, "constraint_bracket")
-    assert marks and marks[0]["color"] == cr.CONSTRAINT_BLUE
+    assert marks
+    assert marks[0]["color"] == cr.CONSTRAINT_BLUE

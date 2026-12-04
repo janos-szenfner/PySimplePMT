@@ -614,7 +614,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         # Keep the ancestors of every match.
         keep = set(matches)
-        for deliverable_id in list(matches):
+        for deliverable_id in matches:
             keep |= self.project._deliverable_ancestor_ids(deliverable_id)
         return keep
 

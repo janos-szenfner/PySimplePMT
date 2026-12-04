@@ -235,7 +235,8 @@ def a_filter_picks_one_not_other(ctx, key, kept, dropped):
 def every_filter_is_labelled():
     from gantt_app.views.toolbar import Toolbar
     for key, label, _selector in Toolbar.HIGHLIGHT_FILTERS:
-        assert key and label
+        assert key
+        assert label
 
 
 # ---- one at a time ---------------------------------------------------------------------

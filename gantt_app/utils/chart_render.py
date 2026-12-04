@@ -927,19 +927,17 @@ def _svg_date_header(layout: 'ChartLayout', s: Dict[str, Any],
             f'stroke-width="1"/>')
 
     for x0, x1, label in layout.month_bands:
-        parts.append(
+        parts.extend((
             f'<rect x="{x0:.1f}" y="{plot_top}" width="{x1 - x0:.1f}" '
-            f'height="{HEADER_MONTH_HEIGHT}" fill="{s["header_month_bg"]}"/>')
-        parts.append(
+            f'height="{HEADER_MONTH_HEIGHT}" fill="{s["header_month_bg"]}"/>',
             f'<line x1="{x0:.1f}" y1="{plot_top}" x2="{x0:.1f}" '
             f'y2="{band_bottom}" stroke="{s["header_week_rule"]}" '
-            f'stroke-width="1"/>')
-        parts.append(
+            f'stroke-width="1"/>',
             f'<text x="{(x0 + x1) / 2:.1f}" '
             f'y="{(plot_top + band_bottom) / 2:.1f}" text-anchor="middle" '
             f'dominant-baseline="central" font-family="sans-serif" '
             f'font-size="{font_size - 2}" fill="{s["header_month_text"]}"'
-            f'>{escape(label)}</text>')
+            f'>{escape(label)}</text>'))
 
     for x0, x1, label, is_today, is_working, starts_week in layout.day_cells:
         if is_today:
@@ -948,19 +946,17 @@ def _svg_date_header(layout: 'ChartLayout', s: Dict[str, Any],
             fill, ink = s['header_non_working'], s['header_day_text']
         else:
             fill, ink = s['header_cell_bg'], s['header_day_text']
-        parts.append(
+        parts.extend((
             f'<rect x="{x0:.1f}" y="{band_bottom}" width="{x1 - x0:.1f}" '
-            f'height="{HEADER_CELL_HEIGHT}" fill="{fill}"/>')
-        parts.append(
+            f'height="{HEADER_CELL_HEIGHT}" fill="{fill}"/>',
             f'<line x1="{x0:.1f}" y1="{band_bottom}" x2="{x0:.1f}" '
             f'y2="{cell_bottom}" '
             f'stroke="{s["header_week_rule"] if starts_week else s["header_rule"]}" '
-            f'stroke-width="1"/>')
-        parts.append(
+            f'stroke-width="1"/>',
             f'<text x="{(x0 + x1) / 2:.1f}" '
             f'y="{(band_bottom + cell_bottom) / 2:.1f}" text-anchor="middle" '
             f'dominant-baseline="central" font-family="sans-serif" '
-            f'font-size="{font_size - 2}" fill="{ink}">{escape(label)}</text>')
+            f'font-size="{font_size - 2}" fill="{ink}">{escape(label)}</text>'))
 
     if layout.day_cells or layout.month_bands:
         parts.append(

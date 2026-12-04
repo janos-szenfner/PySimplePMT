@@ -81,7 +81,7 @@ def looks_like_xml(head: bytes) -> bool:
     for encoding in ('utf-8-sig', 'utf-16', 'utf-8'):
         try:
             text = head.decode(encoding, errors='strict').lstrip('﻿ \t\r\n')
-        except (UnicodeDecodeError, UnicodeError):
+        except UnicodeError:
             continue
         if text.startswith('<'):
             return True

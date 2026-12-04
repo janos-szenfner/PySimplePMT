@@ -131,13 +131,13 @@ def _generate_task_id(task: Task, used_ids: Set[str]) -> str:
     # Try using the task's existing ID if it's valid and unique
     if task.id and task.id not in used_ids:
         # Make sure it's a valid Mermaid ID (alphanumeric and underscores)
-        valid_id = re.sub(r'[^a-zA-Z0-9_]', '_', task.id)
+        valid_id = re.sub(r'\W', '_', task.id, flags=re.ASCII)
         if valid_id and valid_id not in used_ids:
             used_ids.add(valid_id)
             return valid_id
     
     # Generate a new ID based on task name
-    base_id = re.sub(r'[^a-zA-Z0-9_]', '_', task.name.lower())
+    base_id = re.sub(r'\W', '_', task.name.lower(), flags=re.ASCII)
     if base_id and base_id not in used_ids:
         used_ids.add(base_id)
         return base_id

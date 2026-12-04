@@ -137,15 +137,19 @@ def project_tab_shows_summary(settings_window):
 @then("the Resource tab shows resource and team counts")
 def resource_tab_shows_counts(settings_window):
     text = "\n".join(_widget_texts(settings_window.tabs["Resource"]))
-    assert "Resources" in text and "2" in text
-    assert "Teams" in text and "1" in text
+    assert "Resources" in text
+    assert "2" in text
+    assert "Teams" in text
+    assert "1" in text
 
 
 @then("the Calendar tab shows working days, holiday countries, and named calendars")
 def calendar_tab_shows_counts(settings_window):
     text = "\n".join(_widget_texts(settings_window.tabs["Calendar"]))
-    assert "Working days" in text and "5" in text
-    assert "Holiday countries" in text and "2" in text
+    assert "Working days" in text
+    assert "5" in text
+    assert "Holiday countries" in text
+    assert "2" in text
     assert "Named calendars" in text
 
 

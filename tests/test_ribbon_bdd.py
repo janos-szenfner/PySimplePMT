@@ -190,7 +190,8 @@ def handler_ran(toolbar, pressed, handler):
 def _open_dropdown_labels(toolbar):
     """What the gallery the ribbon has open is offering."""
     menu = toolbar.icon_toolbar._open_dropdown
-    assert menu is not None and menu.winfo_exists()
+    assert menu is not None
+    assert menu.winfo_exists()
     return [item['label'] for item in menu.items]
 
 
@@ -225,7 +226,8 @@ def open_backstage(toolbar):
 @then('the backstage is showing')
 def backstage_showing(toolbar):
     backstage = toolbar.icon_toolbar._backstage
-    assert backstage is not None and backstage.winfo_exists()
+    assert backstage is not None
+    assert backstage.winfo_exists()
 
 
 @then(parsers.re(r'the backstage offers (?P<labels>.*)'))

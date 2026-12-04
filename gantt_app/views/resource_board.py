@@ -853,7 +853,7 @@ class ResourceBoard(ctk.CTkFrame):
         repo = self.project.resource_repository
         resources = list(repo.resources.values())
 
-        for child in list(self.pool_frame.content.winfo_children()):
+        for child in self.pool_frame.content.winfo_children():
             child.destroy()
 
         row = 0

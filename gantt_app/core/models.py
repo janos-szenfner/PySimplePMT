@@ -2152,7 +2152,7 @@ class Project:
             if member is None:
                 continue
             forbidden = self._ancestor_ids(member_id)
-            for dep_id in list(member.dependency_ids):
+            for dep_id in member.dependency_ids:
                 if dep_id in forbidden:
                     member.remove_dependency(dep_id)
                     removed.append((member_id, dep_id))
@@ -3391,7 +3391,7 @@ class Project:
         removed = []
         if len(chosen) == 1:
             alone = chosen[0]
-            for link in list(alone.dependencies):
+            for link in tuple(alone.dependencies):
                 if alone.remove_dependency(link.task_id):
                     removed.append((link.task_id, alone.id))
             for task in self.tasks:
@@ -3402,7 +3402,7 @@ class Project:
         else:
             within = {task.id for task in chosen}
             for task in chosen:
-                for link in list(task.dependencies):
+                for link in tuple(task.dependencies):
                     if link.task_id in within and \
                             task.remove_dependency(link.task_id):
                         removed.append((link.task_id, task.id))

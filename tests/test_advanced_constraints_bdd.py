@@ -223,7 +223,8 @@ def bar_not_slipped(plan, name):
 @then(parsers.parse('the deadline marker for "{name}" is red'))
 def deadline_red(plan, name):
     marks = _markers(plan["project"], name, "deadline")
-    assert marks and marks[0]["color"] == cr.DEADLINE_SLIPPED
+    assert marks
+    assert marks[0]["color"] == cr.DEADLINE_SLIPPED
 
 
 @when(parsers.parse('the deadline for "{name}" is reset to N/A'))

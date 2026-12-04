@@ -278,7 +278,8 @@ def the_first_slot_is_named(app, name):
 def a_baseline_settings_error_is_shown(app):
     settings = app.toolbar._settings_window
     text = settings._baseline_error.cget("text")
-    assert text and "Duplicate" in text
+    assert text
+    assert "Duplicate" in text
 
 
 @then("the baseline Save button is in the tab footer, not the scroll area")
@@ -303,7 +304,8 @@ def the_status_sits_right_of_the_button(app):
     # maps the window, so winfo_x() is 0 for both. Both are packed to the
     # left, button first, so the label follows it and sits to its right.
     order = list(footer.pack_slaves())
-    assert button in order and label in order
+    assert button in order
+    assert label in order
     assert order.index(button) < order.index(label)
     assert button.pack_info().get("side") == "left"
     assert label.pack_info().get("side") == "left"
@@ -392,7 +394,8 @@ def the_rendered_image_contains_the_baseline_overlay(app):
         scale=1.0,
     )
     assert image is not None
-    assert image.size[0] > 0 and image.size[1] > 0
+    assert image.size[0] > 0
+    assert image.size[1] > 0
 
 
 @then("the Gantt chart is drawn with the baseline overlay")

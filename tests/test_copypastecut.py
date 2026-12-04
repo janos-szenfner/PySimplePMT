@@ -498,8 +498,9 @@ class TestClipboardManager(unittest.TestCase):
         """Test that manager methods delegate to service."""
         manager = ClipboardManager(self.project)
         
-        self.assertEqual(manager.service, manager.service)
-        self.assertIsNotNone(manager.service)
+        service = manager.service
+        self.assertIs(service, manager.service)
+        self.assertIsNotNone(service)
 
 
 class TestClipboardWithTaskHierarchy(unittest.TestCase):

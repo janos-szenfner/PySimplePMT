@@ -379,7 +379,7 @@ class TaskResourceTab(ctk.CTkFrame):
     def _refresh_rows(self) -> None:
         self._workload_labels.clear()
         self._row_cells.clear()
-        for child in list(self._rows_frame.winfo_children()):
+        for child in self._rows_frame.winfo_children():
             child.destroy()
 
         for index, assignment in enumerate(self._assignments):

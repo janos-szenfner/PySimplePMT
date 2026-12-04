@@ -648,7 +648,8 @@ def long_resource_text_is_wrapped(app):
     card_wraps = [float(str(card._text_label.cget("wraplength")))
                   for card in cards]
     assert preview_wrap > 0
-    assert card_wraps and all(length > 0 for length in card_wraps)
+    assert card_wraps
+    assert all(length > 0 for length in card_wraps)
 
 
 @then(parsers.parse('the task "{name}" has an assignment to "{resource}"'))

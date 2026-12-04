@@ -286,7 +286,7 @@ class PresetManager:
         One that raises is logged and the rest are still told: a menu that
         failed to refresh must not stop the Settings grid being told too.
         """
-        for listener in list(self._listeners):
+        for listener in tuple(self._listeners):
             try:
                 listener()
             except Exception:

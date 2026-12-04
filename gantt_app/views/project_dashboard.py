@@ -502,7 +502,7 @@ class ProjectDashboardFrame(BoardRedrawMixin, ctk.CTkFrame):
         Answers the two items it made and where their top sits, so a
         pinned glyph can be slid sideways without being redrawn.
         """
-        x0, y0, x1, y1 = panel['rect']
+        _, y0, x1, _ = panel['rect']
         gx, gy = x1 - 20, y0 + 6
         colour = theme.now(theme.DASH_TITLE_TEXT)
         # A window: outline with its title bar filled in.

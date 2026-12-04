@@ -571,7 +571,9 @@ class TestDrawingAnIcon(unittest.TestCase):
 
     def test_the_same_icon_twice_is_the_same_object(self):
         """Kept, because the row asks for one on every appearance change."""
-        self.assertIs(draw_icon('edit', 20), draw_icon('edit', 20))
+        first = draw_icon('edit', 20)
+        second = draw_icon('edit', 20)
+        self.assertIs(first, second)
 
     def test_what_is_painted_is_not_blank(self):
         """A drawing that puts no ink down is a blank button."""

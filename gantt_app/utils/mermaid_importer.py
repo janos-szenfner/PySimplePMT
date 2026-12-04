@@ -386,7 +386,7 @@ class MermaidImporter:
     
     def _make_section_id(self, section_name: str, used_ids: set) -> str:
         """Build a task ID for a section that cannot collide with a task ID."""
-        base = re.sub(r'[^a-zA-Z0-9_]', '_', section_name.strip().lower()).strip('_')
+        base = re.sub(r'\W', '_', section_name.strip().lower(), flags=re.ASCII).strip('_')
         candidate = f"section_{base}" if base else "section"
 
         if candidate not in used_ids:
@@ -802,12 +802,12 @@ class MermaidExporter:
     def _generate_task_id(self, task: Task, used_ids: set) -> str:
         """Generate a unique task ID for Mermaid export."""
         if task.id and task.id not in used_ids:
-            valid_id = re.sub(r'[^a-zA-Z0-9_]', '_', task.id)
+            valid_id = re.sub(r'\W', '_', task.id, flags=re.ASCII)
             if valid_id and valid_id not in used_ids:
                 used_ids.add(valid_id)
                 return valid_id
         
-        base_id = re.sub(r'[^a-zA-Z0-9_]', '_', task.name.lower())
+        base_id = re.sub(r'\W', '_', task.name.lower(), flags=re.ASCII)
         if base_id and base_id not in used_ids:
             used_ids.add(base_id)
             return base_id

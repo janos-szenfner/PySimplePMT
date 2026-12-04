@@ -832,7 +832,6 @@ def axis_columns(start: datetime, end: datetime,
 
 def _month_columns(start, end, width) -> List[Dict]:
     """The finer month row under a quarter/year band (img4's look)."""
-    columns, _step = axis_columns(start, end, width)
     # Recompute at month granularity regardless of the coarse step.
     days_total = (end - start).days or 1
     months = []
@@ -855,7 +854,7 @@ def _draw_date_band(pen, palette, start, end, x0, x1, y0, height,
     over a lighter month row, both boxed and ruled.
     """
     width = x1 - x0
-    columns, step = axis_columns(start, end, width)
+    columns, _step = axis_columns(start, end, width)
     band_h = height * (0.55 if month_row else 1.0)
 
     pen.rect(x0, y0, x1, y0 + band_h, fill=palette['band_bg'])

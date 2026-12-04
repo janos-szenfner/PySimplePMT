@@ -95,7 +95,8 @@ def check_four_builtins(ctx):
 @then("the built-in keeps its name")
 def check_builtin_name_kept(ctx):
     gate = ctx["manager"].get("gate")
-    assert gate is not None and gate.name == "Phase Gate / Approval"
+    assert gate is not None
+    assert gate.name == "Phase Gate / Approval"
 
 
 # ---------------------------------------------------------------------------
@@ -266,7 +267,8 @@ def check_locked_badges(ctx):
 def check_no_builtin_actions(ctx):
     # With no custom presets, no Edit or Delete button exists at all.
     buttons = _buttons(ctx["tab"].grid_frame)
-    assert "Edit" not in buttons and "Delete" not in buttons, buttons
+    assert "Edit" not in buttons, buttons
+    assert "Delete" not in buttons, buttons
 
 
 @then(parsers.parse('the settings grid shows a row named "{name}"'))
@@ -278,7 +280,8 @@ def check_grid_row(ctx, name):
 @then("that row offers Edit and Delete")
 def check_custom_actions(ctx):
     buttons = _buttons(ctx["tab"].grid_frame)
-    assert "Edit" in buttons and "Delete" in buttons, buttons
+    assert "Edit" in buttons, buttons
+    assert "Delete" in buttons, buttons
 
 
 @then("the manager has one listener")

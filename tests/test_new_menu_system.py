@@ -55,12 +55,12 @@ class TestMenuClassesExist(unittest.TestCase):
         self.assertTrue(hasattr(Toolbar, 'CTkDropdownMenu') or 'CTkDropdownMenu' in globals())
         # Check it's available in the module
         from gantt_app.views.toolbar import CTkDropdownMenu as DirectImport
-        self.assertIsNotNone(DirectImport)
+        self.assertIs(DirectImport, CTkDropdownMenu)
 
     def test_custom_menu_bar_class_exists(self):
         """Test that CustomMenuBar class exists."""
         from gantt_app.views.toolbar import CustomMenuBar as DirectImport
-        self.assertIsNotNone(DirectImport)
+        self.assertIs(DirectImport, CustomMenuBar)
 
     def test_menu_classes_have_required_attributes(self):
         """Test that menu classes have required attributes."""

@@ -7,6 +7,7 @@ Run with:
 
 from datetime import date, datetime
 import json
+import logging
 import tempfile
 from pathlib import Path
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -737,16 +738,19 @@ def check_operations_logged(repository_for_logging, caplog):
     )
     team = TeamPool(id="team_1", name="Core QA")
     
-    # Perform operations that should be logged
-    repo.add_resource(resource)
-    repo.add_team(team)
-    repo.set_team_allocation(resource.id, team.id, 50)
-    repo.remove_resource(resource.id)
-    repo.remove_team(team.id)
-    
-    # This would need proper logging setup, but for now we'll skip
-    # as it's complex to test logging in BDD without proper fixtures
-    assert True  # Placeholder - logging tests are complex in BDD
+    with caplog.at_level(logging.INFO, logger="gantt_app.core.resource_model"):
+        repo.add_resource(resource)
+        repo.add_team(team)
+        repo.set_team_allocation(resource.id, team.id, 50)
+        repo.remove_resource(resource.id)
+        repo.remove_team(team.id)
+
+    messages = caplog.messages
+    assert "Added named resource 'John Doe' (res_1)" in messages
+    assert "Added resource team 'Core QA' (team_1)" in messages
+    assert "Set resource res_1 allocation to team team_1 to 50.0%" in messages
+    assert "Removed resource 'John Doe' (res_1)" in messages
+    assert "Removed resource team 'Core QA' (team_1)" in messages
 
 
 # SCENARIO: Legacy resource gains a standard daily schedule

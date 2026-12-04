@@ -77,7 +77,7 @@ def hold_back() -> None:
     """
     global _HELD_BACK
     _HELD_BACK += 1
-    for tip in list(_LIVE):
+    for tip in tuple(_LIVE):
         try:
             tip.hide_for_now()
         except Exception:

@@ -319,8 +319,8 @@ def save_log_to(filepath: str, min_level: int = logging.NOTSET) -> bool:
             handle.write(get_log_text(min_level))
             handle.write("\n")
         return True
-    except Exception as e:
-        get_logger(__name__).error("Could not save log to %s: %s", filepath, e)
+    except Exception:
+        get_logger(__name__).exception("Could not save log to %s", filepath)
         return False
 
 
@@ -364,7 +364,7 @@ def reset_logging() -> None:
 
     with _configure_lock:
         logger = logging.getLogger(LOGGER_NAME)
-        for handler in list(logger.handlers):
+        for handler in tuple(logger.handlers):
             logger.removeHandler(handler)
             try:
                 handler.close()

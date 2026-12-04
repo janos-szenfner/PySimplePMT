@@ -1359,7 +1359,7 @@ class GanttApp(ctk.CTk):
             logger.exception("Could not close an open dropdown menu")
 
         # Any surviving Toplevel keeps the main loop running
-        for child in list(self.winfo_children()):
+        for child in self.winfo_children():
             if isinstance(child, tk.Toplevel):
                 try:
                     child.destroy()

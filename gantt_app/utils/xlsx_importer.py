@@ -648,7 +648,7 @@ class XLSXImporter:
             if not starts:
                 continue
 
-            base = re.sub(r'[^a-zA-Z0-9_]', '_', phase.lower()).strip('_')
+            base = re.sub(r'\W', '_', phase.lower(), flags=re.ASCII).strip('_')
             phase_id = f"phase_{base}" if base else "phase"
             counter = 2
             while phase_id in used_ids:

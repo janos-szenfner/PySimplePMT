@@ -165,7 +165,7 @@ def watch_for_click_elsewhere(window, handler) -> None:
 
         def dispatch(event):
             """Give the click to everything currently watching."""
-            for watching in list(getattr(window, DISMISS_WATCHERS, ())):
+            for watching in tuple(getattr(window, DISMISS_WATCHERS, ())):
                 try:
                     watching(event)
                 except Exception:

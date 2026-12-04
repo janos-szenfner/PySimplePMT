@@ -229,7 +229,8 @@ def opening_picker_cancelled(widget, monkeypatch, chooser_calls):
 @then(parsers.parse('the chooser should have opened on "{color}"'))
 def check_chooser_opened_on(chooser_calls, color):
     """It is seeded with the colour the entry shows."""
-    assert chooser_calls and chooser_calls[0].get('color') == color
+    assert chooser_calls
+    assert chooser_calls[0].get('color') == color
 
 
 # ---------------------------------------------------------------------------
