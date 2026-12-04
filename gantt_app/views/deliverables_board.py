@@ -954,40 +954,15 @@ class DeliverablesBoard(ctk.CTkFrame):
             self._write(deliverable_id, {'assignees': names},
                         'Set Responsible')
         elif column == DUE_DATE_LABEL:
-            if not text:
-                due = None
-            else:
-                due = parse_date(text)
-                if due is None:
-                    self._say("That is not a date - use YYYY-MM-DD.")
-                    return
-            self._write(deliverable_id, {'due_date': due},
-                        'Set Due Date')
+            self._commit_due_date_cell(deliverable_id, text)
         elif column == 'Tags':
             tags = [part.strip() for part in text.split(',')
                     if part.strip()]
             self._write(deliverable_id, {'tags': tags}, 'Set Tags')
         elif column == 'Weight':
-            try:
-                weight = float(text)
-            except (TypeError, ValueError):
-                self._say("Weight is a number - 1 by default.")
-                return
-            self._write(deliverable_id,
-                        {'weight': max(0.0, weight)}, 'Set Weight')
+            self._commit_weight_cell(deliverable_id, text)
         elif column == 'Progress':
-            # An empty box - or the "N/A" a derived cell may carry -
-            # means "leave it as it was", the way the task grid's
-            # Progress editor treats it (issue #117).
-            if not text or text.upper().rstrip('%').strip() == 'N/A':
-                return
-            try:
-                progress = int(float(text.rstrip('%')))
-            except (TypeError, ValueError):
-                self._say("Progress is a percentage - 0 to 100.")
-                return
-            self._set_progress(deliverable_id,
-                               max(0, min(100, progress)))
+            self._commit_progress_cell(deliverable_id, text)
 
     # ------------------------------------------------------------------
     # Choice cells - status, priority, assignee pick lists
@@ -1331,6 +1306,42 @@ class DeliverablesBoard(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # The clipboard - copy, cut and paste for deliverable branches
     # ------------------------------------------------------------------
+
+    def _commit_due_date_cell(self, deliverable_id: str, text: str) -> None:
+        """Store a typed due-date cell."""
+        if not text:
+            due = None
+        else:
+            due = parse_date(text)
+            if due is None:
+                self._say("That is not a date - use YYYY-MM-DD.")
+                return
+        self._write(deliverable_id, {'due_date': due}, 'Set Due Date')
+
+    def _commit_weight_cell(self, deliverable_id: str, text: str) -> None:
+        """Store a typed weight cell."""
+        try:
+            weight = float(text)
+        except (TypeError, ValueError):
+            self._say("Weight is a number - 1 by default.")
+            return
+        self._write(deliverable_id,
+                    {'weight': max(0.0, weight)}, 'Set Weight')
+
+    def _commit_progress_cell(self, deliverable_id: str, text: str) -> None:
+        """Store a typed progress cell."""
+        # An empty box - or the "N/A" a derived cell may carry -
+        # means "leave it as it was", the way the task grid's
+        # Progress editor treats it (issue #117).
+        if not text or text.upper().rstrip('%').strip() == 'N/A':
+            return
+        try:
+            progress = int(float(text.rstrip('%')))
+        except (TypeError, ValueError):
+            self._say("Progress is a percentage - 0 to 100.")
+            return
+        self._set_progress(deliverable_id,
+                           max(0, min(100, progress)))
 
     def selected_deliverable_ids(self) -> List[str]:
         """The selected deliverable rows, in display order, no task rows."""

@@ -936,6 +936,43 @@ def _fmt_date(d: datetime) -> str:
     return f"{d.month}/{d.day}/{d.year}"
 
 
+def _lane_subtrack(ends: List[float], bx0: float) -> int:
+    """The sub-lane a bar can use, with at most two sub-lanes."""
+    sub = 0
+    while sub < len(ends) and ends[sub] > bx0:
+        sub += 1
+    sub = min(sub, 1)
+    while len(ends) <= sub:
+        ends.append(float('-inf'))
+    return sub
+
+
+def _draw_lane_item(pen, palette, item, bx0, bx1, sub,
+                    row_y, lane_h):
+    """Draw one milestone diamond or segment bar inside a timeline lane."""
+    band_top = row_y + 12
+    sub_h = (lane_h - 20) / 2 if sub else lane_h - 20
+    by = band_top + sub * ((lane_h - 20) / 2)
+    if item['milestone']:
+        _diamond(pen, bx0, by + sub_h / 2, 6, item['color'])
+        pen.text(bx0, by - 6,
+                 clip_to_width(pen, item['name'], 9, 140),
+                 fill=palette['tick'], size=9)
+        return
+
+    # The segment with the ring node at its end (img3).
+    pen.line((bx0, by + sub_h / 2, bx1, by + sub_h / 2),
+             fill=item['color'], width=max(5, sub_h / 3))
+    pen.oval(bx1 - 7, by + sub_h / 2 - 7, bx1 + 7,
+             by + sub_h / 2 + 7, fill=item['color'],
+             outline=palette['panel_bg'], width=2)
+    pen.text(bx0, by - 2, anchor='sw',
+             content=clip_to_width(
+                 pen, item['name'], 9,
+                 max(40, bx1 - bx0)),
+             fill=palette['title'], size=9)
+
+
 def draw_timeline_lanes(pen, items, palette, rect):
     """
     The swimlane roadmap (the issue's third example): a lane per
@@ -983,33 +1020,9 @@ def draw_timeline_lanes(pen, items, palette, rect):
             bx0, bx1 = x_at(item['start']), x_at(item['finish'])
             if item['milestone']:
                 bx1 = bx0
-            sub = 0
-            while sub < len(ends) and ends[sub] > bx0:
-                sub += 1
-            sub = min(sub, 1)
-            while len(ends) <= sub:
-                ends.append(float('-inf'))
-
-            band_top = row_y + 12
-            sub_h = (lane_h - 20) / 2 if sub else lane_h - 20
-            by = band_top + sub * ((lane_h - 20) / 2)
-            if item['milestone']:
-                _diamond(pen, bx0, by + sub_h / 2, 6, item['color'])
-                pen.text(bx0, by - 6,
-                         clip_to_width(pen, item['name'], 9, 140),
-                         fill=palette['tick'], size=9)
-            else:
-                # The segment with the ring node at its end (img3).
-                pen.line((bx0, by + sub_h / 2, bx1, by + sub_h / 2),
-                         fill=item['color'], width=max(5, sub_h / 3))
-                pen.oval(bx1 - 7, by + sub_h / 2 - 7, bx1 + 7,
-                         by + sub_h / 2 + 7, fill=item['color'],
-                         outline=palette['panel_bg'], width=2)
-                pen.text(bx0, by - 2, anchor='sw',
-                         content=clip_to_width(
-                             pen, item['name'], 9,
-                             max(40, bx1 - bx0)),
-                         fill=palette['title'], size=9)
+            sub = _lane_subtrack(ends, bx0)
+            _draw_lane_item(pen, palette, item, bx0, bx1, sub,
+                            row_y, lane_h)
             ends[sub] = bx1
         row_y += lane_h
         if row_y > y1:

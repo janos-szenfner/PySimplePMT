@@ -375,29 +375,33 @@ class CalendarPopup(ctk.CTkToplevel):
                 if day == 0:
                     continue                # a day belonging to another month
 
-                date = datetime(self._year, self._month, day)
-                selected = date.date() == self._selected.date()
-                is_today = date.date() == today
+                self._draw_day_cell(row, column, day, today)
 
-                cell = tk.Label(
-                    self._grid, text=str(day), width=self.CELL_CHARS,
-                    background=(self.SELECTED_COLOR if selected
-                                else self.CELL_BG),
-                    foreground='#ffffff' if selected else '#1a1a1a',
-                    relief=tk.SOLID if is_today else tk.FLAT,
-                    borderwidth=1 if is_today else 0,
-                    cursor='hand2', padx=2, pady=3,
-                )
-                cell.grid(row=row, column=column, padx=1, pady=1)
-                cell.bind('<Button-1>', lambda _e, d=date: self.pick(d))
-                if not selected:
-                    cell.bind('<Enter>',
-                              lambda _e, c=cell: c.configure(
-                                  background=self.HOVER_BG))
-                    cell.bind('<Leave>',
-                              lambda _e, c=cell: c.configure(
-                                  background=self.CELL_BG))
-                self.day_buttons[day] = cell
+    def _draw_day_cell(self, row: int, column: int, day: int, today) -> None:
+        """Draw and wire one visible day cell."""
+        date = datetime(self._year, self._month, day)
+        selected = date.date() == self._selected.date()
+        is_today = date.date() == today
+
+        cell = tk.Label(
+            self._grid, text=str(day), width=self.CELL_CHARS,
+            background=(self.SELECTED_COLOR if selected
+                        else self.CELL_BG),
+            foreground='#ffffff' if selected else '#1a1a1a',
+            relief=tk.SOLID if is_today else tk.FLAT,
+            borderwidth=1 if is_today else 0,
+            cursor='hand2', padx=2, pady=3,
+        )
+        cell.grid(row=row, column=column, padx=1, pady=1)
+        cell.bind('<Button-1>', lambda _e, d=date: self.pick(d))
+        if not selected:
+            cell.bind('<Enter>',
+                      lambda _e, c=cell: c.configure(
+                          background=self.HOVER_BG))
+            cell.bind('<Leave>',
+                      lambda _e, c=cell: c.configure(
+                          background=self.CELL_BG))
+        self.day_buttons[day] = cell
 
     def _place_near(self, widget):
         """

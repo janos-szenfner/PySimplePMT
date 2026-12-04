@@ -495,47 +495,61 @@ class GANImporter:
                 continue
 
             for depend_elem in task_elem.findall('depend'):
-                successor_id = depend_elem.get('id')
-                if successor_id is None:
-                    continue
-                raw_lag = depend_elem.get('difference')
-                try:
-                    lag = int(float(raw_lag or 0))
-                except (TypeError, ValueError):
-                    logger.warning("A link out of task %r has an unreadable "
-                                   "lag %r; reading it as 0 days",
-                                   predecessor_id, raw_lag)
-                    lag = 0
-
-                # GanttProject writes hardness="Strong" or "Rubber", which
-                # are exactly this application's Hard and Rubber links
-                raw_hardness = str(depend_elem.get('hardness', 'Strong')).strip()
-                hardness = 'Rubber' if raw_hardness.lower() == 'rubber' else 'Hard'
-
-                edges.append({
-                    'predecessor': str(predecessor_id),
-                    'successor': str(successor_id),
-                    'type': DEPENDENCY_TYPES.get(
-                        str(depend_elem.get('type', '2')), 'FS'
-                    ),
-                    'hardness': hardness,
-                    'lag': lag,
-                })
+                edge = self._parse_depend_edge(predecessor_id, depend_elem)
+                if edge is not None:
+                    edges.append(edge)
 
             # Legacy form: <depends-on><dependency idref="..."/></depends-on>
-            depends_on_elem = task_elem.find('depends-on')
-            if depends_on_elem is not None:
-                for dep_elem in depends_on_elem.findall('dependency'):
-                    dep_id = dep_elem.get('idref')
-                    if dep_id:
-                        edges.append({
-                            'predecessor': str(dep_id),
-                            'successor': str(predecessor_id),
-                            'type': 'FS',
-                            'hardness': 'Hard',
-                            'lag': 0,
-                        })
+            edges.extend(self._legacy_depend_edges(
+                predecessor_id, task_elem.find('depends-on')))
 
+        return edges
+
+    @staticmethod
+    def _parse_depend_edge(predecessor_id: str, depend_elem) -> Optional[Dict[str, Any]]:
+        """One modern <depend> element as an edge, or None when unusable."""
+        successor_id = depend_elem.get('id')
+        if successor_id is None:
+            return None
+        raw_lag = depend_elem.get('difference')
+        try:
+            lag = int(float(raw_lag or 0))
+        except (TypeError, ValueError):
+            logger.warning("A link out of task %r has an unreadable "
+                           "lag %r; reading it as 0 days",
+                           predecessor_id, raw_lag)
+            lag = 0
+
+        # GanttProject writes hardness="Strong" or "Rubber", which
+        # are exactly this application's Hard and Rubber links
+        raw_hardness = str(depend_elem.get('hardness', 'Strong')).strip()
+        hardness = 'Rubber' if raw_hardness.lower() == 'rubber' else 'Hard'
+        return {
+            'predecessor': str(predecessor_id),
+            'successor': str(successor_id),
+            'type': DEPENDENCY_TYPES.get(
+                str(depend_elem.get('type', '2')), 'FS'
+            ),
+            'hardness': hardness,
+            'lag': lag,
+        }
+
+    @staticmethod
+    def _legacy_depend_edges(predecessor_id: str, depends_on_elem) -> List[Dict[str, Any]]:
+        """Legacy <depends-on> entries as hard finish-to-start edges."""
+        edges = []
+        if depends_on_elem is None:
+            return edges
+        for dep_elem in depends_on_elem.findall('dependency'):
+            dep_id = dep_elem.get('idref')
+            if dep_id:
+                edges.append({
+                    'predecessor': str(dep_id),
+                    'successor': str(predecessor_id),
+                    'type': 'FS',
+                    'hardness': 'Hard',
+                    'lag': 0,
+                })
         return edges
 
     def apply_dependencies(self, tasks: List[Task],
