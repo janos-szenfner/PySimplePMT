@@ -528,24 +528,37 @@ def _recompute(state: EffortState, fixed: str, keep: Optional[str]) -> None:
     the canonical per-type rule decides which adjustable variable follows.
     """
     if fixed == 'units':                       # Fixed Units: hold U
-        if keep == 'work':
-            if state.total_units > 0:
-                state.duration_hours = state.work / state.total_units
-        else:                                  # keep duration, or units-only
-            state.work = state.duration_hours * state.total_units
+        _recompute_fixed_units(state, keep)
     elif fixed == 'work':                      # Fixed Work: hold W
-        if keep == 'units':
-            if state.total_units > 0:
-                state.duration_hours = state.work / state.total_units
-        else:                                  # keep duration
-            if state.duration_hours > 0:
-                _scale_units_to_total(state, state.work / state.duration_hours)
+        _recompute_fixed_work(state, keep)
     else:                                      # Fixed Duration: hold D
-        if keep == 'units':
-            state.work = state.duration_hours * state.total_units
-        else:                                  # keep work, or units-only
-            if state.duration_hours > 0:
-                _scale_units_to_total(state, state.work / state.duration_hours)
+        _recompute_fixed_duration(state, keep)
+
+
+def _recompute_fixed_units(state: EffortState, keep: Optional[str]) -> None:
+    """Recompute duration or work while units are fixed."""
+    if keep == 'work':
+        if state.total_units > 0:
+            state.duration_hours = state.work / state.total_units
+    else:                                      # keep duration, or units-only
+        state.work = state.duration_hours * state.total_units
+
+
+def _recompute_fixed_work(state: EffortState, keep: Optional[str]) -> None:
+    """Recompute duration or units while work is fixed."""
+    if keep == 'units':
+        if state.total_units > 0:
+            state.duration_hours = state.work / state.total_units
+    elif state.duration_hours > 0:             # keep duration
+        _scale_units_to_total(state, state.work / state.duration_hours)
+
+
+def _recompute_fixed_duration(state: EffortState, keep: Optional[str]) -> None:
+    """Recompute work or units while duration is fixed."""
+    if keep == 'units':
+        state.work = state.duration_hours * state.total_units
+    elif state.duration_hours > 0:             # keep work, or units-only
+        _scale_units_to_total(state, state.work / state.duration_hours)
 
 
 def reconcile(old: EffortState, new: EffortState,

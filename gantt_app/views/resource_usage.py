@@ -653,32 +653,34 @@ class ResourceUsageGrid(ctk.CTkFrame):
         if not self._sort_column:
             return entities
 
-        def key(entity):
-            column = self._sort_column
-            if column == '#0':
-                return entity.name.lower()
-            if column == 'Type':
-                return type(entity).__name__.lower()
-            if column == 'Initials':
-                return getattr(entity, 'initials', '') or ''
-            if column == 'Group':
-                return getattr(entity, 'group', '') or ''
-            if column == 'Detail':
-                return self._detail_text(entity).lower()
-            if column == 'Tasks':
-                return len(self._entity_task_ids(entity.id))
-            if column == 'Committed':
-                return self._committed_text(entity)
-            if column == 'Progress':
-                ids = self._entity_task_ids(entity.id)
-                if not ids:
-                    return -1
-                return sum((self.project.get_task_by_id(t).progress or 0)
-                           for t in ids
-                           if self.project.get_task_by_id(t)) / len(ids)
-            return entity.name.lower()
+        return sorted(entities, key=self._entity_sort_key,
+                      reverse=self._sort_reverse)
 
-        return sorted(entities, key=key, reverse=self._sort_reverse)
+    def _entity_sort_key(self, entity):
+        """One entity's value under the currently sorted column."""
+        column = self._sort_column
+        if column == '#0':
+            return entity.name.lower()
+        if column == 'Type':
+            return type(entity).__name__.lower()
+        if column == 'Initials':
+            return getattr(entity, 'initials', '') or ''
+        if column == 'Group':
+            return getattr(entity, 'group', '') or ''
+        if column == 'Detail':
+            return self._detail_text(entity).lower()
+        if column == 'Tasks':
+            return len(self._entity_task_ids(entity.id))
+        if column == 'Committed':
+            return self._committed_text(entity)
+        if column == 'Progress':
+            ids = self._entity_task_ids(entity.id)
+            if not ids:
+                return -1
+            return sum((self.project.get_task_by_id(t).progress or 0)
+                       for t in ids
+                       if self.project.get_task_by_id(t)) / len(ids)
+        return entity.name.lower()
 
     # ------------------------------------------------------------------
     # Marks - the gutter checkboxes
@@ -953,42 +955,17 @@ class ResourceUsageGrid(ctk.CTkFrame):
             return
 
         names = [self._entity_by_id(i).name for i in ids]
-        assigned = sum(len(self._entity_task_ids(i)) for i in ids)
-        if len(ids) == 1:
-            prompt = f"Delete '{names[0]}'?"
-        else:
-            prompt = f"Delete {len(ids)} selected resource(s)?"
-        if assigned:
-            prompt += (f"\n\n{assigned} task assignment(s) will be "
-                       f"removed with it.")
-        prompt += "\n\nThis can be undone."
+        prompt = self._delete_entities_prompt(ids, names)
 
         if not messagebox.askyesno('Delete Resource', prompt,
                                    icon=messagebox.WARNING):
             return
 
         def apply() -> bool:
-            repo = self.project.resource_repository
             changed = False
             for entity_id in ids:
-                if entity_id in repo.resources:
-                    repo.remove_resource(entity_id)
+                if self._delete_entity_and_assignments(entity_id):
                     changed = True
-                elif entity_id in repo.teams:
-                    repo.remove_team(entity_id)
-                    changed = True
-                elif entity_id in repo.materials:
-                    repo.remove_material(entity_id)
-                    changed = True
-                elif entity_id in repo.costs:
-                    repo.remove_cost(entity_id)
-                    changed = True
-                for task in self.project.tasks:
-                    kept = [a for a in task.resource_assignments
-                            if a.get('resource_id') != entity_id]
-                    if len(kept) != len(task.resource_assignments):
-                        task.resource_assignments = kept
-                        changed = True
             return changed
 
         if self.project_tracker:
@@ -1004,6 +981,42 @@ class ResourceUsageGrid(ctk.CTkFrame):
         self.refresh()
         if self.on_project_changed:
             self.on_project_changed()
+
+    def _delete_entities_prompt(self, ids, names) -> str:
+        """The confirmation message for deleting pool entities."""
+        assigned = sum(len(self._entity_task_ids(i)) for i in ids)
+        if len(ids) == 1:
+            prompt = f"Delete '{names[0]}'?"
+        else:
+            prompt = f"Delete {len(ids)} selected resource(s)?"
+        if assigned:
+            prompt += (f"\n\n{assigned} task assignment(s) will be "
+                       f"removed with it.")
+        return prompt + "\n\nThis can be undone."
+
+    def _delete_entity_and_assignments(self, entity_id: str) -> bool:
+        """Remove one pool entity and strip it from every task."""
+        repo = self.project.resource_repository
+        changed = False
+        if entity_id in repo.resources:
+            repo.remove_resource(entity_id)
+            changed = True
+        elif entity_id in repo.teams:
+            repo.remove_team(entity_id)
+            changed = True
+        elif entity_id in repo.materials:
+            repo.remove_material(entity_id)
+            changed = True
+        elif entity_id in repo.costs:
+            repo.remove_cost(entity_id)
+            changed = True
+        for task in self.project.tasks:
+            kept = [a for a in task.resource_assignments
+                    if a.get('resource_id') != entity_id]
+            if len(kept) != len(task.resource_assignments):
+                task.resource_assignments = kept
+                changed = True
+        return changed
 
     # ------------------------------------------------------------------
     # Assigning tasks
