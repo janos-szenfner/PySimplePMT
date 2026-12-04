@@ -271,29 +271,45 @@ class MermaidImporter:
             if progress is not None:
                 task_info['progress'] = progress
         
-        after_match = re.match(r'after\s+([^,]+),\s*(.+)$', rest, re.IGNORECASE)
-        if after_match:
-            task_info['dependency'] = after_match.group(1).strip()
-            task_info['duration'] = after_match.group(2).strip()
+        after_reference = self._parse_after_reference(rest)
+        if after_reference is not None:
+            dependency, duration = after_reference
+            task_info['dependency'] = dependency
+            if duration is not None:
+                task_info['duration'] = duration
+            elif not is_milestone:
+                task_info['duration'] = '1d'
         else:
-            after_simple_match = re.match(r'after\s+([^,\s].*)$', rest, re.IGNORECASE)
-            if after_simple_match:
-                task_info['dependency'] = after_simple_match.group(1).strip()
-                if not is_milestone:
-                    task_info['duration'] = '1d'
+            date_part = rest.split(',')[0].strip() if ',' in rest else rest.strip()
+            parsed_date = self._parse_date(date_part)
+            if parsed_date:
+                task_info['start_date'] = date_part
+                if ',' in rest:
+                    duration_str = rest.split(',', 1)[1].strip()
+                    task_info['duration'] = duration_str
             else:
-                date_part = rest.split(',')[0].strip() if ',' in rest else rest.strip()
-                parsed_date = self._parse_date(date_part)
-                if parsed_date:
-                    task_info['start_date'] = date_part
-                    if ',' in rest:
-                        duration_str = rest.split(',', 1)[1].strip()
-                        task_info['duration'] = duration_str
-                else:
-                    task_info['duration'] = rest
+                task_info['duration'] = rest
         
         return task_info
     
+    @staticmethod
+    def _parse_after_reference(rest: str):
+        """The dependency and optional duration in an 'after' field."""
+        if (len(rest) <= 5 or rest[:5].lower() != 'after'
+                or not rest[5].isspace()):
+            return None
+
+        comma = rest.find(',', 6)
+        if comma > 6 and comma + 1 < len(rest):
+            return rest[6:comma].strip(), rest[comma + 1:].strip()
+
+        index = 6
+        while index < len(rest) and rest[index].isspace():
+            index += 1
+        if index < len(rest) and rest[index] != ',':
+            return rest[index:].strip(), None
+        return None
+
     def _extract_metadata(self, content: str) -> Dict[str, str]:
         """Extract metadata (title, dateFormat) from Mermaid content."""
         metadata = {

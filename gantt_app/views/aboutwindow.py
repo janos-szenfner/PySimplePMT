@@ -18,6 +18,7 @@ import customtkinter as ctk
 from gantt_app import __author__, __version__
 from gantt_app.views import theme
 from gantt_app.utils.log import get_logger
+from gantt_app.utils.update_download import IntegrityError, UpdateError
 from gantt_app.views.modal import grab_when_visible
 
 logger = get_logger(__name__)
@@ -261,9 +262,9 @@ class AboutWindow(ctk.CTkToplevel):
         def worker():
             try:
                 path = ud.fetch_verified_installer(info, progress=progress)
-            except ud.IntegrityError as error:
+            except IntegrityError as error:
                 self._safe_after(self._download_failed, str(error), True)
-            except ud.UpdateError as error:
+            except UpdateError as error:
                 self._safe_after(self._download_failed, str(error), False)
             except Exception as error:   # never let the thread die silently
                 logger.exception("Assisted update failed")

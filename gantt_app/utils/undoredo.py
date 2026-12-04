@@ -265,21 +265,19 @@ class RemoveTaskCommand(Command):
             # Never executed; restore what little is known
             self.project.tasks.insert(self.index, self.task)
             self.project._id_to_task = None
-            self.project._update_dates()
-            return True
+        else:
+            self.project.tasks = list(self._previous_tasks)
+            for task in self.project.tasks:
+                links = self._previous_dependencies.get(task.id)
+                if links is not None:
+                    task.dependencies = [copy.copy(link) for link in links]
 
-        self.project.tasks = list(self._previous_tasks)
-        for task in self.project.tasks:
-            links = self._previous_dependencies.get(task.id)
-            if links is not None:
-                task.dependencies = [copy.copy(link) for link in links]
-
-        if self._previous_deliverables is not None:
-            for deliverable in self.project.deliverables:
-                fields = self._previous_deliverables.get(deliverable.id)
-                if fields is not None:
-                    for name, value in fields.items():
-                        setattr(deliverable, name, copy.copy(value))
+            if self._previous_deliverables is not None:
+                for deliverable in self.project.deliverables:
+                    fields = self._previous_deliverables.get(deliverable.id)
+                    if fields is not None:
+                        for name, value in fields.items():
+                            setattr(deliverable, name, copy.copy(value))
 
         self.project._update_dates()
         return True

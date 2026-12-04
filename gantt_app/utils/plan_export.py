@@ -267,7 +267,7 @@ def calendar_exceptions(calendar: WorkingCalendar, first: date,
     worked: List[date] = []
 
     if last < first:
-        return not_worked, worked
+        return [], []
 
     if (last - first).days > MAX_EXCEPTION_DAYS:
         logger.warning("Plan spans %d days; writing the calendar for the "

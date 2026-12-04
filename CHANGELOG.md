@@ -7,7 +7,7 @@
   to 26.4. These are compatible same-major updates; the remainder of the
   runtime set stays on its current supported lines.
 
-- **SonarLint maintenance clears 252 mechanical findings.** The cleanup
+- **SonarLint maintenance clears 256 mechanical findings.** The cleanup
   removes redundant collection copies, constructor-call noise, duplicated
   literals, regex verbosity and dead stores, flattens nested conditional
   control flow, uses modern iteration, dictionary-literal and logging
@@ -15,9 +15,9 @@
   the interfaces they already implement, and rewrites composite or
   self-defeating test assertions so failures name the condition that
   actually failed. Window constants no longer sit under names such as
-  `title` and `geometry` that Tk already uses, the Xlsx predecessor
-  parser reads lag references linearly instead of through a backtracking
-  expression, and the first layer of oversized scheduling, importer,
+  `title` and `geometry` that Tk already uses, the Xlsx and Mermaid
+  importers read dependency references linearly instead of through
+  backtracking expressions, and the first layer of oversized scheduling, importer,
   baseline, chart, ribbon and export routines is separated into named
   helpers. No application behavior is meant to change; the value is a
   smaller, more honest static-analysis baseline for the rest of the
