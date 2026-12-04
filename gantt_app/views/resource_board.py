@@ -871,23 +871,7 @@ class ResourceBoard(ctk.CTkFrame):
             if not self._pool_filter_keeps(entity):
                 continue
 
-            if is_cost:
-                committed = _cost_committed(entity.id, self.project)
-                text = (f"{entity.name} (COST)\n"
-                        f"${committed:g} committed")
-            else:
-                if is_team:
-                    capacity = entity.calculate_effective_capacity(resources)
-                    used = sum(_team_load_for_date(
-                        entity, resources, self.project).values())
-                else:
-                    used, capacity = self._resource_used(entity)
-
-                badge, _colour, pct = _status_badge(used, capacity)
-                load_text = (f"{used:g} / {capacity:g} hrs "
-                             f"({pct:.0f}%)")
-                kind = "TEAM" if is_team else entity.resource_type.value.upper()
-                text = f"{badge} {entity.name} ({kind})\n{load_text}"
+            text = self._pool_card_text(entity, is_team, is_cost, resources)
 
             card = ctk.CTkButton(
                 self.pool_frame.content,
@@ -901,6 +885,26 @@ class ResourceBoard(ctk.CTkFrame):
             if entity.id == self._selected_resource_id:
                 card.configure(fg_color="#1f6aa5")
             row += 1
+
+    def _pool_card_text(self, entity, is_team: bool, is_cost: bool,
+                        resources) -> str:
+        """The summary one resource-pool card shows."""
+        if is_cost:
+            committed = _cost_committed(entity.id, self.project)
+            return (f"{entity.name} (COST)\n"
+                    f"${committed:g} committed")
+
+        if is_team:
+            capacity = entity.calculate_effective_capacity(resources)
+            used = sum(_team_load_for_date(
+                entity, resources, self.project).values())
+        else:
+            used, capacity = self._resource_used(entity)
+
+        badge, _colour, pct = _status_badge(used, capacity)
+        load_text = f"{used:g} / {capacity:g} hrs ({pct:.0f}%)"
+        kind = "TEAM" if is_team else entity.resource_type.value.upper()
+        return f"{badge} {entity.name} ({kind})\n{load_text}"
 
     def _resource_used(self, resource: Resource) -> tuple:
         task_hours = sum(

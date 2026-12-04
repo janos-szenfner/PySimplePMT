@@ -608,24 +608,27 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         matches: Set[str] = set()
         for deliverable in self.project.deliverables:
-            if search:
-                haystack = ' '.join(
-                    [deliverable.name, ' '.join(deliverable.assignees),
-                     ' '.join(deliverable.tags)]).lower()
-                if search not in haystack:
-                    continue
-            if status in DELIVERABLE_STATUSES \
-                    and deliverable.status != status:
-                continue
-            if status == FILTER_OVERDUE and not self._is_overdue(deliverable):
-                continue
-            matches.add(deliverable.id)
+            if self._matches_filters(deliverable, search, status):
+                matches.add(deliverable.id)
 
         # Keep the ancestors of every match.
         keep = set(matches)
         for deliverable_id in matches:
             keep |= self.project._deliverable_ancestor_ids(deliverable_id)
         return keep
+
+    def _matches_filters(self, deliverable, search: str, status: str) -> bool:
+        """Whether one row answers the search and status filters."""
+        if search:
+            haystack = ' '.join(
+                [deliverable.name, ' '.join(deliverable.assignees),
+                 ' '.join(deliverable.tags)]).lower()
+            if search not in haystack:
+                return False
+        if status in DELIVERABLE_STATUSES and deliverable.status != status:
+            return False
+        return not (status == FILTER_OVERDUE
+                    and not self._is_overdue(deliverable))
 
     # ------------------------------------------------------------------
     # Marks - the gutter checkboxes
@@ -1236,26 +1239,7 @@ class DeliverablesBoard(ctk.CTkFrame):
                 source = self.project.get_deliverable_by_id(source_id)
                 if source is None:
                     continue
-                branch = [source_id] + sorted(
-                    self.project._deliverable_descendant_ids(source_id))
-                # New ids throughout, parent links remapped inside the
-                # branch: a copy that kept the original's identity would
-                # be two rows indistinguishable from each other.
-                new_ids = {old: str(uuid.uuid4()) for old in branch}
-                for old_id in branch:
-                    original = self.project.get_deliverable_by_id(old_id)
-                    copy_of = Deliverable.from_dict(original.to_dict())
-                    copy_of.id = new_ids[old_id]
-                    copy_of.parent_id = new_ids.get(
-                        original.parent_id, original.parent_id)
-                    if old_id == source_id:
-                        copy_of.name = (original.name + ' (copy)').strip()
-                    self.project.add_deliverable(copy_of)
-                # The copies of children already carry their new parent,
-                # so only the branch's root needs placing - right after
-                # the subtree it was copied from.
-                self.project.move_deliverable_after(
-                    new_ids[source_id], source_id)
+                self._copy_deliverable_branch(source_id)
             self.project.roll_up_deliverables()
             return True
 
@@ -1268,6 +1252,28 @@ class DeliverablesBoard(ctk.CTkFrame):
         if self.on_project_changed:
             self.on_project_changed()
 
+    def _copy_deliverable_branch(self, source_id: str) -> None:
+        """Copy one branch with fresh ids and place it after the source."""
+        branch = [source_id] + sorted(
+            self.project._deliverable_descendant_ids(source_id))
+        # New ids throughout, parent links remapped inside the
+        # branch: a copy that kept the original's identity would
+        # be two rows indistinguishable from each other.
+        new_ids = {old: str(uuid.uuid4()) for old in branch}
+        for old_id in branch:
+            original = self.project.get_deliverable_by_id(old_id)
+            copy_of = Deliverable.from_dict(original.to_dict())
+            copy_of.id = new_ids[old_id]
+            copy_of.parent_id = new_ids.get(
+                original.parent_id, original.parent_id)
+            if old_id == source_id:
+                copy_of.name = (original.name + ' (copy)').strip()
+            self.project.add_deliverable(copy_of)
+        # The copies of children already carry their new parent,
+        # so only the branch's root needs placing - right after
+        # the subtree it was copied from.
+        self.project.move_deliverable_after(new_ids[source_id], source_id)
+
     def delete_deliverables(self, deliverable_ids) -> None:
         """Delete the chosen rows, branches included, after confirming."""
         ids = self.project.topmost_deliverables_of(
@@ -1277,17 +1283,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         total = sum(1 + len(self.project._deliverable_descendant_ids(i))
                     for i in ids)
-        if len(ids) == 1 and total == 1:
-            first = self.project.get_deliverable_by_id(ids[0])
-            prompt = f"Delete '{first.name}'?\n\nThis can be undone."
-        elif len(ids) == 1:
-            first = self.project.get_deliverable_by_id(ids[0])
-            prompt = (f"Delete '{first.name}' and the {total - 1} "
-                      f"item(s) under it?\n\nThis can be undone.")
-        else:
-            prompt = (f"Delete {len(ids)} selected deliverable(s)? "
-                      f"{total} row(s) in all, sub-deliverables included."
-                      f"\n\nThis can be undone.")
+        prompt = self._delete_confirmation(ids, total)
 
         if not messagebox.askyesno('Delete Deliverable', prompt,
                                    icon=messagebox.WARNING):
@@ -1312,6 +1308,18 @@ class DeliverablesBoard(ctk.CTkFrame):
         self.refresh()
         if self.on_project_changed:
             self.on_project_changed()
+
+    def _delete_confirmation(self, ids, total: int) -> str:
+        """The confirmation prompt for deleting the chosen branches."""
+        if len(ids) == 1:
+            first = self.project.get_deliverable_by_id(ids[0])
+            if total == 1:
+                return f"Delete '{first.name}'?\n\nThis can be undone."
+            return (f"Delete '{first.name}' and the {total - 1} "
+                    f"item(s) under it?\n\nThis can be undone.")
+        return (f"Delete {len(ids)} selected deliverable(s)? "
+                f"{total} row(s) in all, sub-deliverables included."
+                f"\n\nThis can be undone.")
 
     # ------------------------------------------------------------------
     # The clipboard - copy, cut and paste for deliverable branches
