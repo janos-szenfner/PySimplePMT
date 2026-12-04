@@ -246,27 +246,30 @@ class XLSXImporter:
                 number *= 100
             return max(0, min(100, int(round(number))))
 
-        status = values.get('status')
-        if status is not None:
-            found = self.STATUS_PERCENTAGE.search(str(status))
-            if found:
-                try:
-                    percentage = float(found.group(1).replace(',', '.'))
-                except ValueError:
-                    percentage = None
-                if percentage is not None:
-                    return max(0, min(100, int(round(percentage))))
+        return self._progress_from_status(values.get('status'))
 
-            key = self._normalise_header(status)
-            if key in self.STATUS_PROGRESS:
-                return self.STATUS_PROGRESS[key]
+    def _progress_from_status(self, status) -> int:
+        """Progress implied by a status cell's percentage or wording."""
+        if status is None:
+            return 0
+        found = self.STATUS_PERCENTAGE.search(str(status))
+        if found:
+            try:
+                percentage = float(found.group(1).replace(',', '.'))
+            except ValueError:
+                percentage = None
+            if percentage is not None:
+                return max(0, min(100, int(round(percentage))))
 
-            # "Ongoing - 30%" with the number unreadable, or any wording that
-            # merely starts with one we know: the state is still worth having
-            for known, progress in self.STATUS_PROGRESS.items():
-                if key.startswith(known):
-                    return progress
+        key = self._normalise_header(status)
+        if key in self.STATUS_PROGRESS:
+            return self.STATUS_PROGRESS[key]
 
+        # "Ongoing - 30%" with the number unreadable, or any wording that
+        # merely starts with one we know: the state is still worth having
+        for known, progress in self.STATUS_PROGRESS.items():
+            if key.startswith(known):
+                return progress
         return 0
 
     #: The calendar a stated duration is counted against: Monday to Friday.

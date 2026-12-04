@@ -1059,22 +1059,39 @@ class WorkingCalendar:
         if not data:
             return cls()
 
+        return cls(
+            non_working_days=cls._non_working_from(data),
+            holidays=cls._holidays_from(data),
+            recurring_holidays=cls._recurring_holidays_from(data),
+            countries=cls._countries_from(data),
+            overrides=cls._overrides_from(data))
+
+    @staticmethod
+    def _non_working_from(data):
+        """Saved non-working weekday numbers, or None for the standard week."""
         non_working = data.get('non_working_days')
         try:
-            non_working = ({int(day) for day in non_working}
-                           if non_working is not None else None)
+            return ({int(day) for day in non_working}
+                    if non_working is not None else None)
         except (TypeError, ValueError):
             logger.warning("Unreadable non-working days %r; using the "
                            "standard week", data.get('non_working_days'))
-            non_working = None
+            return None
 
+    @staticmethod
+    def _holidays_from(data):
+        """Saved one-off holiday dates, skipping unreadable entries."""
         holidays = set()
         for entry in data.get('holidays') or ():
             try:
                 holidays.add(date.fromisoformat(str(entry)[:10]))
             except ValueError:
                 logger.warning("Ignoring unreadable holiday %r", entry)
+        return holidays
 
+    @staticmethod
+    def _recurring_holidays_from(data):
+        """Saved recurring month/day pairs, skipping unreadable entries."""
         recurring = set()
         for entry in data.get('recurring_holidays') or ():
             try:
@@ -1083,22 +1100,27 @@ class WorkingCalendar:
             except (TypeError, ValueError):
                 logger.warning("Ignoring unreadable recurring holiday %r",
                                entry)
+        return recurring
 
+    @staticmethod
+    def _countries_from(data):
+        """Saved country codes, upper-cased with blanks dropped."""
         countries = []
         for entry in data.get('countries') or ():
             code = str(entry).strip().upper()
             if code:
                 countries.append(code)
+        return countries
 
+    @staticmethod
+    def _overrides_from(data):
+        """Saved date overrides, skipping entries the override reader rejects."""
         overrides = []
         for entry in data.get('overrides') or ():
             override = DateOverride.from_dict(entry)
             if override is not None:
                 overrides.append(override)
-
-        return cls(non_working_days=non_working, holidays=holidays,
-                   recurring_holidays=recurring, countries=countries,
-                   overrides=overrides)
+        return overrides
 
     def __eq__(self, other: object) -> bool:
         """Two calendars are the same when they name the same days."""

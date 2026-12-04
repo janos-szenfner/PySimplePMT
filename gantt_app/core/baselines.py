@@ -42,39 +42,43 @@ def _task_cost(task: Task, repository: ResourceRepository) -> float:
     entry times the task's duration; a cost-resource assignment pays
     the amount entered on it, duration-free.
     """
-    total = 0.0
-    for assignment in (task.resource_assignments or []):
-        resource_id = assignment.get("resource_id")
-        if not resource_id:
-            continue
-        cost_resource = repository.costs.get(resource_id)
-        if cost_resource is not None:
-            total += float(assignment.get("cost", 0.0) or 0.0)
-            continue
-        material = repository.materials.get(resource_id)
-        if material is not None:
-            duration = float(getattr(task, "duration", 0.0) or 0.0)
-            total += material_assignment_cost(
-                assignment.get("units", "0"), material, duration)
-            continue
-        hours = float(assignment.get("estimated_hours", 0.0) or 0.0)
-        split = float(assignment.get("resource_split", 100.0) or 100.0)
-        allocated = hours * (split / 100.0)
-        entity = repository.resources.get(resource_id) or repository.teams.get(resource_id)
-        if entity is None:
-            continue
-        rate = getattr(entity, "cost_per_hour", 0.0) or 0.0
-        # Total = Standard Cost + Overtime Cost + Cost per Use: the
-        # assignment's overtime hours pay the overtime rate, the rest the
-        # standard rate, and the use fee lands once per assignment.
-        overtime = min(
-            max(float(assignment.get("overtime_hours", 0.0) or 0.0)
-                * (split / 100.0), 0.0),
-            allocated)
-        total += (allocated - overtime) * rate
-        total += overtime * (getattr(entity, "overtime_rate", 0.0) or 0.0)
-        total += getattr(entity, "cost_per_use", 0.0) or 0.0
-    return total
+    return sum(_assignment_cost(assignment, task, repository)
+               for assignment in (task.resource_assignments or []))
+
+
+def _assignment_cost(assignment, task: Task,
+                     repository: ResourceRepository) -> float:
+    """The cost one resource, team, material or cost assignment adds."""
+    resource_id = assignment.get("resource_id")
+    if not resource_id:
+        return 0.0
+    cost_resource = repository.costs.get(resource_id)
+    if cost_resource is not None:
+        return float(assignment.get("cost", 0.0) or 0.0)
+    material = repository.materials.get(resource_id)
+    if material is not None:
+        duration = float(getattr(task, "duration", 0.0) or 0.0)
+        return material_assignment_cost(
+            assignment.get("units", "0"), material, duration)
+
+    hours = float(assignment.get("estimated_hours", 0.0) or 0.0)
+    split = float(assignment.get("resource_split", 100.0) or 100.0)
+    allocated = hours * (split / 100.0)
+    entity = (repository.resources.get(resource_id)
+              or repository.teams.get(resource_id))
+    if entity is None:
+        return 0.0
+    rate = getattr(entity, "cost_per_hour", 0.0) or 0.0
+    # Total = Standard Cost + Overtime Cost + Cost per Use: the
+    # assignment's overtime hours pay the overtime rate, the rest the
+    # standard rate, and the use fee lands once per assignment.
+    overtime = min(
+        max(float(assignment.get("overtime_hours", 0.0) or 0.0)
+            * (split / 100.0), 0.0),
+        allocated)
+    return ((allocated - overtime) * rate
+            + overtime * (getattr(entity, "overtime_rate", 0.0) or 0.0)
+            + (getattr(entity, "cost_per_use", 0.0) or 0.0))
 
 
 def rolled_task_costs(project) -> Dict[str, float]:

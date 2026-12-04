@@ -566,6 +566,17 @@ def error_position(text: str) -> Optional[int]:
 # Autocomplete - what may stand at the cursor
 # ----------------------------------------------------------------------
 
+def _field_before_open_list(tokens, opening_index: int):
+    """The field named before 'in (' or 'not in (', if this bracket is one."""
+    index = opening_index - 1
+    if index < 0 or not _is_keyword(tokens[index], 'in'):
+        return None
+    index -= 1
+    if index >= 0 and _is_keyword(tokens[index], 'not'):
+        index -= 1
+    return resolve_field(tokens[index].text) if index >= 0 else None
+
+
 def _in_list_field(tokens):
     """
     The field an open 'in (' list belongs to, and the values it holds.
@@ -578,15 +589,7 @@ def _in_list_field(tokens):
     stack = []
     for i, token in enumerate(tokens):
         if token.kind == 'paren' and token.text == '(':
-            field = None
-            j = i - 1
-            if j >= 0 and _is_keyword(tokens[j], 'in'):
-                j -= 1
-                if j >= 0 and _is_keyword(tokens[j], 'not'):
-                    j -= 1
-                if j >= 0:
-                    field = resolve_field(tokens[j].text)
-            stack.append((field, i))
+            stack.append((_field_before_open_list(tokens, i), i))
         elif token.kind == 'paren' and token.text == ')' and stack:
             stack.pop()
     if not stack:
