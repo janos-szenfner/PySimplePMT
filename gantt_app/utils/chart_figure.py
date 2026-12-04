@@ -285,7 +285,7 @@ def _add_tasks(figure: go.Figure, tasks: List[Task], project: Project,
                 fill='toself',
                 fillcolor=(critical_colour if task.id in critical_ids
                            else task.color),
-                line=dict(color='black', width=1),
+                line={'color': 'black', 'width': 1},
                 name=task.name,
                 hoveron='fills',
                 hovertemplate=hover,
@@ -302,9 +302,9 @@ def _add_tasks(figure: go.Figure, tasks: List[Task], project: Project,
             orientation='h',
             name=task.name,
             width=0.35 if is_summary else 0.8,
-            marker=dict(color=task.color,
-                        line=dict(color='black',
-                                  width=2 if is_summary else 1)),
+            marker={'color': task.color,
+                    'line': {'color': 'black',
+                             'width': 2 if is_summary else 1}},
             hovertemplate=hover,
             showlegend=False,
             opacity=1.0 if is_summary else 0.85
@@ -322,12 +322,12 @@ def _add_milestones(figure: go.Figure, tasks: List[Task],
         x=[as_date(m.start_date) for m in milestones],
         y=[positions[m.id] for m in milestones],
         mode='markers+text',
-        marker=dict(symbol='diamond', size=18,
-                    color=[m.color for m in milestones],
-                    line=dict(width=2, color='black')),
+        marker={'symbol': 'diamond', 'size': 18,
+                    'color': [m.color for m in milestones],
+                    'line': {'width': 2, 'color': 'black'}},
         text=[m.name for m in milestones],
         textposition='middle right',
-        textfont=dict(size=11),
+        textfont={'size': 11},
         hovertemplate='<b>%{text}</b><br>Date: %{x|%Y-%m-%d}<extra></extra>',
         showlegend=False
     ))
@@ -364,7 +364,7 @@ def _add_dependencies(figure: go.Figure, tasks: List[Task], project: Project,
 
     figure.add_trace(go.Scatter(
         x=xs, y=ys, mode='lines',
-        line=dict(color=colour, width=2, dash='dot'),
+        line={'color': colour, 'width': 2, 'dash': 'dot'},
         hoverinfo='skip', showlegend=False, opacity=0.7
     ))
 
@@ -390,7 +390,7 @@ def _add_critical_path(figure: go.Figure, project: Project,
             y=[positions[t.id] for t in bars],
             base=[as_date(t.start_date) for t in bars],
             orientation='h',
-            marker=dict(color=colour, line=dict(width=2, color='black')),
+            marker={'color': colour, 'line': {'width': 2, 'color': 'black'}},
             opacity=0.85,
             hoverinfo='skip', showlegend=False
         ))
@@ -401,8 +401,8 @@ def _add_critical_path(figure: go.Figure, project: Project,
             x=[as_date(t.start_date) for t in markers],
             y=[positions[t.id] for t in markers],
             mode='markers',
-            marker=dict(symbol='diamond', size=22, color=colour,
-                        line=dict(width=3, color='black')),
+            marker={'symbol': 'diamond', 'size': 22, 'color': colour,
+                        'line': {'width': 3, 'color': 'black'}},
             hoverinfo='skip', showlegend=False
         ))
 
@@ -413,18 +413,19 @@ def build_empty_figure(settings: Optional[Dict[str, Any]] = None,
     resolved = _merged_settings(settings)
     figure = go.Figure()
     figure.update_layout(
-        title=dict(text="No tasks to display",
-                   font=dict(size=18, color='#7f8c8d')),
+        title={'text': "No tasks to display",
+               'font': {'size': 18, 'color': '#7f8c8d'}},
         xaxis_title="Date", yaxis_title="Tasks",
         height=MIN_HEIGHT, width=width, showlegend=False,
         paper_bgcolor=resolved['bg_color'],
         plot_bgcolor=resolved['bg_color'],
-        margin=dict(l=50, r=50, t=80, b=50),
-        annotations=[dict(
-            text="Add tasks to see the Gantt chart",
-            xref="paper", yref="paper", x=0.5, y=0.5, showarrow=False,
-            font=dict(size=16, color='#7f8c8d')
-        )]
+        margin={'l': 50, 'r': 50, 't': 80, 'b': 50},
+        annotations=[{
+            'text': "Add tasks to see the Gantt chart",
+            'xref': "paper", 'yref': "paper", 'x': 0.5, 'y': 0.5,
+            'showarrow': False,
+            'font': {'size': 16, 'color': '#7f8c8d'}
+        }]
     )
     return figure
 
@@ -486,36 +487,36 @@ def build_gantt_figure(project: Project,
     text_color = resolved['text_color']
 
     figure.update_layout(
-        title=dict(text=f"Gantt Chart: {project.export_title()}",
-                   font=dict(size=18, color=text_color)),
+        title={'text': f"Gantt Chart: {project.export_title()}",
+               'font': {'size': 18, 'color': text_color}},
         xaxis_title="Date",
         yaxis_title="Tasks",
-        yaxis=dict(
-            tickmode='array',
-            tickvals=list(range(len(tasks))),
-            ticktext=labels,
-            tickfont=dict(size=font_size, color=text_color),
-            gridcolor=resolved['grid_color'],
-            showgrid=True,
+        yaxis={
+            'tickmode': 'array',
+            'tickvals': list(range(len(tasks))),
+            'ticktext': labels,
+            'tickfont': {'size': font_size, 'color': text_color},
+            'gridcolor': resolved['grid_color'],
+            'showgrid': True,
             # Earliest task at the top, matching the task list
-            autorange='reversed'
-        ),
-        xaxis=dict(
-            tickfont=dict(size=font_size, color=text_color),
-            tickformat='%Y-%m-%d',
-            gridcolor=resolved['grid_color'],
-            showgrid=True,
-            range=[min_date, max_date]
-        ),
+            'autorange': 'reversed'
+        },
+        xaxis={
+            'tickfont': {'size': font_size, 'color': text_color},
+            'tickformat': '%Y-%m-%d',
+            'gridcolor': resolved['grid_color'],
+            'showgrid': True,
+            'range': [min_date, max_date]
+        },
         height=height or max(MIN_HEIGHT, len(tasks) * ROW_HEIGHT + 100),
         width=width,
         showlegend=False,
         barmode='overlay',
         plot_bgcolor=resolved['bg_color'],
         paper_bgcolor=resolved['bg_color'],
-        margin=dict(l=200, r=60, t=80, b=80),
+        margin={'l': 200, 'r': 60, 't': 80, 'b': 80},
         hovermode='closest',
-        font=dict(size=font_size, color=text_color)
+        font={'size': font_size, 'color': text_color}
     )
 
     logger.debug("Built Gantt figure for %r with %d task(s)",

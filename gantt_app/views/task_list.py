@@ -1691,8 +1691,8 @@ class DragDropTaskList(ctk.CTkFrame):
         if task is None:
             return
 
-        fields = dict(start_date=start, end_date=end, duration=duration,
-                      is_milestone=(duration == 0))
+        fields = {'start_date': start, 'end_date': end, 'duration': duration,
+                  'is_milestone': (duration == 0)}
         if snet_date is not None:
             fields['constraint_type'] = 'SNET'
             fields['constraint_date'] = snet_date

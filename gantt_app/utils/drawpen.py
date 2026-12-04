@@ -162,8 +162,8 @@ class CanvasPen(BasePen):
     def text(self, x, y, content, fill, size=10, bold=False,
              italic=False, anchor='center', angle=0):
         import tkinter as tk
-        kwargs = dict(text=content, fill=fill, anchor=anchor,
-                      font=self._font(size, bold, italic))
+        kwargs = {'text': content, 'fill': fill, 'anchor': anchor,
+                  'font': self._font(size, bold, italic)}
         if angle:
             # angle= is Tk 8.6; the Tk that ships with older macOS is
             # 8.5 and raises TclError - the flat label is what it gets,

@@ -1165,14 +1165,14 @@ class MaterialEditorModal(BaseEditorModal):
         except ValueError as error:
             self.fail(str(error))
             return
-        fields = dict(
-            name=name,
-            material_label=self.label_entry.get(),
-            initials=self.initials_entry.get(),
-            group=self.group_entry.get(),
-            cost_per_unit=rate,
-            accrue_at=AccrueAt.read(self.accrue_menu.get()),
-            code=self.code_entry.get())
+        fields = {
+            'name': name,
+            'material_label': self.label_entry.get(),
+            'initials': self.initials_entry.get(),
+            'group': self.group_entry.get(),
+            'cost_per_unit': rate,
+            'accrue_at': AccrueAt.read(self.accrue_menu.get()),
+            'code': self.code_entry.get()}
         if self.material:
             material = self.material
             for key, value in fields.items():
@@ -1254,12 +1254,12 @@ class CostEditorModal(BaseEditorModal):
         if not name:
             self.fail("Resource Name is required.")
             return
-        fields = dict(
-            name=name,
-            initials=self.initials_entry.get(),
-            group=self.group_entry.get(),
-            accrue_at=AccrueAt.read(self.accrue_menu.get()),
-            code=self.code_entry.get())
+        fields = {
+            'name': name,
+            'initials': self.initials_entry.get(),
+            'group': self.group_entry.get(),
+            'accrue_at': AccrueAt.read(self.accrue_menu.get()),
+            'code': self.code_entry.get()}
         if self.cost:
             cost = self.cost
             for key, value in fields.items():

@@ -54,13 +54,13 @@ def secondary_button(master, text: str, command, width: int = 110, **kwargs):
     ctk.CTkButton
         Visible in both appearance modes, and clearly the quieter of the two.
     """
-    options: Dict[str, Any] = dict(
-        fg_color=SECONDARY_FILL,
-        hover_color=SECONDARY_HOVER,
-        text_color=SECONDARY_TEXT,
-        border_color=SECONDARY_BORDER,
-        border_width=1,
-    )
+    options: Dict[str, Any] = {
+        'fg_color': SECONDARY_FILL,
+        'hover_color': SECONDARY_HOVER,
+        'text_color': SECONDARY_TEXT,
+        'border_color': SECONDARY_BORDER,
+        'border_width': 1,
+    }
     options.update(kwargs)
     return ctk.CTkButton(master, text=text, width=width, command=command,
                          **options)
