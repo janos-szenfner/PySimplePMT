@@ -20,6 +20,7 @@ present - hundreds of megabytes fetched at runtime, which defeats the point of
 a self-contained package. It has been removed entirely.
 """
 
+import math
 from pathlib import Path
 from typing import Any, Dict, Optional
 
