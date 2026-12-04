@@ -260,26 +260,32 @@ class Deliverable:
         self.details = str(self.details or '')
         self.name = str(self.name or '')
 
+        self.assignees = self._normalise_assignees(self.assignees)
+        self.task_ids = self._normalise_task_ids(self.task_ids)
+
+    @staticmethod
+    def _normalise_assignees(assignees):
+        """Read assignees as a list, including the old comma-string shape."""
         # Assignees arrive as a list of names; a lone string - an older
         # file, a caller that still speaks the old shape - reads as one.
-        if isinstance(self.assignees, str):
-            self.assignees = [part.strip()
-                              for part in self.assignees.split(',')
-                              if part.strip()]
-        else:
-            self.assignees = [str(name).strip()
-                              for name in (self.assignees or [])
-                              if str(name).strip()]
+        if isinstance(assignees, str):
+            return [part.strip() for part in assignees.split(',')
+                    if part.strip()]
+        return [str(name).strip() for name in (assignees or [])
+                if str(name).strip()]
 
+    @staticmethod
+    def _normalise_task_ids(task_ids):
+        """Task ids, once each, in the order they were assigned."""
         # Task ids are kept once each, in the order they were assigned.
         seen = set()
         kept = []
-        for task_id in self.task_ids or []:
+        for task_id in task_ids or []:
             task_id = str(task_id)
             if task_id and task_id not in seen:
                 seen.add(task_id)
                 kept.append(task_id)
-        self.task_ids = kept
+        return kept
 
     @property
     def is_done(self) -> bool:

@@ -2564,14 +2564,7 @@ class Project:
             # removed task has to come out of every membership list before
             # the roll-up would be counting a row that no longer exists.
             removed_ids = {task_id} | set(subtask_ids)
-            pruned_from = []
-            for deliverable in self.deliverables:
-                if deliverable.task_ids:
-                    kept = [t for t in deliverable.task_ids
-                            if t not in removed_ids]
-                    if len(kept) != len(deliverable.task_ids):
-                        pruned_from.append(deliverable.id)
-                        deliverable.task_ids = kept
+            pruned_from = self._prune_removed_task_ids(removed_ids)
             if pruned_from:
                 logger.debug(
                     "Pruned removed task(s) %s from deliverables %s",
@@ -2580,6 +2573,18 @@ class Project:
             self._update_dates()
             return True
         return False
+
+    def _prune_removed_task_ids(self, removed_ids) -> list:
+        """Remove deleted task ids from deliverable memberships."""
+        pruned_from = []
+        for deliverable in self.deliverables:
+            if deliverable.task_ids:
+                kept = [t for t in deliverable.task_ids
+                        if t not in removed_ids]
+                if len(kept) != len(deliverable.task_ids):
+                    pruned_from.append(deliverable.id)
+                    deliverable.task_ids = kept
+        return pruned_from
 
     def _rebuild_id_index(self):
         """Build the task ID lookup dict from self.tasks."""
@@ -4843,6 +4848,31 @@ class Project:
         task.end_date = new_end
         return True
 
+    def _alap_ceilings(self, task: Task, calendar) -> list:
+        """The finish dates an ALAP task may not pass."""
+        ceilings = []
+        # The other work under the same parent - the summary's finish, driven
+        # by the rows this one is meant to end level with.
+        if task.parent_task_id is not None:
+            sibling_ends = [
+                (t.end_date or t.start_date)
+                for t in self.tasks
+                if t.parent_task_id == task.parent_task_id and t.id != task.id
+                and (t.end_date or t.start_date) is not None
+            ]
+            if sibling_ends:
+                ceilings.append(max(sibling_ends))
+
+        # No later than a successor lets it: the working day before the
+        # earliest task that waits for this one starts.
+        for other in self.tasks:
+            if other.start_date is None:
+                continue
+            if any(dep.task_id == task.id for dep in other.dependencies):
+                ceilings.append(calendar.get_previous_working_day(
+                    other.start_date - timedelta(days=1)))
+        return ceilings
+
     def _place_as_late_as_possible(self, task: Task) -> bool:
         """
         Push an As Late As Possible task to the latest finish it may have.
@@ -4869,29 +4899,7 @@ class Project:
         """
         calendar = self.calendar_for(task)
 
-        ceilings = []
-
-        # The other work under the same parent - the summary's finish, driven
-        # by the rows this one is meant to end level with.
-        if task.parent_task_id is not None:
-            sibling_ends = [
-                (t.end_date or t.start_date)
-                for t in self.tasks
-                if t.parent_task_id == task.parent_task_id and t.id != task.id
-                and (t.end_date or t.start_date) is not None
-            ]
-            if sibling_ends:
-                ceilings.append(max(sibling_ends))
-
-        # No later than a successor lets it: the working day before the
-        # earliest task that waits for this one starts.
-        for other in self.tasks:
-            if other.start_date is None:
-                continue
-            if any(dep.task_id == task.id for dep in other.dependencies):
-                before = calendar.get_previous_working_day(
-                    other.start_date - timedelta(days=1))
-                ceilings.append(before)
+        ceilings = self._alap_ceilings(task, calendar)
 
         if not ceilings:
             return False

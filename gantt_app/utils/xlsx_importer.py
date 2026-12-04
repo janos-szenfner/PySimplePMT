@@ -304,10 +304,52 @@ class XLSXImporter:
 
     #: An MS Project style reference: a task number, an optional dependency
     #: type, and an optional lag - "12", "3FS", "3FS+2d", "7SS-1".
-    LAG_REFERENCE = re.compile(
-        r'^(\d+)\s*(?:FS|SS|FF|SF)\s*(?:[+-]\s*\d+\s*\w*)?$',
-        re.IGNORECASE
-    )
+    DEPENDENCY_TYPES = {'FS', 'SS', 'FF', 'SF'}
+
+    @staticmethod
+    def _skip_whitespace(token: str, index: int) -> int:
+        """The first position at or after index that is not whitespace."""
+        while index < len(token) and token[index].isspace():
+            index += 1
+        return index
+
+    @staticmethod
+    def _digits_end(token: str, index: int) -> int:
+        """The end of the decimal digit run starting at index."""
+        while index < len(token) and token[index].isdigit():
+            index += 1
+        return index
+
+    @staticmethod
+    def _word_suffix_finished(token: str, index: int) -> bool:
+        """Whether only word characters remain after the lag number."""
+        while index < len(token):
+            if not (token[index].isalnum() or token[index] == '_'):
+                return False
+            index += 1
+        return True
+
+    @classmethod
+    def _lag_reference_number(cls, token: str) -> Optional[str]:
+        """The task number in a numeric MS Project lag reference."""
+        number_end = cls._digits_end(token, 0)
+        if number_end == 0:
+            return None
+        number = token[:number_end]
+        index = cls._skip_whitespace(token, number_end)
+        if token[index:index + 2].upper() not in cls.DEPENDENCY_TYPES:
+            return None
+        index = cls._skip_whitespace(token, index + 2)
+        if index == len(token):
+            return number
+        if token[index] not in '+-':
+            return None
+        index = cls._skip_whitespace(token, index + 1)
+        digit_start = index
+        index = cls._skip_whitespace(token, cls._digits_end(token, index))
+        if digit_start == cls._digits_end(token, digit_start):
+            return None
+        return number if cls._word_suffix_finished(token, index) else None
 
     def _split_dependencies(self, value: Any) -> List[str]:
         """
@@ -336,9 +378,9 @@ class XLSXImporter:
             token = token.strip()
             if not token or token.lower() in self.EMPTY_TOKENS:
                 continue
-            lag_match = self.LAG_REFERENCE.match(token)
-            if lag_match:
-                token = lag_match.group(1)
+            lag_number = self._lag_reference_number(token)
+            if lag_number is not None:
+                token = lag_number
             result.append(token)
         return result
 
@@ -571,10 +613,7 @@ class XLSXImporter:
 
         def resolve(token: str) -> Optional[Task]:
             """Match a single reference against task IDs then task names."""
-            target = by_id.get(token) or by_name.get(token.strip().lower())
-            if target is None and re.match(r'^\d+(\.0)?$', token):
-                target = by_id.get(str(int(float(token))))
-            return target
+            return self._resolve_dependency_token(token, by_id, by_name)
 
         for record, task in zip(records, tasks):
             raw = record.get('dependencies')
@@ -591,6 +630,15 @@ class XLSXImporter:
                 target = resolve(token)
                 if target is not None and target.id != task.id:
                     task.add_dependency(target.id)
+
+    @staticmethod
+    def _resolve_dependency_token(token: str, by_id: Dict[str, Task],
+                                  by_name: Dict[str, Task]) -> Optional[Task]:
+        """Match one reference against task IDs, then task names."""
+        target = by_id.get(token) or by_name.get(token.strip().lower())
+        if target is None and re.match(r'^\d+(\.0)?$', token):
+            target = by_id.get(str(int(float(token))))
+        return target
 
     def _apply_explicit_parents(self, records: List[Dict[str, Any]],
                                 tasks: List[Task]) -> None:
@@ -843,19 +891,23 @@ class XLSXImporter:
         """
         for row in rows[:header_index]:
             for cell in row:
-                if cell is None:
-                    continue
-                text = str(cell).strip()
-                if len(text) < 3:
-                    continue
-                # Skip label cells such as "Project Start Date:"
-                if text.endswith(':'):
-                    continue
-                if self._normalise_header(text) in self.COLUMN_ALIASES:
-                    continue
-                return text
+                candidate = self._project_name_candidate(cell)
+                if candidate is not None:
+                    return candidate
 
         return sheet.title or "Imported Excel Project"
+
+    def _project_name_candidate(self, cell) -> Optional[str]:
+        """A title-looking cell's text, or None for labels and blanks."""
+        if cell is None:
+            return None
+        text = str(cell).strip()
+        # Skip label cells such as "Project Start Date:"
+        if len(text) < 3 or text.endswith(':'):
+            return None
+        if self._normalise_header(text) in self.COLUMN_ALIASES:
+            return None
+        return text
 
     # ------------------------------------------------------------------
     # Entry point

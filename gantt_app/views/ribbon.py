@@ -793,6 +793,20 @@ class RibbonBar(IconToolbar):
                 except tk.TclError:
                     continue
 
+    def _visible_group_anchor(self, tab: str, caption: str):
+        """The nearest visible group before caption in the ribbon's order."""
+        anchor = None
+        for name, groups in self.RIBBON:
+            if name != tab:
+                continue
+            for prev_caption, _contents in groups:
+                if prev_caption == caption:
+                    break
+                if (tab, prev_caption) not in self._context_hidden:
+                    anchor = self._groups.get((tab, prev_caption))
+            break
+        return anchor
+
     def set_group_visible(self, tab: str, caption: str,
                           visible: bool) -> None:
         """
@@ -811,16 +825,7 @@ class RibbonBar(IconToolbar):
                 group.pack_forget()
             return
         self._context_hidden.discard((tab, caption))
-        anchor = None
-        for name, groups in self.RIBBON:
-            if name != tab:
-                continue
-            for prev_caption, _contents in groups:
-                if prev_caption == caption:
-                    break
-                if (tab, prev_caption) not in self._context_hidden:
-                    anchor = self._groups.get((tab, prev_caption))
-            break
+        anchor = self._visible_group_anchor(tab, caption)
         options = {'side': 'left', 'fill': 'y', 'padx': 3, 'pady': 3}
         if anchor is not None:
             options['after'] = anchor
