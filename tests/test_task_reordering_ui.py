@@ -122,7 +122,7 @@ class TaskListTestCase(unittest.TestCase):
         self.root.update_idletasks()
         return menu
 
-    def rows(self):
+    def _rows(self):
         """Every visible task row, parents before their children.
 
         The uncommitted blank rows the grid ends with (issue #111) are
@@ -169,13 +169,13 @@ class TestRowOrder(TaskListTestCase):
         self.project.get_task_by_id("001").start_date = datetime(2026, 6, 1)
         self.task_list.update_task_list()
 
-        self.assertEqual(self.rows()[0], "001")
+        self.assertEqual(self._rows()[0], "001")
 
     def test_moving_a_row_changes_what_is_displayed(self):
         """A move is visible in the tree, not only in the model."""
         self.task_list.move_task("003", 'top')
 
-        self.assertEqual(self.rows()[0], "003")
+        self.assertEqual(self._rows()[0], "003")
 
     def test_a_moved_row_stays_selected(self):
         """The moved task keeps the selection so it can be moved again."""
@@ -537,7 +537,7 @@ class TestCreateSubmenu(TaskListTestCase):
         self.task_list.create_task("Task", "001")
         created = self._created_placeholder()
 
-        self.assertEqual(self.rows()[1], created.id)
+        self.assertEqual(self._rows()[1], created.id)
 
     def test_a_task_keeps_the_level_of_the_clicked_row(self):
         """Creating beside a sub-task gives another sub-task of the parent."""
@@ -566,7 +566,7 @@ class TestCreateSubmenu(TaskListTestCase):
         self.task_list.create_task("Milestone", "001")
 
         self.assertTrue(self.created.is_milestone)
-        self.assertEqual(self.rows()[1], self.created.id)
+        self.assertEqual(self._rows()[1], self.created.id)
 
     def test_the_new_row_is_selected(self):
         """The task just created is what the next action applies to."""
@@ -603,7 +603,7 @@ class TestCreateSubmenu(TaskListTestCase):
         self.task_list.create_task("Task", None)
         created = self._created_placeholder()
 
-        self.assertEqual(self.rows()[-1], created.id)
+        self.assertEqual(self._rows()[-1], created.id)
         self.assertIsNone(created.parent_task_id)
 
     def test_no_row_creates_a_milestone_at_the_end(self):
@@ -611,7 +611,7 @@ class TestCreateSubmenu(TaskListTestCase):
         self.task_list.create_task("Milestone", None)
 
         self.assertTrue(self.created.is_milestone)
-        self.assertEqual(self.rows()[-1], self.created.id)
+        self.assertEqual(self._rows()[-1], self.created.id)
 
     def test_no_row_creates_every_type_at_the_end(self):
         """Phase, Task and Milestone all work over empty space."""
@@ -626,7 +626,7 @@ class TestCreateSubmenu(TaskListTestCase):
                 else:
                     created_id = self.created.id
 
-                self.assertEqual(self.rows()[-1], created_id)
+                self.assertEqual(self._rows()[-1], created_id)
                 row = self.project.get_task_by_id(created_id)
                 self.assertIsNone(row.parent_task_id)
 
@@ -679,12 +679,12 @@ class TestUndoRedoEntries(TaskListTestCase):
 
     def test_undo_reverses_the_change(self):
         """Choosing Undo puts the rows back."""
-        before = self.rows()
+        before = self._rows()
         self.task_list.move_task("003", 'top')
 
         self.invoke_entry("001", "Undo")
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
 
     def test_redo_reapplies_it(self):
         """Choosing Redo brings the change back."""
@@ -693,15 +693,15 @@ class TestUndoRedoEntries(TaskListTestCase):
 
         self.invoke_entry("001", "Redo")
 
-        self.assertEqual(self.rows()[0], "003")
+        self.assertEqual(self._rows()[0], "003")
 
     def test_undo_without_history_does_nothing(self):
         """A disabled entry invoked anyway is harmless."""
-        before = self.rows()
+        before = self._rows()
 
         self.task_list.undo()
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
 
     def test_it_works_without_a_tracker(self):
         """A task list built with no undo support still opens its menu."""
@@ -793,11 +793,11 @@ class TestDoubleClick(TaskListTestCase):
 
     def test_double_click_leaves_the_rows_alone(self):
         """It opens an editor over one; it does not reorder anything."""
-        before = self.rows()
+        before = self._rows()
 
         self.double_click("001")
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
 
     def test_the_default_handler_is_suppressed(self):
         """
@@ -835,12 +835,12 @@ class TestDragGesture(TaskListTestCase):
     def test_a_click_is_not_a_drag(self):
         """Press and release without movement leaves the order alone."""
         self.at({0: "003"})
-        before = self.rows()
+        before = self._rows()
 
         self.press(0)
         self.release(0)
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
         self.assertFalse(self.task_list._dragging)
 
     def test_a_tiny_movement_is_not_a_drag(self):
@@ -936,7 +936,7 @@ class TestDragGesture(TaskListTestCase):
         self.drag(100)
         self.release(100)
 
-        self.assertEqual(self.rows()[0], "003")
+        self.assertEqual(self._rows()[0], "003")
 
     def test_the_drag_state_is_cleared_after_a_drop(self):
         """Nothing is left marked or half-dragged once the button is up."""
@@ -955,13 +955,13 @@ class TestDragGesture(TaskListTestCase):
     def test_releasing_away_from_any_row_moves_nothing(self):
         """Dropping on empty space leaves the order alone."""
         self.at({0: "003"})
-        before = self.rows()
+        before = self._rows()
 
         self.press(0)
         self.drag(500)
         self.release(500)
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
 
     def test_pressing_off_the_rows_starts_nothing(self):
         """A press on the heading or empty space is ignored."""
@@ -1074,13 +1074,13 @@ class TestContextMenu(TaskListTestCase):
         """Invoking a menu entry reorders the rows."""
         self.invoke_entry("003", "Move to top")
 
-        self.assertEqual(self.rows()[0], "003")
+        self.assertEqual(self._rows()[0], "003")
 
     def test_a_subtask_moves_within_its_parent(self):
         """A sub-task's move keeps it under the same parent."""
         self.invoke_entry("005", "Move to top")
 
-        self.assertEqual(self.rows(), ["001", "002", "005", "004", "003"])
+        self.assertEqual(self._rows(), ["001", "002", "005", "004", "003"])
         self.assertEqual(
             self.project.get_task_by_id("005").parent_task_id, "002"
         )
@@ -1212,7 +1212,7 @@ class TestContextMenu(TaskListTestCase):
         menu = self.task_list.context_menu._build(self.project, "003")
         menu.invoke(self.entry_index(menu, "Move to top"))
 
-        self.assertEqual(self.rows()[0], "003")
+        self.assertEqual(self._rows()[0], "003")
 
     def test_edit_opens_the_edit_window(self):
         """Choosing Edit hands the clicked task to the edit callback."""
@@ -1241,19 +1241,19 @@ class TestContextMenu(TaskListTestCase):
                         return_value=True):
             self.invoke_entry("003", "Delete")
 
-        self.assertNotIn("003", self.rows())
+        self.assertNotIn("003", self._rows())
         self.assertIsNone(self.project.get_task_by_id("003"))
 
     def test_declining_the_prompt_keeps_the_task(self):
         """Answering no leaves the plan untouched."""
         from unittest import mock
 
-        before = self.rows()
+        before = self._rows()
         with mock.patch('gantt_app.views.task_list.messagebox.askyesno',
                         return_value=False):
             self.invoke_entry("003", "Delete")
 
-        self.assertEqual(self.rows(), before)
+        self.assertEqual(self._rows(), before)
 
     def test_deleting_a_parent_warns_about_its_subtasks(self):
         """The prompt says how many sub-tasks will go with the parent."""
@@ -1284,7 +1284,7 @@ class TestContextMenu(TaskListTestCase):
                         return_value=True):
             self.invoke_entry("002", "Delete")
 
-        self.assertEqual(self.rows(), ["001", "003"])
+        self.assertEqual(self._rows(), ["001", "003"])
 
     def test_right_clicking_empty_space_opens_the_menu(self):
         """
@@ -1343,7 +1343,7 @@ class TestContextMenu(TaskListTestCase):
 class TestShiftRangeSelection(TaskListTestCase):
     """Shift+Up/Down extend the selection from the clicked anchor."""
 
-    def rows(self):
+    def _rows(self):
         """Every visible task row, parents before their children."""
         found = []
 

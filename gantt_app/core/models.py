@@ -1511,7 +1511,7 @@ class Project:
         """
         return self.calendars.resolve(self.calendar_id, self.calendar)
 
-    def calendar_for(self, task: Task) -> WorkingCalendar:
+    def calendar_for(self, task: Task) -> WorkingCalendar | IntersectingCalendar:
         """
         The calendar one task is scheduled against.
 

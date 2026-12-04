@@ -397,8 +397,8 @@ def _parse_values(tokens, index, field, test, field_pos):
 # The compiler - tree to predicate
 # ----------------------------------------------------------------------
 
-def _coerce_values(field: str, test: str, values: List[str],
-                   project, context: Dict) -> list:
+def _coerce_values(field: str, values: List[str],
+                   project, context: Dict) -> Optional[list]:
     """
     A condition's values in the field's own type.
 
@@ -457,7 +457,7 @@ def _compile(node, project, context: Dict):
             return empty if test == 'is_empty' else not empty
         return empty_check
 
-    values = _coerce_values(field, test, raw_values, project, context)
+    values = _coerce_values(field, raw_values, project, context)
     if values is None:
         return lambda task: False
 

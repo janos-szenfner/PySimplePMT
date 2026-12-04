@@ -635,7 +635,8 @@ class CTkDropdownMenu(ctk.CTkToplevel):
                 )
         self._close_all_menus()
 
-    def _handle_submenu(self, item: Dict, submenu_items: List[Dict], row):
+    def _handle_submenu(self, item: Optional[Dict],
+                        submenu_items: List[Dict], row):
         """
         Open a submenu beside the row that asks for it.
 
@@ -4138,7 +4139,7 @@ class Toolbar(ctk.CTkFrame):
         else:
             self._report(message)
 
-    def _off_task_view(self, what: str) -> bool:
+    def _off_task_view(self, what: Optional[str]) -> bool:
         """
         Whether a task-grid command was aimed at a view it cannot reach.
 

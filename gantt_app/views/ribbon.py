@@ -49,7 +49,7 @@ from gantt_app.views.toolbar import (
 logger = logging.getLogger(__name__)
 
 
-def _L(icon: str, label: str, action: str, tip: str = None,
+def _large(icon: str, label: str, action: str, tip: str = None,
        check: str = None, gallery: str = None, key: str = None) -> Dict:
     """One large button: icon over a caption, a column to itself."""
     return {'kind': 'large', 'icon': icon, 'label': label, 'action': action,
@@ -57,16 +57,16 @@ def _L(icon: str, label: str, action: str, tip: str = None,
             'key': key or icon}
 
 
-def _S(icon: str, label: str, action: str, tip: str = None,
+def _small(icon: str, label: str, action: str, tip: str = None,
        check: str = None, gallery: str = None, key: str = None) -> Dict:
     """One small button: icon beside a label, stacked with the others."""
-    spec = _L(icon, label, action, tip, check, gallery, key)
+    spec = _large(icon, label, action, tip, check, gallery, key)
     spec['kind'] = 'small'
     return spec
 
 
-def _SPLIT(icon: str, label: str, action: str,
-           items: List[tuple], tip: str = None) -> Dict:
+def _split(icon: str, label: str, action: str,
+           items: tuple, tip: str = None) -> Dict:
     """A large button with a drop-down half, for the action with variants."""
     return {'kind': 'split', 'icon': icon, 'label': label, 'action': action,
             'tip': tip or label, 'items': items, 'key': icon}
@@ -142,30 +142,30 @@ class RibbonBar(IconToolbar):
     RIBBON = (
         ("Task", (
             ("Clipboard", (
-                _L('paste', 'Paste', 'paste_tasks'),
-                _S('cut', 'Cut', 'cut_tasks'),
-                _S('copy', 'Copy', 'copy_tasks'),
+                _large('paste', 'Paste', 'paste_tasks'),
+                _small('cut', 'Cut', 'cut_tasks'),
+                _small('copy', 'Copy', 'copy_tasks'),
             )),
             ("Insert", (
-                _SPLIT('task', 'New Task', 'add_task', (
+                _split('task', 'New Task', 'add_task', (
                     ("Task...", 'add_task'),
                     ("Phase...", 'add_phase'),
                     ("Milestone...", 'add_milestone'),
                 ), tip="Create a task"),
             )),
             ("Tasks", (
-                _L('edit', 'Edit Task', 'edit_selected_task',
+                _large('edit', 'Edit Task', 'edit_selected_task',
                    tip="Edit Task..."),
-                _S('delete', 'Delete', 'delete_selected',
+                _small('delete', 'Delete', 'delete_selected',
                    tip=f"Delete  ({accelerator('BackSpace')})"),
             )),
             ("Outline", (
-                _S('indent', 'Indent', 'indent_selected',
+                _small('indent', 'Indent', 'indent_selected',
                    tip="Indent Task"),
-                _S('outdent', 'Outdent', 'outdent_selected',
+                _small('outdent', 'Outdent', 'outdent_selected',
                    tip="Outdent Task"),
-                _S('link', 'Link', 'link_selected', tip="Link Tasks  (F2)"),
-                _S('unlink', 'Unlink', 'unlink_selected',
+                _small('link', 'Link', 'link_selected', tip="Link Tasks  (F2)"),
+                _small('unlink', 'Unlink', 'unlink_selected',
                    tip="Unlink Tasks  (Shift+F2)"),
             )),
             ("Font", 'style_bar'),
@@ -173,92 +173,92 @@ class RibbonBar(IconToolbar):
         )),
         ("View", (
             ("Views", (
-                _L('gantt', 'Gantt Chart', 'show_gantt_chart'),
-                _S('dashboard', 'Dashboard', 'show_dashboard'),
-                _S('grid', 'Grid Only', 'toggle_grid_view_only',
+                _large('gantt', 'Gantt Chart', 'show_gantt_chart'),
+                _small('dashboard', 'Dashboard', 'show_dashboard'),
+                _small('grid', 'Grid Only', 'toggle_grid_view_only',
                    tip="Grid View Only", check='grid_view_only'),
             )),
             # Shown only while the footer's Resource Planning tab is on
             # top - see CONTEXT_GROUPS. It sits beside Views because it
             # switches what that tab's view is.
             ("Resources", (
-                _L('resource_grid', 'Usage Grid', 'toggle_resource_grid',
+                _large('resource_grid', 'Usage Grid', 'toggle_resource_grid',
                    tip="Resource usage grid - the pool as a tree of "
                        "assigned tasks",
                    check='resource_grid', key='resource_grid'),
             )),
             # Shown only while the footer's Deliverables tab is on top.
             ("Deliverables", (
-                _L('dashboard', 'Reports', 'open_deliverable_reports',
+                _large('dashboard', 'Reports', 'open_deliverable_reports',
                    tip="Deliverable reports - status, RAG and progress "
                        "charts",
                    key='deliverable_reports'),
             )),
             ("Analysis", (
-                _L('critical_path', 'Critical', 'toggle_critical_path_rows',
+                _large('critical_path', 'Critical', 'toggle_critical_path_rows',
                    tip="Highlight the Critical Path",
                    check='critical_path'),
-                _S('critical_path', 'Report...', 'show_critical_path',
+                _small('critical_path', 'Report...', 'show_critical_path',
                    tip="Critical Path...", key='critical_path_report'),
             )),
             ("Highlight", (
-                _L('highlight', 'Highlight', '', gallery='highlight',
+                _large('highlight', 'Highlight', '', gallery='highlight',
                    tip="Paint the rows a filter matches",
                    check='highlight', key='highlight'),
             )),
             ("Filter", (
-                _L('filter', 'Filter', 'open_grid_filter',
+                _large('filter', 'Filter', 'open_grid_filter',
                    gallery='grid_filter',
                    tip="Show only the rows the columns' rules pass",
                    check='grid_filter', key='grid_filter'),
-                _S('clear_style', 'Clear', 'clear_grid_filter',
+                _small('clear_style', 'Clear', 'clear_grid_filter',
                    tip="Clear every column filter", key='grid_filter_clear'),
             )),
             ("Appearance", (
-                _S('moon', 'Day / Night', '_toggle_theme',
+                _small('moon', 'Day / Night', '_toggle_theme',
                    tip="Switch between Day and Night",
                    key='appearance_toggle'),
-                _S('sync', 'Sync', '_sync_theme',
+                _small('sync', 'Sync', '_sync_theme',
                    tip="Sync with the System", key='appearance_sync'),
             )),
             ("Window", (
-                _L('log', 'Event Log', 'show_log', tip="Log"),
+                _large('log', 'Event Log', 'show_log', tip="Log"),
             )),
         )),
         ("Project", (
             ("Properties", (
-                _L('settings', 'Info', 'open_settings',
+                _large('settings', 'Info', 'open_settings',
                    tip="Project Info..."),
             )),
             ("Status", (
-                _S('sync', 'Update Project...', 'update_project',
+                _small('sync', 'Update Project...', 'update_project',
                    tip="Reschedule uncompleted work to start after the "
                        "status date",
                    key='update_project'),
             )),
             ("Baseline", (
-                _S('baseline', 'Set...', 'set_baseline',
+                _small('baseline', 'Set...', 'set_baseline',
                    tip="Set Baseline...", key='baseline_set'),
-                _S('baseline', 'Clear...', 'clear_baseline',
+                _small('baseline', 'Clear...', 'clear_baseline',
                    tip="Clear Baseline...", key='baseline_clear'),
-                _S('baseline', 'Compare', '',
+                _small('baseline', 'Compare', '',
                    tip="Compare Baseline", gallery='compare',
                    key='baseline_compare'),
             )),
             ("Calendar", (
-                _L('calendar', 'Calendar', 'edit_holidays',
+                _large('calendar', 'Calendar', 'edit_holidays',
                    tip="Calendar Settings..."),
             )),
             ("Resources", (
-                _L('resource', 'Resources', 'open_resource_settings',
+                _large('resource', 'Resources', 'open_resource_settings',
                    tip="Resource Information..."),
             )),
             ("Leveling", (
-                _L('level', 'Level...', 'preview_leveling',
+                _large('level', 'Level...', 'preview_leveling',
                    tip="Preview resource levelling - what would move "
                        "before anything does",
                    key='leveling_preview'),
-                _S('level', 'Level All', 'level_all',
+                _small('level', 'Level All', 'level_all',
                    tip="Level every overallocated resource now",
                    key='leveling_all'),
             )),

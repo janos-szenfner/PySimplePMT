@@ -46,8 +46,7 @@ def _entity_by_id(repo: ResourceRepository, entity_id: str):
             or repo.costs.get(entity_id))
 
 
-def _cost_committed(repo: ResourceRepository, entity_id: str,
-                    project: Project) -> float:
+def _cost_committed(entity_id: str, project: Project) -> float:
     """Every assignment of a cost resource across the plan, summed."""
     return sum(
         float(assignment.get("cost", 0.0) or 0.0)
@@ -866,7 +865,7 @@ class ResourceBoard(ctk.CTkFrame):
                 continue
 
             if is_cost:
-                committed = _cost_committed(repo, entity.id, self.project)
+                committed = _cost_committed(entity.id, self.project)
                 text = (f"{entity.name} (COST)\n"
                         f"${committed:g} committed")
             else:

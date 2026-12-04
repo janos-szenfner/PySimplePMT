@@ -45,7 +45,7 @@ def _shut_down(root) -> None:
 class PlanTestCase(unittest.TestCase):
     """A chain of three, plus one task with float hanging off the first."""
 
-    def plan(self) -> Project:
+    def _plan(self) -> Project:
         """The fixture, settled forward."""
         project = Project(name="Plan")
         for task_id in ('a', 'b', 'c'):
@@ -61,7 +61,7 @@ class PlanTestCase(unittest.TestCase):
         project.reschedule()
         return project
 
-    def spans(self, project):
+    def _spans(self, project):
         """Each task's working duration, by id."""
         return {task.id: project.working_duration(task)
                 for task in project.tasks}
@@ -91,7 +91,7 @@ class TestThePanel(PlanTestCase):
 
         self.root = ctk.CTk()
         self.root.withdraw()
-        self.project = self.plan()
+        self.project = self._plan()
         self.applied = []
 
     def tearDown(self):
@@ -225,14 +225,14 @@ class TestThePanel(PlanTestCase):
     def test_changing_the_start_date_moves_the_plan(self):
         """The box is a command; this is the command running."""
         panel = self.panel()
-        before = self.spans(self.project)
+        before = self._spans(self.project)
         panel.start_entry.set_date(datetime(2026, 9, 14))
 
         panel.apply()
 
         self.assertEqual(self.project.start_date.date(),
                          datetime(2026, 9, 14).date())
-        self.assertEqual(self.spans(self.project), before)
+        self.assertEqual(self._spans(self.project), before)
 
 
 @unittest.skipUnless(HAVE_DISPLAY, "no display")
@@ -261,7 +261,7 @@ class TestThePanelIsLaidOut(PlanTestCase):
 
         self.root = ctk.CTk()
         self.root.withdraw()
-        self.project = self.plan()
+        self.project = self._plan()
         self.panel = ProjectSettingsDialog(self.root, self.project)
         self.panel.update_idletasks()
 

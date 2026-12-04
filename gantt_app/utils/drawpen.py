@@ -220,7 +220,7 @@ class ImagePen(BasePen):
     def _s(self, value) -> float:
         return value * self.scale
 
-    def _font(self, size, bold=False, italic=False):
+    def _font(self, size, _bold=False, _italic=False):
         from gantt_app.utils.chart_render import _font as load_font
 
         scaled = max(1, int(round(size * self.scale)))

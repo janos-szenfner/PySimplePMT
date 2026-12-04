@@ -710,7 +710,7 @@ class WorkingCalendar:
         date.
         """
         if not self.countries:
-            return frozenset()
+            return set()
 
         if year not in self._country_cache:
             self._country_cache[year] = country_holidays(self.countries, year)
