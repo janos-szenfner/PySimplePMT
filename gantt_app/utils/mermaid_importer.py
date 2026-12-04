@@ -209,51 +209,10 @@ class MermaidImporter:
 
     def _extract_task_info(self, line: str) -> Optional[Dict[str, Any]]:
         """Extract task information from a Mermaid Gantt line."""
-        line = self._strip_indentation(line)
-        
-        if not line or line.startswith('section') or line.startswith('%'):
+        row = self._parse_task_row(line)
+        if row is None:
             return None
-        if line == 'gantt' or self._is_directive(line):
-            return None
-
-        is_milestone = False
-        if line.startswith('milestone'):
-            is_milestone = True
-            line = line[len('milestone'):].strip()
-        
-        pattern = r'^(.+?)\s*:\s*([^,]+),\s*(.+)$'
-        match = re.match(pattern, line)
-        if not match:
-            pattern = r'^([^:]+)\s*:\s*([^,]+),\s*(.+)$'
-            match = re.match(pattern, line)
-            if not match:
-                return None
-        
-        name = match.group(1).strip()
-        task_id = match.group(2).strip()
-        rest = match.group(3).strip()
-
-        # Mermaid allows state tags before the ID - "Task :done, crit, a1,
-        # 2024-01-01, 5d" - and any of them may be there or not. Read as the
-        # ID, "done" became a task in its own right and the row it belonged
-        # to lost the one it should have had.
-        tags = []
-        while task_id.lower() in self.STATE_TAGS:
-            tags.append(task_id.lower())
-            head, _, remainder = rest.partition(',')
-            task_id = head.strip()
-            rest = remainder.strip()
-            if not rest:
-                break
-
-        # Mermaid lets a row leave its ID out entirely - "Another task
-        # :active, after a1, 20d" names no ID at all. Taking the next field
-        # regardless made "after a1" the ID and lost the dependency with it,
-        # so a field that is plainly a date, a duration or an "after" is put
-        # back and the row is given an ID of its own.
-        if self._is_schedule_field(task_id):
-            rest = f"{task_id}, {rest}" if rest else task_id
-            task_id = ''
+        name, task_id, rest, tags, is_milestone = row
 
         if 'milestone' in tags:
             is_milestone = True
@@ -270,7 +229,61 @@ class MermaidImporter:
             )
             if progress is not None:
                 task_info['progress'] = progress
-        
+
+        task_info.update(self._row_schedule_fields(rest, is_milestone))
+        return task_info
+
+    def _parse_task_row(self, line: str):
+        """The name, id, scheduling text, tags and milestone flag of a row."""
+        line = self._strip_indentation(line)
+        if not line or line.startswith('section') or line.startswith('%'):
+            return None
+        if line == 'gantt' or self._is_directive(line):
+            return None
+
+        is_milestone = False
+        if line.startswith('milestone'):
+            is_milestone = True
+            line = line[len('milestone'):].strip()
+
+        matched = self._split_row_fields(line)
+        if matched is None:
+            return None
+        name, task_id, rest = matched
+        task_id, rest, tags = self._consume_state_tags(task_id, rest)
+
+        # A field that is plainly a date, duration or "after" means the row
+        # named no ID; put it back in the scheduling fields.
+        if self._is_schedule_field(task_id):
+            rest = f"{task_id}, {rest}" if rest else task_id
+            task_id = ''
+        return name, task_id, rest, tags, is_milestone
+
+    @staticmethod
+    def _split_row_fields(line: str):
+        """The colon-separated name, id field and remaining fields."""
+        match = re.match(r'^(.+?)\s*:\s*([^,]+),\s*(.+)$', line)
+        if not match:
+            match = re.match(r'^([^:]+)\s*:\s*([^,]+),\s*(.+)$', line)
+        if not match:
+            return None
+        return match.group(1).strip(), match.group(2).strip(), match.group(3).strip()
+
+    def _consume_state_tags(self, task_id: str, rest: str):
+        """Move leading Mermaid state tags out of the ID field."""
+        tags = []
+        while task_id.lower() in self.STATE_TAGS:
+            tags.append(task_id.lower())
+            head, _, remainder = rest.partition(',')
+            task_id = head.strip()
+            rest = remainder.strip()
+            if not rest:
+                break
+        return task_id, rest, tags
+
+    def _row_schedule_fields(self, rest: str, is_milestone: bool) -> Dict[str, Any]:
+        """The dependency, start and duration fields in a row's tail."""
+        task_info = {}
         after_reference = self._parse_after_reference(rest)
         if after_reference is not None:
             dependency, duration = after_reference
@@ -279,19 +292,18 @@ class MermaidImporter:
                 task_info['duration'] = duration
             elif not is_milestone:
                 task_info['duration'] = '1d'
+            return task_info
+
+        date_part = rest.split(',')[0].strip() if ',' in rest else rest.strip()
+        parsed_date = self._parse_date(date_part)
+        if parsed_date:
+            task_info['start_date'] = date_part
+            if ',' in rest:
+                task_info['duration'] = rest.split(',', 1)[1].strip()
         else:
-            date_part = rest.split(',')[0].strip() if ',' in rest else rest.strip()
-            parsed_date = self._parse_date(date_part)
-            if parsed_date:
-                task_info['start_date'] = date_part
-                if ',' in rest:
-                    duration_str = rest.split(',', 1)[1].strip()
-                    task_info['duration'] = duration_str
-            else:
-                task_info['duration'] = rest
-        
+            task_info['duration'] = rest
         return task_info
-    
+
     @staticmethod
     def _parse_after_reference(rest: str):
         """The dependency and optional duration in an 'after' field."""
@@ -345,61 +357,60 @@ class MermaidImporter:
     
     def _calculate_task_dates(self, tasks_info: List[Dict], task_map: Dict) -> None:
         """Calculate task dates based on dependencies."""
-        # First pass: set explicit start dates and calculate end dates for tasks with explicit start
-        for info in tasks_info:
-            task_id = info['id']
-            if task_id in task_map:
-                task = task_map[task_id]
-                if 'start_date' in info and info['start_date']:
-                    start_date = self._parse_date(info['start_date'])
-                    if start_date:
-                        task.start_date = start_date
-                
-                if 'duration' in info and not info.get('is_milestone', False):
-                    if task.start_date:
-                        end_date = self._parse_duration(info['duration'], task.start_date)
-                        if end_date:
-                            task.end_date = end_date
-        
-        # Multiple passes to resolve dependency chains
-        max_passes = len(tasks_info)
-        for _ in range(max_passes):
+        self._apply_explicit_task_dates(tasks_info, task_map)
+
+        # Multiple passes resolve dependency chains.
+        for _ in range(len(tasks_info)):
             changed = False
             for info in tasks_info:
-                task_id = info['id']
-                if task_id in task_map and 'dependency' in info:
-                    task = task_map[task_id]
-                    dep_id = info['dependency']
-                    
-                    if dep_id in task_map:
-                        dep_task = task_map[dep_id]
-                        # A dependent task starts the next working day after
-                        # its predecessor finishes - the Monday, for one
-                        # following a task that ends on a Friday. Milestones
-                        # have zero duration, so anything following one starts
-                        # on the milestone date itself.
-                        new_start_date = None
-                        if dep_task.is_milestone and dep_task.start_date:
-                            new_start_date = dep_task.start_date
-                        elif dep_task.end_date:
-                            new_start_date = self.CALENDAR.get_next_working_day(
-                                dep_task.end_date + timedelta(days=1))
-
-                        if new_start_date and new_start_date != task.start_date:
-                            task.start_date = new_start_date
-                            
-                            # Recalculate end date based on duration
-                            if 'duration' in info and not info.get('is_milestone', False):
-                                task.end_date = self._parse_duration(info['duration'], task.start_date)
-                            elif info.get('is_milestone', False):
-                                # For milestones, we might have a duration that's actually a date offset
-                                # But typically milestones have explicit dates or use dependency date
-                                task.end_date = None
-                            changed = True
-            
+                changed = self._apply_dependency_date(info, task_map) or changed
             if not changed:
                 break
-    
+
+    def _apply_explicit_task_dates(self, tasks_info: List[Dict], task_map: Dict) -> None:
+        """Set rows' explicit start dates and the ends their duration gives."""
+        for info in tasks_info:
+            task = task_map.get(info['id'])
+            if task is None:
+                continue
+            if 'start_date' in info and info['start_date']:
+                start_date = self._parse_date(info['start_date'])
+                if start_date:
+                    task.start_date = start_date
+            if ('duration' in info and not info.get('is_milestone', False)
+                    and task.start_date):
+                end_date = self._parse_duration(info['duration'], task.start_date)
+                if end_date:
+                    task.end_date = end_date
+
+    def _apply_dependency_date(self, info: Dict, task_map: Dict) -> bool:
+        """Place one task after its dependency; whether doing so moved it."""
+        task = task_map.get(info['id'])
+        if task is None or 'dependency' not in info:
+            return False
+        dep_task = task_map.get(info['dependency'])
+        if dep_task is None:
+            return False
+
+        # A dependent task starts the next working day after its predecessor
+        # finishes. Anything following a zero-duration milestone starts on
+        # the milestone date itself.
+        new_start_date = None
+        if dep_task.is_milestone and dep_task.start_date:
+            new_start_date = dep_task.start_date
+        elif dep_task.end_date:
+            new_start_date = self.CALENDAR.get_next_working_day(
+                dep_task.end_date + timedelta(days=1))
+        if not new_start_date or new_start_date == task.start_date:
+            return False
+
+        task.start_date = new_start_date
+        if 'duration' in info and not info.get('is_milestone', False):
+            task.end_date = self._parse_duration(info['duration'], task.start_date)
+        elif info.get('is_milestone', False):
+            task.end_date = None
+        return True
+
     def _make_section_id(self, section_name: str, used_ids: set) -> str:
         """Build a task ID for a section that cannot collide with a task ID."""
         base = re.sub(r'\W', '_', section_name.strip().lower(), flags=re.ASCII).strip('_')
@@ -415,28 +426,22 @@ class MermaidImporter:
 
     def _build_section_hierarchy(self, tasks_info: List[Dict], task_map: Dict,
                                  tasks: List[Task]) -> List[Task]:
-        """
-        Turn Mermaid sections into parent tasks holding their tasks beneath them.
+        """Turn Mermaid sections into parent tasks holding their tasks beneath them."""
+        section_members, section_order = self._section_members(
+            tasks_info, task_map)
+        if not section_members:
+            return tasks
 
-        RETURNS:
-        --------
-        List[Task]
-            The full task list, with each section's parent task inserted
-            immediately before the tasks belonging to it. Tasks that appear
-            before any section stay at the root level.
+        section_tasks = self._create_section_tasks(
+            section_members, section_order, task_map)
+        return self._tasks_ordered_with_sections(
+            tasks_info, task_map, tasks, section_tasks)
 
-        DEVELOPMENT NOTES:
-        ------------------
-        Section parents are derived, not declared: their span is the envelope
-        of their children, computed after _calculate_task_dates has resolved
-        every 'after' chain. Milestones contribute only their start date since
-        they carry no end_date.
-        """
-        # Keyed by the (occurrence, name) pair assigned while parsing, so two
-        # sections sharing a name stay distinct
+    @staticmethod
+    def _section_members(tasks_info: List[Dict], task_map: Dict):
+        """The members and first-use order of every chart section."""
         section_members: Dict[tuple, List[Task]] = {}
         section_order: List[tuple] = []
-
         for info in tasks_info:
             section = info.get('section')
             task = task_map.get(info['id'])
@@ -446,50 +451,52 @@ class MermaidImporter:
                 section_members[section] = []
                 section_order.append(section)
             section_members[section].append(task)
+        return section_members, section_order
 
-        if not section_members:
-            return tasks
-
+    def _create_section_tasks(self, section_members, section_order,
+                              task_map) -> Dict[tuple, Task]:
+        """Create each section parent and attach its members."""
         used_ids = set(task_map.keys())
         section_tasks: Dict[tuple, Task] = {}
-
         for section in section_order:
             members = section_members[section]
-            section_name = section[1]
-
             starts = [t.start_date for t in members if t.start_date]
-            ends = [t.end_date for t in members if t.end_date]
-            # A milestone-only section still needs a span to draw
-            ends.extend(t.start_date for t in members if t.end_date is None and t.start_date)
-
             if not starts:
                 continue
-
-            section_id = self._make_section_id(section_name, used_ids)
-            used_ids.add(section_id)
-
-            parent = Task(
-                id=section_id,
-                name=section_name,
-                start_date=min(starts),
-                end_date=max(ends) if ends else None,
-                progress=0,
-                dependencies=[],
-                color=self.section_color,
-                is_milestone=False,
-                task_type="Task",
-                parent_task_id=None,
-                show_in_timeline=True,
-            )
-            section_tasks[section] = parent
-
+            section_tasks[section] = self._section_parent(
+                section, members, starts, used_ids)
             for member in members:
-                member.parent_task_id = section_id
+                member.parent_task_id = section_tasks[section].id
+        return section_tasks
 
-        # Rebuild the list so each parent precedes the tasks it contains
+    def _section_parent(self, section, members, starts, used_ids) -> Task:
+        """The summary task one chart section spans."""
+        ends = [t.end_date for t in members if t.end_date]
+        # A milestone-only section still needs a span to draw.
+        ends.extend(t.start_date for t in members
+                    if t.end_date is None and t.start_date)
+        section_id = self._make_section_id(section[1], used_ids)
+        used_ids.add(section_id)
+        return Task(
+            id=section_id,
+            name=section[1],
+            start_date=min(starts),
+            end_date=max(ends) if ends else None,
+            progress=0,
+            dependencies=[],
+            color=self.section_color,
+            is_milestone=False,
+            task_type="Task",
+            parent_task_id=None,
+            show_in_timeline=True,
+        )
+
+    @staticmethod
+    def _tasks_ordered_with_sections(tasks_info, task_map, tasks,
+                                     section_tasks) -> List[Task]:
+        """Rows in chart order, with each parent before its members."""
         ordered: List[Task] = []
         emitted_sections = set()
-
         for info in tasks_info:
             task = task_map.get(info['id'])
             if task is None or task in ordered:
@@ -500,12 +507,78 @@ class MermaidImporter:
                 emitted_sections.add(section)
             ordered.append(task)
 
-        # Preserve anything the info list did not account for
+        # Preserve anything the info list did not account for.
         for task in tasks:
             if task not in ordered:
                 ordered.append(task)
-
         return ordered
+
+    def _rows_info(self, lines) -> List[Dict[str, Any]]:
+        """The task rows in a chart, each carrying its section occurrence."""
+        tasks_info = []
+        current_section = None
+        section_count = 0
+        for line in lines:
+            section = self._extract_section(line)
+            if section is not None:
+                # Key a section by occurrence rather than name: repeated names
+                # are separate sections in Mermaid.
+                section_count += 1
+                current_section = (section_count, section)
+                continue
+
+            task_info = self._extract_task_info(line)
+            if task_info:
+                task_info['section'] = current_section
+                if not task_info.get('id'):
+                    task_info['id'] = f"row_{len(tasks_info) + 1}"
+                tasks_info.append(task_info)
+        return tasks_info
+
+    def _tasks_from_rows(self, tasks_info, python_date_format):
+        """Build the task objects and Mermaid-ID map for parsed rows."""
+        tasks = []
+        task_map = {}
+        for info in tasks_info:
+            task = self._task_from_row(info, python_date_format)
+            tasks.append(task)
+            task_map[info['id']] = task
+        return tasks, task_map
+
+    def _task_from_row(self, info, python_date_format) -> Task:
+        """Build one task from one parsed chart row."""
+        is_milestone = info.get('is_milestone', False)
+        start_date = datetime.now()
+        if 'start_date' in info:
+            parsed_date = self._parse_date(info['start_date'], python_date_format)
+            if parsed_date:
+                start_date = parsed_date
+
+        end_date = None
+        if 'duration' in info and not is_milestone:
+            parsed_duration = self._parse_duration(info['duration'], start_date)
+            if parsed_duration:
+                end_date = parsed_duration
+
+        return Task(
+            id=info['id'],
+            name=info['name'],
+            start_date=start_date,
+            end_date=end_date,
+            progress=int(info.get('progress', 0)),
+            dependencies=[],
+            color=self.milestone_color if is_milestone else self.default_color,
+            is_milestone=is_milestone,
+            show_in_timeline=True,
+        )
+
+    @staticmethod
+    def _link_declared_dependencies(tasks_info, task_map) -> None:
+        """Record the dependency each row declares."""
+        for info in tasks_info:
+            task = task_map.get(info['id'])
+            if task is not None and 'dependency' in info:
+                task.add_dependency(info['dependency'])
 
     def _parse_mermaid_content(self, content: str) -> Optional[Project]:
         """Parse Mermaid Gantt content and create a Project object."""
@@ -517,115 +590,42 @@ class MermaidImporter:
                 metadata.get('dateFormat', "YYYY-MM-DD")
             )
 
-            lines = content.split('\n')
-            tasks_info = []
-            current_section = None
-            section_count = 0
-
-            for line in lines:
-                section = self._extract_section(line)
-                if section is not None:
-                    # Each 'section' line opens a new group, keyed by its
-                    # position rather than its name. Mermaid renders two
-                    # blocks that share a name as two separate sections, and
-                    # keying by name alone silently merged them into one
-                    # parent task.
-                    section_count += 1
-                    current_section = (section_count, section)
-                    continue
-
-                task_info = self._extract_task_info(line)
-                if task_info:
-                    task_info['section'] = current_section
-                    if not task_info.get('id'):
-                        # A row that named no ID of its own; it still needs
-                        # one to be pointed at and to be found again
-                        task_info['id'] = f"row_{len(tasks_info) + 1}"
-                    tasks_info.append(task_info)
-
-            tasks = []
-            task_map = {}
-            
-            for info in tasks_info:
-                task_id = info['id']
-                name = info['name']
-                is_milestone = info.get('is_milestone', False)
-                
-                start_date = datetime.now()
-                
-                if 'start_date' in info:
-                    parsed_date = self._parse_date(info['start_date'], python_date_format)
-                    if parsed_date:
-                        start_date = parsed_date
-                
-                end_date = None
-                if 'duration' in info and not is_milestone:
-                    parsed_duration = self._parse_duration(info['duration'], start_date)
-                    if parsed_duration:
-                        end_date = parsed_duration
-                
-                color = self.milestone_color if is_milestone else self.default_color
-                
-                task = Task(
-                    id=task_id,
-                    name=name,
-                    start_date=start_date,
-                    end_date=end_date,
-                    # From a 'done' or 'active' tag where the chart carries
-                    # one; the metadata line replaces it with the exact
-                    # figure when this application wrote the file
-                    progress=int(info.get('progress', 0)),
-                    dependencies=[],
-                    color=color,
-                    is_milestone=is_milestone,
-                    show_in_timeline=True,
-                )
-                
-                tasks.append(task)
-                task_map[task_id] = task
-            
-            for info in tasks_info:
-                task_id = info['id']
-                if task_id in task_map and 'dependency' in info:
-                    dep_id = info['dependency']
-                    task = task_map[task_id]
-                    task.add_dependency(dep_id)
-            
+            tasks_info = self._rows_info(content.split('\n'))
+            tasks, task_map = self._tasks_from_rows(
+                tasks_info, python_date_format)
+            self._link_declared_dependencies(tasks_info, task_map)
             self._calculate_task_dates(tasks_info, task_map)
 
             carried = self._read_metadata(content)
             if carried:
-                # A file this application wrote carries what Mermaid cannot
-                # say. Applied instead of the section grouping, which is a
-                # guess at a hierarchy the metadata states outright.
+                # Metadata states the hierarchy outright, so it replaces the
+                # section grouping guessed from the chart.
                 tasks = self._apply_metadata(carried, tasks, task_map)
             elif self.group_by_section:
                 tasks = self._build_section_hierarchy(tasks_info, task_map,
                                                       tasks)
 
-            # A name from the file counts as set, so a later Save As is
-            # not adopted over it (issue #91).
+            # A name from the file counts as set, so a later Save As is not
+            # adopted over it (issue #91).
             project = Project(name=project_name, name_was_set=True,
                               tasks=tasks)
 
             if carried:
-                # A Phase has no row in the chart, so the one rebuilt from
-                # the metadata has no dates of its own. It spans the work
-                # inside it, which is what the roll-up is for - without this
-                # it came back dated today.
+                # Rebuilt phases have no dates of their own; roll them up
+                # from the work inside them.
                 project.roll_up_summaries()
                 project._update_dates()
 
             return project
-            
+
         except Exception as e:
             logger.exception(f"Error parsing Mermaid content: {e}")
             import traceback
             traceback.print_exc()
             return None
-    
-    #: The comment line carrying what the chart itself cannot hold; see
-    #: mermaid_exporter.METADATA_MARKER.
+
+    #: The comment prefix the exporter writes its machine-readable metadata
+    #: under; see mermaid_exporter.METADATA_MARKER.
     METADATA_MARKER = '%% pysimplepmt:'
 
     def _read_metadata(self, content: str) -> Optional[Dict[str, Any]]:
@@ -668,98 +668,98 @@ class MermaidImporter:
 
     def _apply_metadata(self, carried: Dict[str, Any], tasks: List[Task],
                         task_map: Dict[str, Task]) -> List[Task]:
-        """
-        Put back the types, levels, percentages, colours and link kinds.
-
-        PARAMETERS:
-        -----------
-        carried : Dict[str, Any]
-            What _read_metadata found.
-        tasks : List[Task]
-            The tasks built from the chart's own rows.
-        task_map : Dict[str, Task]
-            Those tasks by their Mermaid ID.
-
-        RETURNS:
-        --------
-        List[Task]
-            Every task, containers included and in hierarchy order. A Phase
-            has no row of its own in the chart - only a section heading - so
-            it is rebuilt here or not at all.
-        """
+        """Put back the types, levels, percentages, colours and link kinds."""
         entries = carried.get('tasks') or []
         rebuilt: List[Task] = []
 
         for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            task_id = entry.get('id')
-            if not task_id:
-                continue
+            task = self._apply_metadata_entry(entry, task_map)
+            if task is not None:
+                rebuilt.append(task)
 
-            task = task_map.get(str(task_id))
-            if task is None:
-                # A container: the chart drew it as a section heading, which
-                # carries a name and nothing else
-                task = Task(
-                    id=str(task_id),
-                    name=str(entry.get('name') or task_id),
-                    start_date=datetime.now(),
-                    end_date=None,
-                    task_type=str(entry.get('type') or 'Task'),
-                    show_in_timeline=True,
-                )
-                task_map[str(task_id)] = task
+        self._restore_metadata_links(entries, task_map)
+
+        # Anything the chart drew that the metadata did not mention stays,
+        # rather than being dropped for not being listed.
+        listed = {task.id for task in rebuilt}
+        rebuilt.extend(task for task in tasks if task.id not in listed)
+
+        logger.debug("Restored %d task(s) from the metadata line", len(rebuilt))
+        return rebuilt
+
+    def _apply_metadata_entry(self, entry, task_map: Dict[str, Task]):
+        """Restore one metadata entry onto its task, rebuilding containers."""
+        if not isinstance(entry, dict):
+            return None
+        task_id = entry.get('id')
+        if not task_id:
+            return None
+
+        task = task_map.get(str(task_id))
+        if task is None:
+            # A container: the chart drew it as a section heading, which
+            # carries a name and nothing else.
+            task = Task(
+                id=str(task_id),
+                name=str(entry.get('name') or task_id),
+                start_date=datetime.now(),
+                end_date=None,
+                task_type=str(entry.get('type') or 'Task'),
+                show_in_timeline=True,
+            )
+            task_map[str(task_id)] = task
+        else:
+            task.task_type = str(entry.get('type') or task.task_type)
+
+        task.parent_task_id = entry.get('parent')
+        self._apply_metadata_fields(task, entry)
+        self._apply_metadata_milestone(task, entry)
+        return task
+
+    @staticmethod
+    def _apply_metadata_fields(task: Task, entry) -> None:
+        """Restore the scalar fields one metadata entry carries."""
+        if entry.get('color'):
+            task.color = str(entry['color'])
+        if entry.get('priority'):
+            task.priority = str(entry['priority'])
+        if entry.get('status'):
+            status = str(entry['status'])
+            if status in TASK_STATUSES:
+                task.status = status
             else:
-                task.task_type = str(entry.get('type') or task.task_type)
+                logger.info("Task %r has an unknown status %r in the "
+                            "chart; reading it as Active",
+                            task.name, status)
+        if 'progress' in entry:
+            try:
+                task.progress = max(0, min(100, int(entry['progress'])))
+            except (TypeError, ValueError):
+                logger.warning("Task %r has an unreadable progress %r in "
+                               "the chart; leaving it alone",
+                               task.name, entry['progress'])
 
-            task.parent_task_id = entry.get('parent')
-            if entry.get('color'):
-                task.color = str(entry['color'])
-            if entry.get('priority'):
-                task.priority = str(entry['priority'])
-            if entry.get('status'):
-                # Anything the exporter did not write means the default,
-                # and so does anything a hand-edited chart gets wrong
-                status = str(entry['status'])
-                if status in TASK_STATUSES:
-                    task.status = status
-                else:
-                    logger.info("Task %r has an unknown status %r in the "
-                                "chart; reading it as Active",
-                                task.name, status)
-            if 'progress' in entry:
-                try:
-                    task.progress = max(0, min(100, int(entry['progress'])))
-                except (TypeError, ValueError):
-                    logger.warning("Task %r has an unreadable progress %r in "
-                                   "the chart; leaving it alone",
-                                   task.name, entry['progress'])
+    @staticmethod
+    def _apply_metadata_milestone(task: Task, entry) -> None:
+        """Restore the milestone flag, including its old task-type spelling."""
+        raw_type = str(entry.get('type') or task.task_type)
+        if raw_type == 'Milestone':
+            task.task_type = 'Task'
+        task.is_milestone = (task.is_milestone
+                             or bool(entry.get('is_milestone'))
+                             or raw_type == 'Milestone')
+        if task.is_milestone:
+            task.end_date = task.start_date
 
-            # A milestone is a flag, not a type (issue #73): the chart
-            # syntax already put it on the task, the carried entry repeats
-            # it where it knows, and an older export's 'Milestone' type is
-            # the same thing wearing the old name.
-            raw_type = str(entry.get('type') or task.task_type)
-            if raw_type == 'Milestone':
-                task.task_type = 'Task'
-            task.is_milestone = (task.is_milestone
-                                 or bool(entry.get('is_milestone'))
-                                 or raw_type == 'Milestone')
-            if task.is_milestone:
-                task.end_date = task.start_date
-
-            rebuilt.append(task)
-
-        # The links, once every task exists to be pointed at
+    @staticmethod
+    def _restore_metadata_links(entries, task_map: Dict[str, Task]) -> None:
+        """Restore dependency kinds once every task exists to be pointed at."""
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
             task = task_map.get(str(entry.get('id')))
-            if task is None:
-                continue
             links = entry.get('deps') or []
-            if not links:
+            if task is None or not links:
                 continue
             task.dependencies = []
             for link in links:
@@ -770,14 +770,6 @@ class MermaidImporter:
                 if str(other) in task_map:
                     task.add_dependency(str(other), str(dep_type),
                                         str(hardness), int(lag))
-
-        # Anything the chart drew that the metadata did not mention stays,
-        # rather than being dropped for not being listed
-        listed = {task.id for task in rebuilt}
-        rebuilt.extend(task for task in tasks if task.id not in listed)
-
-        logger.debug("Restored %d task(s) from the metadata line", len(rebuilt))
-        return rebuilt
 
     def import_mermaid(self, filepath: str) -> Optional[Project]:
         """Import a Mermaid file and convert it to a Project object."""

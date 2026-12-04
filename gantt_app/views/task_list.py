@@ -4526,10 +4526,13 @@ class DragDropTaskList(ctk.CTkFrame):
         # Map task IDs to tree items for parent-child relationships
         tree_items = {}
 
-        # Children grouped by the row they hang under, each group in plan
-        # order. One pass replaces the sweep-until-settled loop this used
-        # to run, which walked every unplaced task once per level of
-        # nesting - deep imported hierarchies made that quadratic.
+        children, roots = self._tree_groups()
+        sort_context = self._sort_tree_groups(children, roots)
+        placed = self._place_tree_hierarchy(tree_items, children, roots)
+        self._place_tree_orphans(tree_items, placed, sort_context)
+
+    def _tree_groups(self):
+        """The visible children by parent, and the visible root rows."""
         children: dict = {}
         for task in self.project.tasks:
             if task.parent_task_id is None:
@@ -4541,33 +4544,31 @@ class DragDropTaskList(ctk.CTkFrame):
         roots = [task for task in self.project.get_root_tasks()
                  if not self._hidden_by_search(task)
                  and not self._hidden_by_filter(task)]
+        return children, roots
 
-        # An active sort arranges each level of the outline on its own -
-        # roots among roots, a task's children among themselves - so a
-        # row is reordered only among its siblings and the hierarchy
-        # itself never moves (issues #45, #46). With no sort the groups
-        # stay in the plan's own order.
-        if self._sort_keys:
-            from gantt_app.views import gridsort
-            sort_context = {
-                'variances': getattr(self, '_task_variances', None) or {},
-                'numbers': self._display_ids,
-                'conflicts': None,
-            }
-            try:
-                roots = gridsort.sort_tasks(roots, self._sort_keys,
-                                            self.project, sort_context)
-                for siblings in children.values():
-                    siblings[:] = gridsort.sort_tasks(
-                        siblings, self._sort_keys, self.project,
-                        sort_context)
-            except Exception:
-                logger.exception("Sorting by %s failed; rows stay in "
-                                 "plan order", self._sort_keys)
+    def _sort_tree_groups(self, children, roots):
+        """Sort every sibling group in place; the sort context, or None."""
+        if not self._sort_keys:
+            return None
+        from gantt_app.views import gridsort
+        sort_context = {
+            'variances': getattr(self, '_task_variances', None) or {},
+            'numbers': self._display_ids,
+            'conflicts': None,
+        }
+        try:
+            roots[:] = gridsort.sort_tasks(roots, self._sort_keys,
+                                           self.project, sort_context)
+            for siblings in children.values():
+                siblings[:] = gridsort.sort_tasks(
+                    siblings, self._sort_keys, self.project, sort_context)
+        except Exception:
+            logger.exception("Sorting by %s failed; rows stay in plan order",
+                             self._sort_keys)
+        return sort_context
 
-        # Roots first, then each subtree depth-first through an explicit
-        # stack, so a row lands under its parent the moment the parent is
-        # in the tree - any depth of nesting in one walk.
+    def _place_tree_hierarchy(self, tree_items, children, roots):
+        """Insert roots and their subtrees depth-first; the inserted ids."""
         placed = set()
         stack = [(task, '') for task in reversed(roots)]
         while stack:
@@ -4577,17 +4578,16 @@ class DragDropTaskList(ctk.CTkFrame):
             placed.add(task.id)
             for child in reversed(children.get(task.id, [])):
                 stack.append((child, tree_items[task.id]))
+        return placed
 
-        # Orphaned subtasks (parent missing, filtered out or a cycle) -
-        # show at root. A search reaches here too: a match whose parent is
-        # filtered out has nowhere to hang, and the alternative to showing
-        # it at the top is not showing the match at all.
+    def _place_tree_orphans(self, tree_items, placed, sort_context) -> None:
+        """Insert visible subtasks whose parent cannot hold them, as roots."""
         orphans = [task for task in self.project.tasks
                    if task.parent_task_id and task.id not in placed
                    and not self._hidden_by_search(task)
                    and not self._hidden_by_filter(task)]
         if self._sort_keys and orphans:
-            # They draw as roots, so they order among them.
+            from gantt_app.views import gridsort
             orphans = gridsort.sort_tasks(orphans, self._sort_keys,
                                           self.project, sort_context)
         for task in orphans:
@@ -4625,58 +4625,7 @@ class DragDropTaskList(ctk.CTkFrame):
         # decides what the row becomes.
         placeholder = getattr(task, 'is_placeholder', False)
 
-        # Format dates
-        if placeholder or task.start_date is None:
-            start_str = 'N/A'
-        else:
-            start_str = task.start_date.strftime('%Y-%m-%d')
-        end_str = 'N/A' if placeholder or task.end_date is None \
-            else task.end_date.strftime('%Y-%m-%d')
-
-        # Format milestone indicator
-        if placeholder:
-            milestone_str = ''
-        elif task.is_milestone:
-            milestone_str = 'Yes'
-        else:
-            milestone_str = 'No'
-        
-        # Format duration
-        #
-        # A row with children answers 0 from duration_days: it holds no
-        # work of its own, only the work beneath it. Printing that 0 beside a
-        # row whose two dates are a fortnight apart said the phase took
-        # no time, which is the one thing it does not mean. The working days
-        # it spans is what the row is showing dates for, so that is the
-        # number in the column.
-        #
-        # It is a span, not a total. Children that overlap - two sub-tasks
-        # linked Start-Start run together - span less than their efforts add
-        # up to, and that is the point of a summary bracketing them.
-        if task.is_container:
-            duration = self.project.working_duration(task)
-        else:
-            duration = task.duration_days
-        duration_str = 'N/A' if placeholder or duration is None \
-            else str(duration)
-
-        # Format task type
-        type_str = 'N/A' if placeholder else task.task_type
-        
-        # Format status - Active is the ordinary case and shows nothing, so
-        # the column stays quiet until a row is something other than active.
-        # Estimated and Inactive get their initial, drawn bold; see
-        # _status_label for why the boldness lives in the glyph rather than
-        # the row's font. The strike-through Inactive also wears is set on
-        # the row's tag by _row_tag.
-        status_str = self._status_label(task.status)
-        # A task at negative float - a constraint that clashes with the
-        # network, or a finish past its deadline - wears a warning sign in
-        # the Alert column; see Project.tasks_in_conflict.
-        alert_str = '⚠' if task.id in getattr(self, '_at_risk_ids', set()) \
-            else ''
-        deps_str = '' if placeholder else deps_str
-        progress_str = '' if placeholder else f"{task.progress}%"
+        row_strings = self._tree_row_strings(task, deps_str, placeholder)
 
         # The name goes in column #0, which is the one that draws the
         # indentation and the expander beside it
@@ -4684,38 +4633,54 @@ class DragDropTaskList(ctk.CTkFrame):
                                  iid=task.id,
                                  text=task.name,
                                  open=True,
-                                 values=(
-                                     # The position number is no longer here;
-                                     # it is drawn in the fixed "No" gutter to
-                                     # the left, mirroring this row - see
-                                     # _refresh_id_gutter.
-                                     alert_str,
-                                     task.label or '',
-                                     type_str,
-                                     status_str,
-                                     duration_str,
-                                     start_str,
-                                     end_str,
-                                     progress_str,
-                                     deps_str,
-                                     milestone_str,
-                                     str(self.project.outline_level(task.id)),
-                                 ) + self._task_variance_strings(task)
+                                 values=row_strings
+                                 + self._task_variance_strings(task)
                                  + (self._resource_label(task),
                                     self._task_calendar_label(task)))
         
-        # What the row is. How it is painted is decided afterwards, once
-        # every row is in place and the order they are drawn in is known -
-        # see _paint_rows.
+        self.tree.item(item_id, tags=self._tree_row_tags(task))
+        return item_id
+
+    def _tree_row_strings(self, task: Task, deps_str: str, placeholder: bool):
+        """The fixed cell text one tree row carries."""
+        start_str = ('N/A' if placeholder or task.start_date is None
+                     else task.start_date.strftime('%Y-%m-%d'))
+        end_str = ('N/A' if placeholder or task.end_date is None
+                   else task.end_date.strftime('%Y-%m-%d'))
+        milestone_str = ('' if placeholder
+                         else 'Yes' if task.is_milestone else 'No')
+
+        # A container's duration column is the working-day span its dates
+        # bracket, not the zero units of work it holds itself.
+        duration = (self.project.working_duration(task)
+                    if task.is_container else task.duration_days)
+        duration_str = ('N/A' if placeholder or duration is None
+                        else str(duration))
+        type_str = 'N/A' if placeholder else task.task_type
+        alert_str = ('⚠' if task.id in getattr(self, '_at_risk_ids', set())
+                     else '')
+        return (
+            alert_str,
+            task.label or '',
+            type_str,
+            self._status_label(task.status),
+            duration_str,
+            start_str,
+            end_str,
+            '' if placeholder else f"{task.progress}%",
+            '' if placeholder else deps_str,
+            milestone_str,
+            str(self.project.outline_level(task.id)),
+        )
+
+    def _tree_row_tags(self, task: Task) -> tuple:
+        """The semantic tags one row wears before painting."""
         tags = []
         if task.id in self._cut_task_ids():
             tags.append('cut')
         if self._is_search_context(task):
-            # On screen to say where a match sits, not because it is one
             tags.append('search_context')
-        self.tree.item(item_id, tags=tuple(tags))
-
-        return item_id
+        return tuple(tags)
 
     # ------------------------------------------------------------------
     # The blank tail (issue #111)

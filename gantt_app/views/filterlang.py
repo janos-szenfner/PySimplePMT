@@ -173,41 +173,55 @@ def _tokenize(text: str) -> List[_Token]:
             i += 1
             continue
         if char in '"\'':
-            end = text.find(char, i + 1)
-            if end == -1:
-                raise QueryError("Unclosed quote", i)
-            tokens.append(_Token('string', text[i + 1:end], i))
-            i = end + 1
+            token, i = _scan_quoted(text, i)
+            tokens.append(token)
             continue
         if char in '(),':
             tokens.append(_Token('paren' if char in '()' else 'comma',
                                  char, i))
             i += 1
             continue
-        matched = False
-        for spelling, _test in OPERATORS:
-            if all(c in '=<>!~' for c in spelling) and \
-                    text.startswith(spelling, i):
-                tokens.append(_Token('op', spelling, i))
-                i += len(spelling)
-                matched = True
-                break
-        if matched:
+        operator = _scan_operator(text, i)
+        if operator is not None:
+            token, i = operator
+            tokens.append(token)
             continue
         if char.isalnum() or char in '._-/*?%':
-            # '/' joins a word so a slashed date needs no quotes, and the
-            # wildcards ride in it so "like art%" and "name = art*"
-            # read without them.
-            start = i
-            while i < n and (text[i].isalnum() or text[i] in '._-/*?%'):
-                i += 1
-            word = text[start:i]
-            kind = 'number' if word.replace('.', '', 1).replace(
-                '-', '', 1).isdigit() else 'word'
-            tokens.append(_Token(kind, word, start))
+            token, i = _scan_word(text, i)
+            tokens.append(token)
             continue
         raise QueryError(f"Unexpected character {char!r}", i)
     return tokens
+
+
+def _scan_quoted(text: str, index: int):
+    """One quoted string token and the position after it."""
+    quote = text[index]
+    end = text.find(quote, index + 1)
+    if end == -1:
+        raise QueryError("Unclosed quote", index)
+    return _Token('string', text[index + 1:end], index), end + 1
+
+
+def _scan_operator(text: str, index: int):
+    """The symbolic operator at a position, and its end, or None."""
+    for spelling, _test in OPERATORS:
+        if all(c in '=<>!~' for c in spelling) and \
+                text.startswith(spelling, index):
+            return _Token('op', spelling, index), index + len(spelling)
+    return None
+
+
+def _scan_word(text: str, index: int):
+    """One unquoted word or number token and the position after it."""
+    start = index
+    while index < len(text) and (text[index].isalnum()
+                                 or text[index] in '._-/*?%'):
+        index += 1
+    word = text[start:index]
+    kind = 'number' if word.replace('.', '', 1).replace(
+        '-', '', 1).isdigit() else 'word'
+    return _Token(kind, word, start), index
 
 
 # ----------------------------------------------------------------------
@@ -308,21 +322,7 @@ def _parse_test(tokens, index, field):
         raise QueryError(f"Expected an operator after {field!r}", pos)
 
     # Keyword phrases are words: 'not in', 'is empty', 'within'...
-    phrase = None
-    if start.kind == 'word':
-        words = [start.text.lower()]
-        for ahead in (index + 1, index + 2):
-            nxt = _peek(tokens, ahead)
-            if nxt is not None and nxt.kind == 'word':
-                words.append(nxt.text.lower())
-        for length in range(min(3, len(words)), 0, -1):
-            candidate = ' '.join(words[:length])
-            for spelling, test in OPERATORS:
-                if spelling == candidate:
-                    phrase = (test, length)
-                    break
-            if phrase:
-                break
+    phrase = _keyword_operator(tokens, index) if start.kind == 'word' else None
     if phrase is not None:
         test, eaten = phrase
         index += eaten
@@ -340,6 +340,22 @@ def _parse_test(tokens, index, field):
     return test, index
 
 
+def _keyword_operator(tokens, index):
+    """The multi-word operator beginning at a token, as (test, words used)."""
+    words = []
+    for ahead in range(index, index + 3):
+        nxt = _peek(tokens, ahead)
+        if nxt is None or nxt.kind != 'word':
+            break
+        words.append(nxt.text.lower())
+    for length in range(len(words), 0, -1):
+        candidate = ' '.join(words[:length])
+        for spelling, test in OPERATORS:
+            if spelling == candidate:
+                return test, length
+    return None
+
+
 def _parse_values(tokens, index, field, test, field_pos):
     """The value(s) a test wants: one, or a bracketed list for 'in'."""
     values = []
@@ -348,27 +364,7 @@ def _parse_values(tokens, index, field, test, field_pos):
         if opener is None or opener.text != '(':
             raise QueryError(
                 "Expected ( after in", opener.pos if opener else field_pos)
-        index += 1
-        while True:
-            token = _peek(tokens, index)
-            if token is None:
-                raise QueryError("Missing closing bracket", field_pos)
-            if token.kind == 'paren' and token.text == ')':
-                index += 1
-                break
-            if token.kind not in ('word', 'string', 'number'):
-                raise QueryError("Expected a value", token.pos)
-            values.append(token.text)
-            index += 1
-            token = _peek(tokens, index)
-            if token is not None and token.kind == 'comma':
-                index += 1
-                continue
-            if token is not None and token.text == ')':
-                index += 1
-                break
-            raise QueryError("Expected , or )",
-                             token.pos if token else field_pos)
+        values, index = _parse_value_list(tokens, index + 1, field_pos)
         return (field, test, values, field_pos), index
 
     token = _peek(tokens, index)
@@ -379,23 +375,55 @@ def _parse_values(tokens, index, field, test, field_pos):
     index += 1
 
     if test in ('within', 'not_within'):
-        # SQL writes the range "BETWEEN a AND b"; the comma spelling the
-        # language started with parses the same way.
-        comma = _peek(tokens, index)
-        if comma is not None and comma.kind == 'comma':
-            index += 1
-        elif _is_keyword(comma, 'and'):
-            index += 1
-        else:
-            raise QueryError("Expected a second value after , or AND",
-                             comma.pos if comma else field_pos)
+        value, index = _parse_second_range_value(tokens, index, field_pos)
+        values.append(value)
+    return (field, test, values, field_pos), index
+
+
+def _parse_value_list(tokens, index, field_pos):
+    """The bracketed values after IN, and the position after the bracket."""
+    values = []
+    while True:
         token = _peek(tokens, index)
-        if token is None or token.kind not in ('word', 'string', 'number'):
-            raise QueryError("Expected a second value",
-                             token.pos if token else field_pos)
+        if token is None:
+            raise QueryError("Missing closing bracket", field_pos)
+        if token.kind == 'paren' and token.text == ')':
+            return values, index + 1
+        if token.kind not in ('word', 'string', 'number'):
+            raise QueryError("Expected a value", token.pos)
         values.append(token.text)
         index += 1
-    return (field, test, values, field_pos), index
+        token = _peek(tokens, index)
+        index, closed = _value_list_separator(token, index, field_pos)
+        if closed:
+            return values, index
+
+
+def _value_list_separator(token, index, field_pos):
+    """Consume a comma or closing bracket in an IN list."""
+    if token is not None and token.kind == 'comma':
+        return index + 1, False
+    if token is not None and token.text == ')':
+        return index + 1, True
+    raise QueryError("Expected , or )",
+                     token.pos if token else field_pos)
+
+
+def _parse_second_range_value(tokens, index, field_pos):
+    """The second value of a BETWEEN-style range, and its end position."""
+    comma = _peek(tokens, index)
+    if comma is not None and comma.kind == 'comma':
+        index += 1
+    elif _is_keyword(comma, 'and'):
+        index += 1
+    else:
+        raise QueryError("Expected a second value after , or AND",
+                         comma.pos if comma else field_pos)
+    token = _peek(tokens, index)
+    if token is None or token.kind not in ('word', 'string', 'number'):
+        raise QueryError("Expected a second value",
+                         token.pos if token else field_pos)
+    return token.text, index + 1
 
 
 # ----------------------------------------------------------------------
@@ -454,64 +482,84 @@ def _compile(node, project, context: Dict):
         return lambda task: not child(task)
 
     field, test, raw_values, _pos = node
-    kind = COLUMN_KIND[field]
     if test in NO_VALUE_TESTS:
-        def empty_check(task):
-            value = column_value(task, field, project, context)
-            empty = value is None or value == ''
-            return empty if test == 'is_empty' else not empty
-        return empty_check
+        return _empty_predicate(field, test, project, context)
 
     values = _coerce_values(field, raw_values, project, context)
     if values is None:
         return lambda task: False
+    return _value_predicate(field, test, values, project, context)
+
+
+def _empty_predicate(field: str, test: str, project, context: Dict):
+    """A predicate for IS EMPTY / IS NOT EMPTY."""
+    def empty_check(task):
+        value = column_value(task, field, project, context)
+        empty = value is None or value == ''
+        return empty if test == 'is_empty' else not empty
+    return empty_check
+
+
+def _value_predicate(field: str, test: str, values, project, context: Dict):
+    """A predicate comparing a column against already-coerced values."""
+    kind = COLUMN_KIND[field]
 
     def compare(task):
         value = column_value(task, field, project, context)
         if kind == 'text':
-            text = str(value or '')
-            wanted = values[0]
-            if test == 'contains':
-                return wanted.lower() in text.lower()
-            if test == 'not_contains':
-                return wanted.lower() not in text.lower()
-            if test in ('like', 'not_like'):
-                # SQL wildcards: % any run, _ one character - said in the
-                # fnmatch tongue the equals test already speaks.
-                pattern = wanted.replace('%', '*').replace('_', '?')
-                matched = fnmatch.fnmatchcase(text.lower(),
-                                              pattern.lower())
-                return matched if test == 'like' else not matched
-            matched = fnmatch.fnmatchcase(text.lower(), wanted.lower())
-            return matched if test == 'equals' else not matched
+            return _compare_text(value, test, values[0])
         if kind == 'choice':
-            shown = ALERT_NONE if value == '' else str(value or '')
-            if test in ('in', 'not_in'):
-                inside = shown in values
-                return inside if test == 'in' else not inside
-            matched = shown == values[0]
-            return matched if test == 'equals' else not matched
+            return _compare_choice(value, test, values)
         if value is None:
             return False
         point = float(value) if kind == 'number' else as_date(value)
-        lower = values[0]
-        upper = values[1] if test in ('within', 'not_within') else None
-        if test == 'equals':
-            return point == lower
-        if test == 'not_equals':
-            return point != lower
-        if test == 'lt':
-            return point < lower
-        if test == 'lte':
-            return point <= lower
-        if test == 'gt':
-            return point > lower
-        if test == 'gte':
-            return point >= lower
-        inside = lower <= point <= upper
-        return inside if test == 'within' else not inside
+        return _compare_scalar(point, test, values)
 
     return compare
+
+
+def _compare_text(value, test: str, wanted: str) -> bool:
+    """Compare one text cell against a pattern or substring."""
+    text = str(value or '')
+    if test == 'contains':
+        return wanted.lower() in text.lower()
+    if test == 'not_contains':
+        return wanted.lower() not in text.lower()
+    if test in ('like', 'not_like'):
+        # SQL wildcards: % any run, _ one character.
+        pattern = wanted.replace('%', '*').replace('_', '?')
+        matched = fnmatch.fnmatchcase(text.lower(), pattern.lower())
+        return matched if test == 'like' else not matched
+    matched = fnmatch.fnmatchcase(text.lower(), wanted.lower())
+    return matched if test == 'equals' else not matched
+
+
+def _compare_choice(value, test: str, values) -> bool:
+    """Compare one fixed-set value against the query's choice(s)."""
+    shown = ALERT_NONE if value == '' else str(value or '')
+    if test in ('in', 'not_in'):
+        inside = shown in values
+        return inside if test == 'in' else not inside
+    matched = shown == values[0]
+    return matched if test == 'equals' else not matched
+
+
+def _compare_scalar(point, test: str, values) -> bool:
+    """Compare one number or date against a boundary or range."""
+    lower = values[0]
+    upper = values[1] if test in ('within', 'not_within') else None
+    comparisons = {
+        'equals': point == lower,
+        'not_equals': point != lower,
+        'lt': point < lower,
+        'lte': point <= lower,
+        'gt': point > lower,
+        'gte': point >= lower,
+    }
+    if test in comparisons:
+        return comparisons[test]
+    inside = lower <= point <= upper
+    return inside if test == 'within' else not inside
 
 
 # ----------------------------------------------------------------------
@@ -600,6 +648,78 @@ def _in_list_field(tokens):
     return field, used
 
 
+def _suggestion_tokens(text: str, cursor: int):
+    """The tokens before the cursor, recovering what an open quote scanned."""
+    before = (text or '')[:cursor]
+    try:
+        return _tokenize(before)
+    except QueryError:
+        # An unclosed quote mid-typing: keep the tokens that scanned.
+        try:
+            return _tokenize(before[:before.rfind('"')])
+        except QueryError:
+            return []
+
+
+def _choice_value_suggestions(project, field, exclude=(), closer=False):
+    """The plan's own values for a fixed-set field."""
+    if field is None or COLUMN_KIND.get(field) != 'choice' or project is None:
+        return []
+    context = {'variances': {}, 'numbers': {}, 'conflicts': None}
+    wanted = {str(v) for v in choice_values(project, field, context)}
+    offered = sorted(wanted - {str(v) for v in exclude})
+    return offered + ([')'] if closer else [])
+
+
+def _operator_spellings_for(field):
+    """The current operator spellings a field's kind accepts."""
+    kind = COLUMN_KIND[field]
+    return [spelling for spelling, test in OPERATORS
+            if test in OPERATORS_BY_KIND[kind]
+            and spelling not in LEGACY_OPERATOR_SPELLINGS]
+
+
+def _word_suggestions(tokens, values_for):
+    """Suggestions after a word or string token."""
+    last = tokens[-1]
+    field = resolve_field(last.text)
+    if field is not None and last.kind == 'word':
+        return _operator_spellings_for(field)
+
+    prev = tokens[-2] if len(tokens) > 1 else None
+    if prev is not None and prev.kind == 'word' and \
+            resolve_field(prev.text) is not None:
+        field = resolve_field(prev.text)
+        kind = COLUMN_KIND[field]
+        if kind == 'choice':
+            offered = values_for(field)
+            if offered:
+                return offered
+        return _operator_spellings_for(field)
+
+    if _is_keyword(last, 'is'):
+        return [IS_EMPTY_OPERATOR, IS_NOT_EMPTY_OPERATOR,
+                'is null', 'is not null']
+    if _is_keyword(last, 'not'):
+        return (['not in', 'not between', 'not like']
+                + sorted(FIELD_ALIASES))
+    if _is_keyword(last, 'and', 'or'):
+        return sorted(FIELD_ALIASES) + ['not', '(']
+
+    # Mid-word on a field name: offer the fields it prefixes.
+    fields = [name for name in sorted(FIELD_ALIASES)
+              if name.startswith(last.text.lower())]
+    return fields or ['and', 'or']
+
+
+def _operator_value_suggestions(tokens, values_for):
+    """The fixed values offerable immediately after an operator."""
+    prev = tokens[-2] if len(tokens) > 1 else None
+    if prev is not None and prev.kind == 'word':
+        return values_for(resolve_field(prev.text))
+    return []
+
+
 def suggestions(text: str, cursor: int, project=None) -> List[str]:
     """
     What may be typed next at the cursor, for the dropdown under the box.
@@ -610,26 +730,11 @@ def suggestions(text: str, cursor: int, project=None) -> List[str]:
     after a comparison, AND and OR; after an operator on a fixed-set field,
     or inside its 'in (' list, the values the plan actually carries.
     """
-    before = (text or '')[:cursor]
-    try:
-        tokens = _tokenize(before)
-    except QueryError:
-        # An unclosed quote mid-typing: keep the tokens that scanned.
-        tokens = []
-        try:
-            tokens = _tokenize(before[:before.rfind('"')])
-        except QueryError:
-            pass
+    tokens = _suggestion_tokens(text, cursor)
 
     def _values_for(field, exclude=(), closer=False):
         """The plan's own values for a fixed-set field."""
-        if field is None or COLUMN_KIND.get(field) != 'choice' \
-                or project is None:
-            return []
-        context = {'variances': {}, 'numbers': {}, 'conflicts': None}
-        wanted = {str(v) for v in choice_values(project, field, context)}
-        offered = sorted(wanted - {str(v) for v in exclude})
-        return offered + ([')'] if closer else [])
+        return _choice_value_suggestions(project, field, exclude, closer)
 
     last = tokens[-1] if tokens else None
     if last is None:
@@ -646,47 +751,13 @@ def suggestions(text: str, cursor: int, project=None) -> List[str]:
         return offered
 
     if last.kind in ('word', 'string'):
-        # A word could be a field being typed, a keyword phrase mid-way
-        # ('is' -> 'is empty'), or a value on a fixed-set field.
-        field = resolve_field(last.text)
-        if field is not None and last.kind == 'word':
-            kind = COLUMN_KIND[field]
-            return [s for s, t in OPERATORS
-                    if t in OPERATORS_BY_KIND[kind]
-                    and s not in LEGACY_OPERATOR_SPELLINGS]
-        prev = tokens[-2] if len(tokens) > 1 else None
-        if prev is not None and prev.kind == 'word' and \
-                resolve_field(prev.text) is not None:
-            field = resolve_field(prev.text)
-            kind = COLUMN_KIND[field]
-            if kind == 'choice':
-                offered = _values_for(field)
-                if offered:
-                    return offered
-            return [s for s, t in OPERATORS
-                    if t in OPERATORS_BY_KIND[kind]
-                    and s not in LEGACY_OPERATOR_SPELLINGS]
-        if _is_keyword(last, 'is'):
-            return [IS_EMPTY_OPERATOR, IS_NOT_EMPTY_OPERATOR,
-                    'is null', 'is not null']
-        if _is_keyword(last, 'not'):
-            return (['not in', 'not between', 'not like']
-                    + sorted(FIELD_ALIASES))
-        if _is_keyword(last, 'and', 'or'):
-            return sorted(FIELD_ALIASES) + ['not', '(']
-        # Mid-word on a field name: offer the fields it prefixes.
-        fields = [name for name in sorted(FIELD_ALIASES)
-                  if name.startswith(last.text.lower())]
-        return fields or ['and', 'or']
+        return _word_suggestions(tokens, _values_for)
 
     if last.kind == 'number':
         return ['and', 'or']
     if last.kind == 'op':
         # An operator wants a value; a fixed-set field's are listable.
-        prev = tokens[-2] if len(tokens) > 1 else None
-        if prev is not None and prev.kind == 'word':
-            return _values_for(resolve_field(prev.text))
-        return []
+        return _operator_value_suggestions(tokens, _values_for)
     if last.kind == 'paren' and last.text == '(':
         return sorted(FIELD_ALIASES) + ['not']
     if last.kind == 'paren' and last.text == ')':
