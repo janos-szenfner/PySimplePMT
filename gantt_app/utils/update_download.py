@@ -63,12 +63,14 @@ def installer_suffixes(platform: str = sys.platform) -> tuple:  # NOSONAR - each
     the assisted download is simply not offered there.
     """
     if platform == "darwin":
-        return (".dmg",)
-    if platform.startswith("linux"):
-        return (".deb",)
-    if platform.startswith("win"):
-        return (".msi", ".exe")
-    return ()
+        suffixes = [".dmg"]
+    elif platform.startswith("linux"):
+        suffixes = [".deb"]
+    elif platform.startswith("win"):
+        suffixes = [".msi", ".exe"]
+    else:
+        suffixes = []
+    return tuple(suffixes)
 
 
 def pick_installer(assets, platform: str = sys.platform) -> Optional[dict]:

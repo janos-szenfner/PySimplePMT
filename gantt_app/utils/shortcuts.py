@@ -161,8 +161,10 @@ def sequences(key: str, shift: bool = False, alt: bool = False) -> tuple:  # NOS
     held = '-'.join(_held(shift, alt))
     bind_key = KEYSYM_NAMES.get(key, key)
     if len(bind_key) == 1 and bind_key.isalpha():
-        return (f"<{held}-{bind_key.lower()}>", f"<{held}-{bind_key.upper()}>")
-    return (f"<{held}-{bind_key}>",)
+        keys = [bind_key.lower(), bind_key.upper()]
+    else:
+        keys = [bind_key]
+    return tuple(f"<{held}-{item}>" for item in keys)
 
 
 #: Where each letter sits on a Mac keyboard, by macOS virtual keycode.

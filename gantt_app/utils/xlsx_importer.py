@@ -525,7 +525,35 @@ class XLSXImporter:
         """
         name = values['name']
 
-        raw_id = values.get('id')
+        task_id = self._spreadsheet_task_id(
+            values.get('id'), row_number, name, used_ids)
+        start_date, end_date, duration = self._schedule_from_row(
+            values, row_number, duration_in_working_days, project_start)
+        if start_date is None:
+            return None
+
+        is_milestone = self._milestone_from_row(values, duration)
+        colour = self._colour_from_row(values.get('color'), is_milestone)
+
+        return Task(
+            id=task_id,
+            name=name,
+            start_date=start_date,
+            end_date=None if is_milestone else end_date,
+            progress=self._progress_from_row(values),
+            dependencies=[],
+            color=colour,
+            is_milestone=is_milestone,
+            task_type="Task",
+            parent_task_id=None,
+            # Imported rows were drawn where they came from (issue #72:
+            # off is the default)
+            show_in_timeline=True,
+        )
+
+    def _spreadsheet_task_id(self, raw_id, row_number: int, name: str,
+                             used_ids: Optional[set]) -> str:
+        """A unique task id for one spreadsheet row."""
         if raw_id is None or str(raw_id).strip() == '':
             task_id = f"row_{row_number}"
         elif isinstance(raw_id, float) and raw_id.is_integer():
@@ -533,19 +561,25 @@ class XLSXImporter:
         else:
             task_id = str(raw_id).strip()
 
-        if used_ids is not None:
-            if task_id in used_ids:
-                logger.warning(
-                    "Duplicate task ID %r on row %d (%r); using %r instead",
-                    task_id, row_number, name, f"row_{row_number}"
-                )
-                task_id = f"row_{row_number}"
-                suffix = 2
-                while task_id in used_ids:
-                    task_id = f"row_{row_number}_{suffix}"
-                    suffix += 1
-            used_ids.add(task_id)
+        if used_ids is None:
+            return task_id
+        if task_id in used_ids:
+            logger.warning(
+                "Duplicate task ID %r on row %d (%r); using %r instead",
+                task_id, row_number, name, f"row_{row_number}"
+            )
+            task_id = f"row_{row_number}"
+            suffix = 2
+            while task_id in used_ids:
+                task_id = f"row_{row_number}_{suffix}"
+                suffix += 1
+        used_ids.add(task_id)
+        return task_id
 
+    def _schedule_from_row(self, values, row_number: int,
+                           duration_in_working_days: bool,
+                           project_start: Optional[datetime]):
+        """The start, finish and duration one spreadsheet row describes."""
         start_date = self._parse_cell_date(values.get('start'))
         end_date = self._parse_cell_date(values.get('end'))
         duration = self._parse_number(values.get('duration'))
@@ -567,40 +601,28 @@ class XLSXImporter:
                          "project start for the scheduler", row_number)
             start_date = project_start
 
-        if start_date is None:
-            return None
-        if end_date is None and duration is not None:
+        if start_date is not None and end_date is None and duration is not None:
             span = int(duration)
             if span > 0:
                 end_date = self._end_date_for(start_date, span,
                                               duration_in_working_days)
+        return start_date, end_date, duration
 
+    def _milestone_from_row(self, values, duration) -> bool:
+        """Whether the row's explicit flags or duration make it a milestone."""
         is_milestone = self._parse_bool(values.get('milestone'))
         if not is_milestone and duration is not None and duration == 0:
             is_milestone = True
         if not is_milestone and values.get('type') is not None:
             is_milestone = 'milestone' in self._normalise_header(values['type'])
+        return is_milestone
 
-        colour = values.get('color')
-        colour = str(colour).strip() if colour else None
+    def _colour_from_row(self, value, is_milestone: bool) -> str:
+        """The valid row colour, or the importer's type default."""
+        colour = str(value).strip() if value else None
         if not colour or not re.match(r'^#[0-9a-fA-F]{6}$', colour):
-            colour = self.milestone_color if is_milestone else self.default_color
-
-        return Task(
-            id=task_id,
-            name=name,
-            start_date=start_date,
-            end_date=None if is_milestone else end_date,
-            progress=self._progress_from_row(values),
-            dependencies=[],
-            color=colour,
-            is_milestone=is_milestone,
-            task_type="Task",
-            parent_task_id=None,
-            # Imported rows were drawn where they came from (issue #72:
-            # off is the default)
-            show_in_timeline=True,
-        )
+            return self.milestone_color if is_milestone else self.default_color
+        return colour
 
     def _resolve_dependencies(self, records: List[Dict[str, Any]],
                               tasks: List[Task]) -> None:
@@ -671,9 +693,19 @@ class XLSXImporter:
             The full task list with each phase's parent inserted immediately
             before the rows belonging to it. Rows with no phase stay at root.
         """
+        members, order = self._phase_members(records, tasks)
+
+        if not members:
+            return tasks
+
+        phase_tasks = self._create_phase_tasks(members, order, tasks)
+
+        return self._tasks_ordered_with_phases(records, tasks, phase_tasks)
+
+    def _phase_members(self, records, tasks):
+        """The phase membership and first-use order described by the rows."""
         members: Dict[str, List[Task]] = {}
         order: List[str] = []
-
         for record, task in zip(records, tasks):
             raw = record.get('phase')
             if raw is None or str(raw).strip() == '':
@@ -683,13 +715,12 @@ class XLSXImporter:
                 members[phase] = []
                 order.append(phase)
             members[phase].append(task)
+        return members, order
 
-        if not members:
-            return tasks
-
+    def _create_phase_tasks(self, members, order, tasks) -> Dict[str, Task]:
+        """Create the phase parents and attach their member rows."""
         used_ids = {task.id for task in tasks}
         phase_tasks: Dict[str, Task] = {}
-
         for phase in order:
             group = members[phase]
             starts = [t.start_date for t in group if t.start_date]
@@ -699,14 +730,7 @@ class XLSXImporter:
             if not starts:
                 continue
 
-            base = re.sub(r'\W', '_', phase.lower(), flags=re.ASCII).strip('_')
-            phase_id = f"phase_{base}" if base else "phase"
-            counter = 2
-            while phase_id in used_ids:
-                phase_id = f"phase_{base}_{counter}"
-                counter += 1
-            used_ids.add(phase_id)
-
+            phase_id = self._unique_phase_id(phase, used_ids)
             parent = Task(
                 id=phase_id,
                 name=phase,
@@ -721,13 +745,27 @@ class XLSXImporter:
                 show_in_timeline=True,
             )
             phase_tasks[phase] = parent
-
             for member in group:
                 member.parent_task_id = phase_id
+        return phase_tasks
 
+    @staticmethod
+    def _unique_phase_id(phase: str, used_ids: set) -> str:
+        """A stable, unique task id for one imported phase."""
+        base = re.sub(r'\W', '_', phase.lower(), flags=re.ASCII).strip('_')
+        phase_id = f"phase_{base}" if base else "phase"
+        counter = 2
+        while phase_id in used_ids:
+            phase_id = f"phase_{base}_{counter}"
+            counter += 1
+        used_ids.add(phase_id)
+        return phase_id
+
+    @staticmethod
+    def _tasks_ordered_with_phases(records, tasks, phase_tasks) -> List[Task]:
+        """Rows in sheet order, with each phase parent before its members."""
         ordered: List[Task] = []
         emitted = set()
-
         for record, task in zip(records, tasks):
             raw = record.get('phase')
             phase = str(raw).strip() if raw is not None else ''
@@ -735,7 +773,6 @@ class XLSXImporter:
                 ordered.append(phase_tasks[phase])
                 emitted.add(phase)
             ordered.append(task)
-
         return ordered
 
     #: Labels that introduce the project name on a summary sheet.
@@ -788,20 +825,12 @@ class XLSXImporter:
         this label: the cell must end with a colon, and the value taken from
         beside it must not itself be a recognised column heading.
         """
-        for sheet in workbook.worksheets:
-            for row in sheet.iter_rows(max_row=30, values_only=True):
-                for index, cell in enumerate(row):
-                    if not self._is_label_cell(cell):
-                        continue
-                    if self._normalise_header(cell) not in self.PROJECT_NAME_LABELS:
-                        continue
-                    for candidate in row[index + 1:]:
-                        if candidate is None or not str(candidate).strip():
-                            continue
-                        # A neighbouring column heading is not a project name
-                        if self._normalise_header(candidate) in self.COLUMN_ALIASES:
-                            break
-                        return str(candidate).strip()
+        for candidate in self._values_beside_labels(
+                workbook, self.PROJECT_NAME_LABELS):
+            # A neighbouring column heading is not a project name
+            if self._normalise_header(candidate) in self.COLUMN_ALIASES:
+                continue
+            return str(candidate).strip()
         return None
 
     def _parse_start_cell(self, value: Any) -> Optional[datetime]:
@@ -835,20 +864,36 @@ class XLSXImporter:
         sheet that is not itself a formula, so recovering it is what lets the
         rest be recovered - see _build_task's fallback placement.
         """
+        for candidate in self._values_beside_labels(
+                workbook, self.PROJECT_START_LABELS):
+            found = self._parse_start_cell(candidate)
+            if found is not None:
+                return found
+        return None
+
+    def _values_beside_labels(self, workbook, labels):
+        """The first non-blank value to the right of each matching label."""
         for sheet in workbook.worksheets:
             for row in sheet.iter_rows(max_row=30, values_only=True):
-                for index, cell in enumerate(row):
-                    if not self._is_label_cell(cell):
-                        continue
-                    if self._normalise_header(cell) not in self.PROJECT_START_LABELS:
-                        continue
-                    for candidate in row[index + 1:]:
-                        if candidate is None or str(candidate).strip() == '':
-                            continue
-                        found = self._parse_start_cell(candidate)
-                        if found is not None:
-                            return found
-                        break
+                yield from self._label_values_in_row(row, labels)
+
+    def _label_values_in_row(self, row, labels):
+        """Values beside the matching labels in one worksheet row."""
+        for index, cell in enumerate(row):
+            if not self._is_label_cell(cell):
+                continue
+            if self._normalise_header(cell) not in labels:
+                continue
+            value = self._first_value_after(row, index)
+            if value is not None:
+                yield value
+
+    @staticmethod
+    def _first_value_after(row, index: int):
+        """The first non-blank cell after a label, or None."""
+        for candidate in row[index + 1:]:
+            if candidate is not None and str(candidate).strip():
+                return candidate
         return None
 
     def _project_start_date(self, filepath: str,
