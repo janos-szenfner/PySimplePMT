@@ -53,8 +53,8 @@ class CriticalPathWindow(ctk.CTkToplevel):
         rather than changing one.
     """
 
-    GEOMETRY = "980x620"
-    MINSIZE = (720, 400)
+    WINDOW_GEOMETRY = "980x620"
+    MINIMUM_SIZE = (720, 400)
 
     #: The columns, as (key, heading, width, anchor).
     COLUMNS = (
@@ -92,8 +92,8 @@ class CriticalPathWindow(ctk.CTkToplevel):
         self.project = project
 
         self.title(f"Critical Path Analysis - {project.name or 'Project'}")
-        self.geometry(self.GEOMETRY)
-        self.minsize(*self.MINSIZE)
+        self.geometry(self.WINDOW_GEOMETRY)
+        self.minsize(*self.MINIMUM_SIZE)
         self.transient(master)
         grab_when_visible(self)
 

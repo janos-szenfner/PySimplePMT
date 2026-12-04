@@ -100,12 +100,12 @@ class TaskFormDialog(FormChecks, ctk.CTkToplevel):
     which had to be re-derived by anyone adding a field.
     """
 
-    #: The size the window opens at. Its width is MINSIZE's: a GEOMETRY
+    #: The size the window opens at. Its width is MINIMUM_SIZE's: a WINDOW_GEOMETRY
     #: narrower than the minimum is silently widened to it by the window
     #: manager, which left center_window placing the window from a width it
     #: was never given and every dialog opening off centre.
-    GEOMETRY = "980x660"
-    MINSIZE = (860, 520)
+    WINDOW_GEOMETRY = "980x660"
+    MINIMUM_SIZE = (860, 520)
     DATE_FORMAT = '%Y-%m-%d'
 
 
@@ -117,7 +117,7 @@ class TaskFormDialog(FormChecks, ctk.CTkToplevel):
     #: what was written on them.
     #:
     #: Four at ACTION_WIDTH plus one at DELETE_WIDTH, with their padding and
-    #: the frame's, come to 670 - inside MINSIZE, so nothing is clipped when
+    #: the frame's, come to 670 - inside MINIMUM_SIZE, so nothing is clipped when
     #: the dialog is squeezed as far as it goes.
     ACTION_WIDTH = 120
     DELETE_WIDTH = 100
@@ -196,9 +196,9 @@ class TaskFormDialog(FormChecks, ctk.CTkToplevel):
         self.project_tracker = project_tracker
 
         self.title(title)
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         # The Dependency tab needs this much to keep its Add button on screen
-        self.minsize(*self.MINSIZE)
+        self.minsize(*self.MINIMUM_SIZE)
         self.transient(master)
         # Deferred: grabbing before the window is mapped fails on X11
         grab_when_visible(self)
@@ -1999,14 +1999,14 @@ class TaskFormDialog(FormChecks, ctk.CTkToplevel):
 
         DEVELOPMENT NOTES:
         ------------------
-        The size is taken from GEOMETRY, which was just set, rather than
+        The size is taken from WINDOW_GEOMETRY, which was just set, rather than
         measured. Measuring meant update_idletasks, and forcing a full layout
         pass of a form that has only this instant been built was about ten of
         the thirty-five milliseconds an edit dialog took to open - the single
         largest thing in it, spent learning a number already known.
         """
         try:
-            width, height = (int(part) for part in self.GEOMETRY.split('x'))
+            width, height = (int(part) for part in self.WINDOW_GEOMETRY.split('x'))
         except ValueError:
             return
 

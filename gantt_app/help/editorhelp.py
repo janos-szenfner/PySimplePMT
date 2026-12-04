@@ -499,8 +499,8 @@ class EditorHelpWindow(ReferenceWindow):
     is open behind it - which is the whole point of a Help button on a form.
     """
 
-    TITLE = "Task Editor - Help"
-    GEOMETRY = "780x700"
+    WINDOW_TITLE = "Task Editor - Help"
+    WINDOW_GEOMETRY = "780x700"
     SECTIONS = HELP_SECTIONS
 
     #: Searchable, now that it is long enough to be looked things up in.

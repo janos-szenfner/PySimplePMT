@@ -108,18 +108,18 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
     tab, where the scrolling part is packed last for the same reason.
     """
 
-    GEOMETRY = "620x660"
+    WINDOW_GEOMETRY = "620x660"
     #: Wide enough for the selector row: the calendar menu plus New, Rename
     #: and Delete come to a little under 500, and a narrower window clipped
     #: Delete off the right edge.
-    MINSIZE = (580, 420)
+    MINIMUM_SIZE = (580, 420)
 
     #: What the tabs are called. Named here because both the builders and
     #: the tests reach for them, and a tab looked up by a mistyped string
     #: fails as a KeyError deep inside customtkinter.
-    TAB_HOLIDAYS = "National Holidays"
-    TAB_OVERRIDES = "Manual Overrides"
-    TAB_WEEK = "Working Week"
+    HOLIDAYS_TAB_LABEL = "National Holidays"
+    OVERRIDES_TAB_LABEL = "Manual Overrides"
+    WEEK_TAB_LABEL = "Working Week"
 
     #: The two things an override can say, as the type selector spells them.
     WORKING_LABEL = "Working Day"
@@ -212,8 +212,8 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
                 else {int(day) for day in non_working_days})
 
         self.title("Calendar Settings")
-        self.geometry(self.GEOMETRY)
-        self.minsize(*self.MINSIZE)
+        self.geometry(self.WINDOW_GEOMETRY)
+        self.minsize(*self.MINIMUM_SIZE)
         self.transient(master)
         # Deferred: grabbing before the window is mapped fails on X11
         grab_when_visible(self)
@@ -244,15 +244,15 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
         self.tabview = ctk.CTkTabview(self)
         self.tabview.pack(fill=tk.BOTH, expand=True, padx=15, pady=(15, 0))
 
-        self.tab_holidays = self.tabview.add(self.TAB_HOLIDAYS)
-        self.tab_overrides = self.tabview.add(self.TAB_OVERRIDES)
-        self.tab_week = self.tabview.add(self.TAB_WEEK)
+        self.tab_holidays = self.tabview.add(self.HOLIDAYS_TAB_LABEL)
+        self.tab_overrides = self.tabview.add(self.OVERRIDES_TAB_LABEL)
+        self.tab_week = self.tabview.add(self.WEEK_TAB_LABEL)
 
         # Opened on the countries, not on the week. The week is set once for
         # a plan and then left alone, while the other two are what the dialog
         # is reopened for; a rarely-touched tab in front of them would be a
         # click on every visit.
-        self.tabview.set(self.TAB_HOLIDAYS)
+        self.tabview.set(self.HOLIDAYS_TAB_LABEL)
 
     # ---- the parts of the dialog ---------------------------------------
 
@@ -1142,7 +1142,7 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
                     if identifier == calendar_id:
                         self.selector_var.set(label)
                         break
-        self.tabview.set(self.TAB_WEEK)
+        self.tabview.set(self.WEEK_TAB_LABEL)
         self._update_week_summary()
 
     def _build_buttons(self):
@@ -1157,7 +1157,7 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
     def center_window(self):
         """Place the dialog over the middle of the screen."""
         self.update_idletasks()
-        width, _, height = self.GEOMETRY.partition('x')
+        width, _, height = self.WINDOW_GEOMETRY.partition('x')
         try:
             width, height = int(width), int(height)
         except ValueError:
@@ -1262,7 +1262,7 @@ class CalendarSettingsDialog(ctk.CTkToplevel):
         """
         week = self.working_week_selection()
         if not set(range(7)) - week:
-            self.tabview.set(self.TAB_WEEK)
+            self.tabview.set(self.WEEK_TAB_LABEL)
             self._update_week_summary()
             logger.info("Refused a working week with no working day in it")
             return False

@@ -1765,9 +1765,9 @@ class UserGuideWindow(ReferenceWindow):
     answers a question they have arrived with.
     """
 
-    TITLE = "Help"
-    GEOMETRY = "820x720"
-    MINSIZE = (560, 400)
+    WINDOW_TITLE = "Help"
+    WINDOW_GEOMETRY = "820x720"
+    MINIMUM_SIZE = (560, 400)
     SECTIONS = GUIDE_SECTIONS
     SEARCHABLE = True
 

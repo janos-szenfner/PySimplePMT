@@ -51,8 +51,8 @@ class LevelingPreviewWindow(ctk.CTkToplevel):
         deadlines respected).
     """
 
-    GEOMETRY = "940x560"
-    MINSIZE = (700, 380)
+    WINDOW_GEOMETRY = "940x560"
+    MINIMUM_SIZE = (700, 380)
 
     #: The columns, as (key, heading, width, anchor).
     COLUMNS = (
@@ -94,8 +94,8 @@ class LevelingPreviewWindow(ctk.CTkToplevel):
         self._plan = None
 
         self.title(f"Resource Levelling - {project.name or 'Project'}")
-        self.geometry(self.GEOMETRY)
-        self.minsize(*self.MINSIZE)
+        self.geometry(self.WINDOW_GEOMETRY)
+        self.minsize(*self.MINIMUM_SIZE)
         self.transient(master)
         grab_when_visible(self)
 

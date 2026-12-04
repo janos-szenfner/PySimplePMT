@@ -33,7 +33,7 @@ TAGLINE = "A cross-platform desktop project planner with Gantt scheduling."
 class AboutWindow(ctk.CTkToplevel):
     """The About card. Use :meth:`show` rather than constructing directly."""
 
-    TITLE = "About PySimplePMT"
+    WINDOW_TITLE = "About PySimplePMT"
 
     #: The one instance, so opening About twice raises the first rather than
     #: stacking a second copy.
@@ -41,7 +41,7 @@ class AboutWindow(ctk.CTkToplevel):
 
     def __init__(self, master=None):
         super().__init__(master)
-        self.title(self.TITLE)
+        self.title(self.WINDOW_TITLE)
         self.resizable(False, False)
         if master is not None:
             try:

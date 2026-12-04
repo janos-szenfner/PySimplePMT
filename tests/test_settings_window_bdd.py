@@ -41,7 +41,7 @@ def a_project_with_resources_and_calendars():
     )
     project.calendar.countries = {"US", "DE"}
     callbacks = {name: MagicMock(name=f"open_{name.lower()}")
-                 for name in SettingsWindow.TABS}
+                 for name in SettingsWindow.TAB_NAMES}
     context = {
         "root": root,
         "project": project,
@@ -122,8 +122,8 @@ def settings_is_opened_again(settings_context):
 
 @then(parsers.parse('the Settings tabs are "{tab_names}"'))
 def the_settings_tabs_are(settings_window, tab_names):
-    assert tuple(tab_names.split(", ")) == SettingsWindow.TABS
-    assert tuple(settings_window.tabs) == SettingsWindow.TABS
+    assert tuple(tab_names.split(", ")) == SettingsWindow.TAB_NAMES
+    assert tuple(settings_window.tabs) == SettingsWindow.TAB_NAMES
 
 
 @then("the Project tab shows the project name, scheduling direction, and priority")

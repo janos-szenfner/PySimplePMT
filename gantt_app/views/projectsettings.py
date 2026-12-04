@@ -82,7 +82,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
 
     #: Roomy enough for every note to sit on one or two lines. The panel
     #: is not resizable, so this is the size it has to be right at.
-    GEOMETRY = "560x640"
+    WINDOW_GEOMETRY = "560x640"
 
     #: How wide a line of explanation runs before it wraps. Anything wider
     #: ran off the right-hand edge, which is how the first version lost half
@@ -97,7 +97,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
         self.on_apply = on_apply
 
         self.title(PROJECT_INFO_TITLE)
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         self.resizable(False, False)
         self.transient(master.winfo_toplevel())
         self.bind('<Escape>', lambda _event: self.destroy())

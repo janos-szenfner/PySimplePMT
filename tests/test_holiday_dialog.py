@@ -581,14 +581,14 @@ class TestTheTabs(HolidayDialogTestCase):
         """The countries, and the dates ruled on by hand."""
         window = self.dialog()
 
-        self.assertIsNotNone(window.tabview.tab(window.TAB_HOLIDAYS))
-        self.assertIsNotNone(window.tabview.tab(window.TAB_OVERRIDES))
+        self.assertIsNotNone(window.tabview.tab(window.HOLIDAYS_TAB_LABEL))
+        self.assertIsNotNone(window.tabview.tab(window.OVERRIDES_TAB_LABEL))
 
     def test_it_opens_on_the_countries(self):
         """The commoner of the two, and the one the menu entry used to be."""
         window = self.dialog()
 
-        self.assertEqual(window.tabview.get(), window.TAB_HOLIDAYS)
+        self.assertEqual(window.tabview.get(), window.HOLIDAYS_TAB_LABEL)
 
     def test_the_country_list_still_works_beside_the_new_tab(self):
         """Moving it into a tab must not have unwired it."""
@@ -937,13 +937,13 @@ class TestAnEmptyWeekIsRefused(HolidayDialogTestCase):
     def test_the_week_tab_is_brought_forward(self):
         """The refusal has to be visible beside the boxes that caused it."""
         window = self.dialog()
-        window.tabview.set(window.TAB_HOLIDAYS)
+        window.tabview.set(window.HOLIDAYS_TAB_LABEL)
         for index in range(7):
             window.weekday_boxes[index].set(False)
 
         window.apply()
 
-        self.assertEqual(window.tabview.get(), window.TAB_WEEK)
+        self.assertEqual(window.tabview.get(), window.WEEK_TAB_LABEL)
 
     def test_the_summary_says_why_as_the_last_box_is_unticked(self):
         """Said as it happens, not held back until Apply."""

@@ -661,7 +661,7 @@ class TestButtonWidths(DialogTestCase):
         # each button carries padx=5 either side, the frame padx=20
         needed = sum(widths.values()) + 10 * len(widths) + 40
 
-        self.assertLessEqual(needed, dialog.MINSIZE[0])
+        self.assertLessEqual(needed, dialog.MINIMUM_SIZE[0])
 
 
 class TestAppearanceIsPinned(unittest.TestCase):

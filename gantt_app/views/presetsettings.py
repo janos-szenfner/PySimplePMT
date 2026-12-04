@@ -207,7 +207,7 @@ class PresetEditorDialog(ctk.CTkToplevel):
     TaskStyle the save hands back.
     """
 
-    GEOMETRY = "420x440"
+    WINDOW_GEOMETRY = "420x440"
 
     def __init__(self, master, on_save: Callable,
                  preset: Optional[StylePreset] = None,
@@ -216,7 +216,7 @@ class PresetEditorDialog(ctk.CTkToplevel):
         self.on_save = on_save
 
         self.title(title)
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         self.transient(master.winfo_toplevel())
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self.bind("<Escape>", lambda _event: self.destroy())

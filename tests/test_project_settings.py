@@ -337,7 +337,7 @@ class TestThePanelIsLaidOut(PlanTestCase):
     def test_the_window_is_big_enough_for_what_is_in_it(self):
         """It cannot be resized, so it has to be right at the size it opens."""
         wanted = self.panel.content.winfo_reqheight()
-        width, _, height = self.panel.GEOMETRY.partition('x')
+        width, _, height = self.panel.WINDOW_GEOMETRY.partition('x')
 
         self.assertGreaterEqual(int(height), wanted)
         self.assertGreaterEqual(int(width),

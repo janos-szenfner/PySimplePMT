@@ -57,9 +57,9 @@ class ReferenceWindow(ctk.CTkToplevel):
     """
 
     #: What the window is called, how big it opens, and how small it goes.
-    TITLE = "Help"
-    GEOMETRY = "720x640"
-    MINSIZE = (480, 360)
+    WINDOW_TITLE = "Help"
+    WINDOW_GEOMETRY = "720x640"
+    MINIMUM_SIZE = (480, 360)
 
     #: The reference text, as (heading, [paragraph, ...]).
     SECTIONS = ()
@@ -94,9 +94,9 @@ class ReferenceWindow(ctk.CTkToplevel):
     def __init__(self, master=None):
         super().__init__(master)
 
-        self.title(self.TITLE)
-        self.geometry(self.GEOMETRY)
-        self.minsize(*self.MINSIZE)
+        self.title(self.WINDOW_TITLE)
+        self.geometry(self.WINDOW_GEOMETRY)
+        self.minsize(*self.MINIMUM_SIZE)
         if master is not None:
             self.transient(master)
         self.protocol("WM_DELETE_WINDOW", self.close)

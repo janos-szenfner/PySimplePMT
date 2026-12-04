@@ -225,8 +225,8 @@ class DependencyHelpWindow(ReferenceWindow):
     stacking up identical windows helps nobody.
     """
 
-    TITLE = "Dependencies - Help"
-    GEOMETRY = "720x640"
+    WINDOW_TITLE = "Dependencies - Help"
+    WINDOW_GEOMETRY = "720x640"
     SECTIONS = HELP_SECTIONS
 
     #: This window's own; the editor's reference keeps a separate one.

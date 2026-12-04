@@ -256,7 +256,7 @@ class DataGrid(ctk.CTkFrame):
 
 
 class BaseEditorModal(ctk.CTkToplevel):
-    GEOMETRY = "900x680"
+    WINDOW_GEOMETRY = "900x680"
 
     TASK_COLUMNS = (
         ("Task ID", 80, 0, tk.CENTER),
@@ -271,7 +271,7 @@ class BaseEditorModal(ctk.CTkToplevel):
         super().__init__(master)
         self.on_apply = on_apply
         self.title(title)
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         self.minsize(760, 560)
         self.transient(master.winfo_toplevel())
         self.bind("<Escape>", lambda _event: self.destroy())
@@ -1120,7 +1120,7 @@ class MaterialEditorModal(BaseEditorModal):
     lands on the task's budget.
     """
 
-    GEOMETRY = "620x520"
+    WINDOW_GEOMETRY = "620x520"
 
     def __init__(self, master, repo, material=None, on_apply=None):
         self.repo = repo
@@ -1222,7 +1222,7 @@ class CostEditorModal(BaseEditorModal):
     which says when the assignment's amount lands on the task's budget.
     """
 
-    GEOMETRY = "620x480"
+    WINDOW_GEOMETRY = "620x480"
 
     def __init__(self, master, repo, cost=None, on_apply=None):
         self.repo = repo
@@ -1297,7 +1297,7 @@ class CostEditorModal(BaseEditorModal):
 
 
 class ResourceSettingsWindow(ctk.CTkToplevel):
-    GEOMETRY = "1250x760"
+    WINDOW_GEOMETRY = "1250x760"
     RESOURCE_COLUMNS = (
         ("#", 45, 0, tk.CENTER),
         ("Type", 85, 1, tk.W),
@@ -1364,7 +1364,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.cost_rows = []
         self.clipboard = None
         self.title("Resource Information")
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         self.minsize(1050, 620)
         self.transient(master.winfo_toplevel())
         self.bind("<Escape>", lambda _event: self.destroy())

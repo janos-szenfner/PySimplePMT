@@ -120,9 +120,9 @@ CHANGELOG_SECTIONS = parse_changelog(_read_changelog_text())
 class ChangelogWindow(ReferenceWindow):
     """The changelog, opened from About > Changelog and read like the guide."""
 
-    TITLE = "Changelog"
-    GEOMETRY = "820x720"
-    MINSIZE = (560, 400)
+    WINDOW_TITLE = "Changelog"
+    WINDOW_GEOMETRY = "820x720"
+    MINIMUM_SIZE = (560, 400)
     SECTIONS = CHANGELOG_SECTIONS
     SEARCHABLE = True
 

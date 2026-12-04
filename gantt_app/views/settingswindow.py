@@ -20,8 +20,8 @@ SYSTEM_UI_TAB = "System UI"
 class SettingsWindow(ctk.CTkToplevel):
     """Modern four-tab hub that preserves the existing settings editors."""
 
-    GEOMETRY = "800x600"
-    TABS = ("Project", "Resource", "Calendar", "Presets", "Baseline",
+    WINDOW_GEOMETRY = "800x600"
+    TAB_NAMES = ("Project", "Resource", "Calendar", "Presets", "Baseline",
             "Task Grid", SYSTEM_UI_TAB)
 
     #: The title the task grid gives each hideable column; keyed by the
@@ -69,14 +69,14 @@ class SettingsWindow(ctk.CTkToplevel):
         }
 
         self.title("Settings")
-        self.geometry(self.GEOMETRY)
+        self.geometry(self.WINDOW_GEOMETRY)
         self.minsize(680, 500)
         self.transient(master.winfo_toplevel())
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda _event: self.close())
 
         self._build()
-        if initial_tab in self.TABS:
+        if initial_tab in self.TAB_NAMES:
             self.tabview.set(initial_tab)
         grab_when_visible(self)
         logger.info("Opened Settings window on the %s tab", self.tabview.get())
@@ -100,7 +100,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self.tabview = ctk.CTkTabview(self, command=self._tab_changed)
         self.tabview.pack(padx=20, pady=10, fill=tk.BOTH, expand=True)
-        self.tabs = {name: self.tabview.add(name) for name in self.TABS}
+        self.tabs = {name: self.tabview.add(name) for name in self.TAB_NAMES}
 
         self._build_project_tab()
         self._build_resource_tab()
