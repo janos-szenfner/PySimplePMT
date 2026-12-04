@@ -49,6 +49,11 @@ from gantt_app.utils.log import get_logger
 
 logger = get_logger(__name__)
 
+
+TASK_NAME_COLUMN = 'Task Name'
+RETURN_SEQUENCE = '<Return>'
+ESCAPE_SEQUENCE = '<Escape>'
+
 #: The picker rows read like menu items; the same pair the menus use.
 MENU_TEXT = theme.MENU_TEXT
 MENU_HOVER = theme.MENU_HOVER
@@ -58,7 +63,7 @@ MENU_HOVER = theme.MENU_HOVER
 #: Task Name is the tree column (#0) rather than a member of
 #: GRID_DATA_COLUMNS, but a name filter is the one everybody reaches for.
 COLUMN_KIND = {
-    'Task Name': 'text', 'Label': 'text', 'Dependencies': 'text',
+    TASK_NAME_COLUMN: 'text', 'Label': 'text', 'Dependencies': 'text',
     'Alert': 'choice', 'Type': 'choice', 'Status': 'choice',
     'Milestone': 'choice', 'Summary': 'choice', 'Late': 'choice',
     'Deadline': 'date', 'Task Calendar': 'choice', 'Resources': 'text',
@@ -107,7 +112,7 @@ def column_value(task, column: str, project, context: Dict = None):
     datetime for date columns. None where the cell is empty.
     """
     context = context or {}
-    if column == 'Task Name':
+    if column == TASK_NAME_COLUMN:
         return task.name or ''
     if column == 'Label':
         return getattr(task, 'label', '') or ''
@@ -414,8 +419,8 @@ TWO_VALUE_TESTS = ('within', 'not_within')
 
 #: The fields a definition may name, in the order the dialog lists them -
 #: the tree column first, then the data columns in grid order.
-FILTER_FIELDS = ['Task Name'] + [
-    c for c in COLUMN_KIND if c != 'Task Name']
+FILTER_FIELDS = [TASK_NAME_COLUMN] + [
+    c for c in COLUMN_KIND if c != TASK_NAME_COLUMN]
 
 
 def _rule_value(rule: Dict, which: str = 'value') -> str:
@@ -967,9 +972,9 @@ class GridFilterDialog(ctk.CTkToplevel):
         self._suggest_list.bind('<ButtonPress-1>', self._list_pressed)
         self._suggest_list.bind('<ButtonRelease-1>',
                                 lambda _e: self._take_suggestion())
-        self._suggest_list.bind('<Return>',
+        self._suggest_list.bind(RETURN_SEQUENCE,
                                 lambda _e: self._take_suggestion() or 'break')
-        self._suggest_list.bind('<Escape>', self._suggest_escape)
+        self._suggest_list.bind(ESCAPE_SEQUENCE, self._suggest_escape)
         self._suggest_list.bind('<Up>', self._list_up, add='+')
         self._suggest_list.bind('<Key>', self._list_key, add='+')
         self._suggest_list.bind('<FocusOut>', self._suggest_focus_lost)
@@ -983,8 +988,8 @@ class GridFilterDialog(ctk.CTkToplevel):
                                add='+')
         self._query_entry.bind('<FocusOut>', self._suggest_focus_lost)
         self.bind('<Button-1>', self._outside_suggestion_click, add='+')
-        self._query_entry.bind('<Return>', lambda _e: self._apply())
-        self._query_entry.bind('<Escape>', lambda _e:
+        self._query_entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
+        self._query_entry.bind(ESCAPE_SEQUENCE, lambda _e:
                                self._close_suggestions())
         self._query_entry.bind('<Down>', lambda _e: self._open_suggestions())
         self._query_changed()
@@ -1296,7 +1301,7 @@ class GridFilterDialog(ctk.CTkToplevel):
             entry.pack(anchor="w", pady=2)
             if spec:
                 entry.insert(0, spec.get('text', ''))
-            entry.bind('<Return>', lambda _e: self._apply())
+            entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
             self._controls[column] = ('text', entry)
 
         elif kind == 'number':
@@ -1313,7 +1318,7 @@ class GridFilterDialog(ctk.CTkToplevel):
                 if spec.get('max') is not None:
                     upper.insert(0, str(spec['max']))
             for entry in (lower, upper):
-                entry.bind('<Return>', lambda _e: self._apply())
+                entry.bind(RETURN_SEQUENCE, lambda _e: self._apply())
             self._controls[column] = ('number', lower, upper)
 
         elif kind == 'date':
@@ -2081,7 +2086,7 @@ class AutoFilterPopup(ctk.CTkToplevel):
         secondary_button(buttons, 'Close', self.destroy,
                          width=70).pack(side='right')
 
-        self.bind('<Escape>', lambda _e: self.destroy())
+        self.bind(ESCAPE_SEQUENCE, lambda _e: self.destroy())
 
         # Posted beside the heading that asked for it; the caller sets the
         # geometry. A click outside dismisses without applying, like a

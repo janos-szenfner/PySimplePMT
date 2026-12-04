@@ -44,6 +44,30 @@ from gantt_app.utils.log import get_logger
 
 logger = get_logger(__name__)
 
+
+CUSTOM_FILTER_PREFIX = 'custom:'
+ACTION_FAILED_DETAIL = ("That action could not be completed. "
+                        "See the Log window for details.")
+
+
+ENTER_SEQUENCE = '<Enter>'
+MENU_ACTION_FAILED_MESSAGE = 'Menu action failed'
+ACTION_FAILED_TITLE = 'Action Failed'
+MS_PROJECT_IMPORT_LABEL = 'MS Project...'
+GAN_IMPORT_LABEL = 'GAN...'
+MERMAID_IMPORT_LABEL = 'Mermaid...'
+XLSX_IMPORT_LABEL = 'XLSX...'
+SAVE_FILTER_LABEL = 'Save Filter'
+ALL_FILES_LABEL = 'All Files'
+IMPORTED_TASKS_MESSAGE = 'Imported %d task(s) from %s'
+NEW_PROJECT_LABEL = 'New Project'
+GANTT_EXPORT_UNAVAILABLE_MESSAGE = 'Gantt chart not available for export'
+PNG_FILES_LABEL = 'PNG Files'
+PNG_FILE_PATTERN = '*.png'
+PDF_FILES_LABEL = 'PDF Files'
+PDF_FILE_PATTERN = '*.pdf'
+MARK_ON_TRACK_LABEL = 'Mark on Track'
+
 #: Toolbar palette. A single standard blue with white text, rather than the
 #: pure #0000FF buttons and dark green menu rows used previously - saturated
 #: primaries read as unfinished and gave poor contrast against the dark menu
@@ -112,7 +136,7 @@ def highlight_on_hover(button, resting_text_color=WIN_MENU_TEXT):
                          text_color=resting_text_color)
 
     button.configure(hover_color=MENU_HIGHLIGHT)
-    button.bind("<Enter>", enter, add="+")
+    button.bind(ENTER_SEQUENCE, enter, add="+")
     button.bind("<Leave>", leave, add="+")
 
     # Kept on the button so the effect can be driven without a pointer:
@@ -534,9 +558,9 @@ class CTkDropdownMenu(ctk.CTkToplevel):
             def make_hover_handler(s_items, r, b):
                 return lambda e: self._on_submenu_hover(s_items, r, b)
             
-            btn.bind("<Enter>", make_hover_handler(submenu_items, row, btn))
-            row.bind("<Enter>", make_hover_handler(submenu_items, row, btn))
-            arrow.bind("<Enter>", make_hover_handler(submenu_items, row, btn))
+            btn.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
+            row.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
+            arrow.bind(ENTER_SEQUENCE, make_hover_handler(submenu_items, row, btn))
 
             self._answer_across_the_row(
                 row, btn, make_submenu_handler(item, submenu_items, row))
@@ -614,11 +638,10 @@ class CTkDropdownMenu(ctk.CTkToplevel):
             try:
                 item["command"](var.get() if var else None)
             except Exception:
-                logger.exception("Menu action failed")
+                logger.exception(MENU_ACTION_FAILED_MESSAGE)
                 messagebox.showerror(
-                    "Action Failed",
-                    "That action could not be completed. "
-                    "See the Log window for details."
+                    ACTION_FAILED_TITLE,
+                    ACTION_FAILED_DETAIL
                 )
         self._close_all_menus()
 
@@ -627,11 +650,10 @@ class CTkDropdownMenu(ctk.CTkToplevel):
             try:
                 item["command"]()
             except Exception:
-                logger.exception("Menu action failed")
+                logger.exception(MENU_ACTION_FAILED_MESSAGE)
                 messagebox.showerror(
-                    "Action Failed",
-                    "That action could not be completed. "
-                    "See the Log window for details."
+                    ACTION_FAILED_TITLE,
+                    ACTION_FAILED_DETAIL
                 )
         self._close_all_menus()
 
@@ -1058,11 +1080,10 @@ class DropdownButton(ctk.CTkButton):
             try:
                 command()
             except Exception:
-                logger.exception("Menu action failed")
+                logger.exception(MENU_ACTION_FAILED_MESSAGE)
                 messagebox.showerror(
-                    "Action Failed",
-                    "That action could not be completed. "
-                    "See the Log window for details."
+                    ACTION_FAILED_TITLE,
+                    ACTION_FAILED_DETAIL
                 )
 
 
@@ -1406,20 +1427,20 @@ class Toolbar(ctk.CTkFrame):
         """
         return {
             'import': [
-                {"label": "MS Project...", "command": self.import_mpp},
-                {"label": "GAN...", "command": self.import_gan},
-                {"label": "Mermaid...", "command": self.import_mermaid},
-                {"label": "XLSX...", "command": self.import_xlsx},
+                {"label": MS_PROJECT_IMPORT_LABEL, "command": self.import_mpp},
+                {"label": GAN_IMPORT_LABEL, "command": self.import_gan},
+                {"label": MERMAID_IMPORT_LABEL, "command": self.import_mermaid},
+                {"label": XLSX_IMPORT_LABEL, "command": self.import_xlsx},
             ],
             'export': [
-                {"label": "GAN...", "command": self.export_gan},
-                {"label": "MS Project...", "command": self.export_msproject},
-                {"label": "Mermaid...", "command": self.export_mermaid},
+                {"label": GAN_IMPORT_LABEL, "command": self.export_gan},
+                {"label": MS_PROJECT_IMPORT_LABEL, "command": self.export_msproject},
+                {"label": MERMAID_IMPORT_LABEL, "command": self.export_mermaid},
                 {"label": "HTML...", "command": self.export_html},
                 {"label": "SVG...", "command": self.export_svg},
                 {"label": "PNG...", "command": self.export_png},
                 {"label": "PDF...", "command": self.export_pdf},
-                {"label": "XLSX...", "command": self.export_xlsx},
+                {"label": XLSX_IMPORT_LABEL, "command": self.export_xlsx},
                 # The two boards export what they are showing: the
                 # dashboard its current panels (or the maximized one),
                 # the timeline its picked style (issues #66, #83).
@@ -1622,20 +1643,20 @@ class Toolbar(ctk.CTkFrame):
                         ]},
                     ]},
                     {"text": "Import", "submenu": [
-                        {"text": "MS Project...", "command": self.import_mpp},
-                        {"text": "GAN...", "command": self.import_gan},
-                        {"text": "Mermaid...", "command": self.import_mermaid},
-                        {"text": "XLSX...", "command": self.import_xlsx},
+                        {"text": MS_PROJECT_IMPORT_LABEL, "command": self.import_mpp},
+                        {"text": GAN_IMPORT_LABEL, "command": self.import_gan},
+                        {"text": MERMAID_IMPORT_LABEL, "command": self.import_mermaid},
+                        {"text": XLSX_IMPORT_LABEL, "command": self.import_xlsx},
                     ]},
                     {"text": "Export", "submenu": [
-                        {"text": "GAN...", "command": self.export_gan},
-                        {"text": "MS Project...", "command": self.export_msproject},
-                        {"text": "Mermaid...", "command": self.export_mermaid},
+                        {"text": GAN_IMPORT_LABEL, "command": self.export_gan},
+                        {"text": MS_PROJECT_IMPORT_LABEL, "command": self.export_msproject},
+                        {"text": MERMAID_IMPORT_LABEL, "command": self.export_mermaid},
                         {"text": "HTML...", "command": self.export_html},
                         {"text": "SVG...", "command": self.export_svg},
                         {"text": "PNG...", "command": self.export_png},
                         {"text": "PDF...", "command": self.export_pdf},
-                        {"text": "XLSX...", "command": self.export_xlsx},
+                        {"text": XLSX_IMPORT_LABEL, "command": self.export_xlsx},
                         {"text": "Dashboard PNG...",
                          "command": self.export_dashboard_png},
                         {"text": "Dashboard PDF...",
@@ -2151,7 +2172,7 @@ class Toolbar(ctk.CTkFrame):
             # with its (Built-in) marks, drawn here too (issue #78).
             items.append({"type": "header", "label": "Custom"})
         for definition in custom:
-            key = f"custom:{definition['name']}"
+            key = f"{CUSTOM_FILTER_PREFIX}{definition['name']}"
             active = "✓ " if self._active_highlight == key else ""
             items.append({"label": f"{active}{definition['name']}",
                           "command": partial(self.apply_highlight, key)})
@@ -2214,8 +2235,8 @@ class Toolbar(ctk.CTkFrame):
             return
 
         label = None
-        if which.startswith('custom:'):
-            name = which[len('custom:'):]
+        if which.startswith(CUSTOM_FILTER_PREFIX):
+            name = which[len(CUSTOM_FILTER_PREFIX):]
             definition = self._find_custom_filter(name)
             if definition is None:
                 return
@@ -2244,11 +2265,11 @@ class Toolbar(ctk.CTkFrame):
 
         The same question apply_highlight asks when a filter is picked and
         refresh_highlight asks on every rebuild: a built-in runs its
-        selector, a 'custom:' name runs its saved definition. None when
+        selector, a CUSTOM_FILTER_PREFIX name runs its saved definition. None when
         the key names nothing - a custom filter deleted while it was on.
         """
-        if which.startswith('custom:'):
-            definition = self._find_custom_filter(which[len('custom:'):])
+        if which.startswith(CUSTOM_FILTER_PREFIX):
+            definition = self._find_custom_filter(which[len(CUSTOM_FILTER_PREFIX):])
             if definition is None:
                 return None
             from gantt_app.views.gridfilter import definition_matching_ids
@@ -2476,8 +2497,8 @@ class Toolbar(ctk.CTkFrame):
         # marks the current one - the row the reader came to manage is the
         # one already on (issue #79).
         active = self._active_highlight
-        if active and active.startswith('custom:'):
-            active = active[len('custom:'):]
+        if active and active.startswith(CUSTOM_FILTER_PREFIX):
+            active = active[len(CUSTOM_FILTER_PREFIX):]
 
         self._more_filters_dialog = MoreFiltersDialog(
             self.winfo_toplevel(), entries,
@@ -2518,7 +2539,7 @@ class Toolbar(ctk.CTkFrame):
         if any(e[0] == key for e in self.HIGHLIGHT_FILTERS):
             self.apply_highlight(key)
         else:
-            self.apply_highlight(f"custom:{key}")
+            self.apply_highlight(f"{CUSTOM_FILTER_PREFIX}{key}")
 
     def _more_filters_edit(self, name: str):
         """
@@ -2580,7 +2601,7 @@ class Toolbar(ctk.CTkFrame):
             task_list = getattr(self, 'task_list', None)
             if task_list is not None:
                 task_list.clear_grid_filters()
-        if self._active_highlight == f"custom:{name}":
+        if self._active_highlight == f"{CUSTOM_FILTER_PREFIX}{name}":
             self.clear_highlight()
         if self.on_project_changed:
             self.on_project_changed()
@@ -2683,14 +2704,14 @@ class Toolbar(ctk.CTkFrame):
             query = (payload.get('query') or '').strip()
             if not query:
                 messagebox.showinfo(
-                    "Save Filter", "The query box is empty - "
+                    SAVE_FILTER_LABEL, "The query box is empty - "
                     "write a filter first.")
                 return
             try:
                 filterlang.parse_query(query)
             except filterlang.QueryError as error:
                 messagebox.showinfo(
-                    "Save Filter",
+                    SAVE_FILTER_LABEL,
                     f"The query does not parse: {error} "
                     f"(position {error.position})")
                 return
@@ -2700,7 +2721,7 @@ class Toolbar(ctk.CTkFrame):
             rules = specs_to_rules(payload.get('specs'), self.project)
             if not rules:
                 messagebox.showinfo(
-                    "Save Filter",
+                    SAVE_FILTER_LABEL,
                     "There is nothing set to save - give a column a rule "
                     "first.")
                 return
@@ -2708,21 +2729,21 @@ class Toolbar(ctk.CTkFrame):
                           'rules': rules}
 
         name = simpledialog.askstring(
-            "Save Filter", "Name for this filter:",
+            SAVE_FILTER_LABEL, "Name for this filter:",
             parent=self._grid_filter_dialog or self.winfo_toplevel())
         if not name or not name.strip():
             return
         name = name.strip()
         if self._find_custom_filter(name) is not None:
             messagebox.showinfo(
-                "Save Filter",
+                SAVE_FILTER_LABEL,
                 f"A filter named '{name}' already exists - "
                 "edit it from More Filters instead.")
             return
         definition['name'] = name
         error = self._save_custom_filter(definition)
         if error:
-            messagebox.showinfo("Save Filter", error,
+            messagebox.showinfo(SAVE_FILTER_LABEL, error,
                                 parent=self._grid_filter_dialog
                                 or self.winfo_toplevel())
             return
@@ -2868,7 +2889,7 @@ class Toolbar(ctk.CTkFrame):
         """
         file_path = filedialog.asksaveasfilename(
             defaultextension=".json",
-            filetypes=[("JSON Files", "*.json"), ("All Files", "*.*")],
+            filetypes=[("JSON Files", "*.json"), (ALL_FILES_LABEL, "*.*")],
             title="Save Project As",
             initialfile=f"{_file_name_for(self.project.name)}.json",
         )
@@ -2911,7 +2932,7 @@ class Toolbar(ctk.CTkFrame):
     def load_project(self):
         """Open a project from a JSON file chosen by the user."""
         file_path = filedialog.askopenfilename(
-            filetypes=[("JSON Files", "*.json"), ("All Files", "*.*")],
+            filetypes=[("JSON Files", "*.json"), (ALL_FILES_LABEL, "*.*")],
             title="Open Project"
         )
 
@@ -2938,7 +2959,7 @@ class Toolbar(ctk.CTkFrame):
             # Replace current project. Native project files already use the
             # app's IDs and carry baseline snapshots keyed by those IDs, so
             # we keep them as-is; imports use their own renumbering path.
-            logger.info("Imported %d task(s) from %s", len(project.tasks), file_path)
+            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
             # Named calendars are a shared library, not a plan's own: the
             # file's customs are adopted into it so a calendar built in any
             # project is offered to every other (issue #92).
@@ -3077,8 +3098,8 @@ class Toolbar(ctk.CTkFrame):
                 return
 
         new_name = tk.simpledialog.askstring(
-            "New Project", "Enter project name:",
-            parent=self.master, initialvalue="New Project"
+            NEW_PROJECT_LABEL, "Enter project name:",
+            parent=self.master, initialvalue=NEW_PROJECT_LABEL
         )
 
         if new_name:
@@ -3092,7 +3113,7 @@ class Toolbar(ctk.CTkFrame):
             # A name typed here counts as the user naming the plan (issue
             # #91); only the untouched placeholder still lets a Save As
             # file name become the project name.
-            if new_name.strip() != "New Project":
+            if new_name.strip() != NEW_PROJECT_LABEL:
                 self.project.name_was_set = True
             self.project.file_path = None
 
@@ -3135,7 +3156,7 @@ class Toolbar(ctk.CTkFrame):
         # Save now writes to a fresh file, not the one just closed.
         self.current_file_path = None
         self._file_name_locked = False
-        self._blank_project("New Project")
+        self._blank_project(NEW_PROJECT_LABEL)
         self.project.file_path = None
 
         self._forget_the_previous_plan()
@@ -3342,7 +3363,7 @@ class Toolbar(ctk.CTkFrame):
         """Import a GanttProject (.gan) file."""
         # Ask for file path
         file_path = filedialog.askopenfilename(
-            filetypes=[("GanttProject Files", "*.gan"), ("All Files", "*.*")],
+            filetypes=[("GanttProject Files", "*.gan"), (ALL_FILES_LABEL, "*.*")],
             title="Import GAN File"
         )
         
@@ -3355,7 +3376,7 @@ class Toolbar(ctk.CTkFrame):
         if project:
             # Replace current project
             project.renumber_task_ids()
-            logger.info("Imported %d task(s) from %s", len(project.tasks), file_path)
+            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
             self._merge_loaded_calendars(project)
             self._take_on_project_fields(project)
 
@@ -3389,7 +3410,7 @@ class Toolbar(ctk.CTkFrame):
             filetypes=[("Microsoft Project Files", "*.xml *.mpp"),
                        ("MS Project XML", "*.xml"),
                        ("MS Project Binary", "*.mpp"),
-                       ("All Files", "*.*")],
+                       (ALL_FILES_LABEL, "*.*")],
             title="Import MS Project File"
         )
 
@@ -3409,7 +3430,7 @@ class Toolbar(ctk.CTkFrame):
         if project:
             # Replace current project
             project.renumber_task_ids()
-            logger.info("Imported %d task(s) from %s", len(project.tasks), file_path)
+            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
             self._merge_loaded_calendars(project)
             self._take_on_project_fields(project)
 
@@ -3433,7 +3454,7 @@ class Toolbar(ctk.CTkFrame):
         """Import a Mermaid (.mmd or .mermaid) file."""
         # Ask for file path
         file_path = filedialog.askopenfilename(
-            filetypes=[("Mermaid Files", "*.mmd;*.mermaid"), ("All Files", "*.*")],
+            filetypes=[("Mermaid Files", "*.mmd;*.mermaid"), (ALL_FILES_LABEL, "*.*")],
             title="Import Mermaid File"
         )
         
@@ -3446,7 +3467,7 @@ class Toolbar(ctk.CTkFrame):
         if project:
             # Replace current project
             project.renumber_task_ids()
-            logger.info("Imported %d task(s) from %s", len(project.tasks), file_path)
+            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
             self._merge_loaded_calendars(project)
             self._take_on_project_fields(project)
 
@@ -3463,7 +3484,7 @@ class Toolbar(ctk.CTkFrame):
         """Import an Excel (.xlsx) project plan."""
         # Ask for file path
         file_path = filedialog.askopenfilename(
-            filetypes=[("Excel Files", "*.xlsx;*.xlsm"), ("All Files", "*.*")],
+            filetypes=[("Excel Files", "*.xlsx;*.xlsm"), (ALL_FILES_LABEL, "*.*")],
             title="Import XLSX File"
         )
 
@@ -3476,7 +3497,7 @@ class Toolbar(ctk.CTkFrame):
         if project:
             # Replace current project
             project.renumber_task_ids()
-            logger.info("Imported %d task(s) from %s", len(project.tasks), file_path)
+            logger.info(IMPORTED_TASKS_MESSAGE, len(project.tasks), file_path)
             self._merge_loaded_calendars(project)
             self._take_on_project_fields(project)
 
@@ -3498,7 +3519,7 @@ class Toolbar(ctk.CTkFrame):
         """Export the current project to a GanttProject (.gan) file."""
         file_path = filedialog.asksaveasfilename(
             defaultextension=".gan",
-            filetypes=[("GanttProject Files", "*.gan"), ("All Files", "*.*")],
+            filetypes=[("GanttProject Files", "*.gan"), (ALL_FILES_LABEL, "*.*")],
             title="Export Project to GAN"
         )
 
@@ -3531,7 +3552,7 @@ class Toolbar(ctk.CTkFrame):
         """
         file_path = filedialog.asksaveasfilename(
             defaultextension=".xml",
-            filetypes=[("MS Project XML Files", "*.xml"), ("All Files", "*.*")],
+            filetypes=[("MS Project XML Files", "*.xml"), (ALL_FILES_LABEL, "*.*")],
             title="Export Project to MS Project XML"
         )
 
@@ -3567,7 +3588,7 @@ class Toolbar(ctk.CTkFrame):
         """Export the Gantt chart to a scalable SVG file."""
         file_path = filedialog.asksaveasfilename(
             defaultextension=".svg",
-            filetypes=[("SVG Files", "*.svg"), ("All Files", "*.*")],
+            filetypes=[("SVG Files", "*.svg"), (ALL_FILES_LABEL, "*.*")],
             title="Export Gantt Chart to SVG"
         )
 
@@ -3591,13 +3612,13 @@ class Toolbar(ctk.CTkFrame):
     def export_png(self):
         """Export the Gantt chart to a PNG file."""
         if self.gantt_chart is None:
-            messagebox.showerror("Error", "Gantt chart not available for export")
+            messagebox.showerror("Error", GANTT_EXPORT_UNAVAILABLE_MESSAGE)
             return
         
         # Ask for file path
         file_path = filedialog.asksaveasfilename(
             defaultextension=".png",
-            filetypes=[("PNG Files", "*.png"), ("All Files", "*.*")],
+            filetypes=[(PNG_FILES_LABEL, PNG_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             title="Export Gantt Chart to PNG"
         )
         
@@ -3614,13 +3635,13 @@ class Toolbar(ctk.CTkFrame):
     def export_pdf(self):
         """Export the Gantt chart to a PDF file."""
         if self.gantt_chart is None:
-            messagebox.showerror("Error", "Gantt chart not available for export")
+            messagebox.showerror("Error", GANTT_EXPORT_UNAVAILABLE_MESSAGE)
             return
         
         # Ask for file path
         file_path = filedialog.asksaveasfilename(
             defaultextension=".pdf",
-            filetypes=[("PDF Files", "*.pdf"), ("All Files", "*.*")],
+            filetypes=[(PDF_FILES_LABEL, PDF_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             title="Export Gantt Chart to PDF"
         )
         
@@ -3670,12 +3691,12 @@ class Toolbar(ctk.CTkFrame):
     def export_html(self):
         """Export the Gantt chart to a standalone interactive HTML file."""
         if self.gantt_chart is None:
-            messagebox.showerror("Error", "Gantt chart not available for export")
+            messagebox.showerror("Error", GANTT_EXPORT_UNAVAILABLE_MESSAGE)
             return
 
         file_path = filedialog.asksaveasfilename(
             defaultextension=".html",
-            filetypes=[("HTML Files", "*.html"), ("All Files", "*.*")],
+            filetypes=[("HTML Files", "*.html"), (ALL_FILES_LABEL, "*.*")],
             title="Export Gantt Chart to HTML"
         )
 
@@ -3705,7 +3726,7 @@ class Toolbar(ctk.CTkFrame):
         # Ask for file path
         file_path = filedialog.asksaveasfilename(
             defaultextension=".xlsx",
-            filetypes=[("Excel Files", "*.xlsx"), ("All Files", "*.*")],
+            filetypes=[("Excel Files", "*.xlsx"), (ALL_FILES_LABEL, "*.*")],
             title="Export Project to XLSX"
         )
         
@@ -3788,7 +3809,7 @@ class Toolbar(ctk.CTkFrame):
         enabled, maximized, _style = self._board_choices()
         self._export_board(
             "dashboard", ".png",
-            [("PNG Files", "*.png"), ("All Files", "*.*")],
+            [(PNG_FILES_LABEL, PNG_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             export_dashboard_to_png, enabled, maximized)
 
     def export_dashboard_pdf(self):
@@ -3797,7 +3818,7 @@ class Toolbar(ctk.CTkFrame):
         enabled, maximized, _style = self._board_choices()
         self._export_board(
             "dashboard", ".pdf",
-            [("PDF Files", "*.pdf"), ("All Files", "*.*")],
+            [(PDF_FILES_LABEL, PDF_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             export_dashboard_to_pdf, enabled, maximized)
 
     def export_timeline_png(self):
@@ -3806,7 +3827,7 @@ class Toolbar(ctk.CTkFrame):
         _enabled, _maximized, style = self._board_choices()
         self._export_board(
             "timeline", ".png",
-            [("PNG Files", "*.png"), ("All Files", "*.*")],
+            [(PNG_FILES_LABEL, PNG_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             export_timeline_to_png, style)
 
     def export_timeline_pdf(self):
@@ -3815,7 +3836,7 @@ class Toolbar(ctk.CTkFrame):
         _enabled, _maximized, style = self._board_choices()
         self._export_board(
             "timeline", ".pdf",
-            [("PDF Files", "*.pdf"), ("All Files", "*.*")],
+            [(PDF_FILES_LABEL, PDF_FILE_PATTERN), (ALL_FILES_LABEL, "*.*")],
             export_timeline_to_pdf, style)
 
     def set_gantt_chart(self, gantt_chart):
@@ -4903,7 +4924,7 @@ class Toolbar(ctk.CTkFrame):
         """
         from gantt_app.views.progressgroup import SCOPE_PROJECT
 
-        if self._off_task_view("Mark on Track"):
+        if self._off_task_view(MARK_ON_TRACK_LABEL):
             return
         status_date = self.project.status_date or datetime.now()
 
@@ -4915,7 +4936,7 @@ class Toolbar(ctk.CTkFrame):
 
         if not targets:
             messagebox.showinfo(
-                "Mark on Track",
+                MARK_ON_TRACK_LABEL,
                 "There is no work to mark. Select some tasks, or press "
                 "the Project button beside the Selected one.")
             return
@@ -4932,7 +4953,7 @@ class Toolbar(ctk.CTkFrame):
 
         if not updates:
             messagebox.showinfo(
-                "Mark on Track",
+                MARK_ON_TRACK_LABEL,
                 f"Nothing is behind where {status_date:%d %b %Y} says it "
                 f"should be."
                 + (f"\n\n{ahead} row(s) are further along than that, and "

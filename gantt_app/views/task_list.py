@@ -45,6 +45,24 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+GANTT_TREEVIEW_STYLE = 'Gantt.Treeview'
+BASELINE_START_COLUMN = 'Baseline Start'
+START_VARIANCE_COLUMN = 'Start Variance'
+BASELINE_FINISH_COLUMN = 'Baseline Finish'
+FINISH_VARIANCE_COLUMN = 'Finish Variance'
+BASELINE_DURATION_COLUMN = 'Baseline Duration'
+DURATION_VARIANCE_COLUMN = 'Duration Variance'
+BASELINE_WORK_COLUMN = 'Baseline Work'
+WORK_VARIANCE_COLUMN = 'Work Variance'
+BASELINE_COST_COLUMN = 'Baseline Cost'
+COST_VARIANCE_COLUMN = 'Cost Variance'
+TASK_CALENDAR_COLUMN = 'Task Calendar'
+TASK_NAME_COLUMN = 'Task Name'
+TREEVIEW_OPEN_SEQUENCE = '<<TreeviewOpen>>'
+TREEVIEW_CLOSE_SEQUENCE = '<<TreeviewClose>>'
+ID_GUTTER_TREEVIEW_STYLE = 'IdGutter.Treeview'
+
+
 #: What paste_tasks is given by a caller with no row in mind, meaning "use
 #: whichever row the cursor is on".
 #:
@@ -136,9 +154,9 @@ class DragDropTaskList(ctk.CTkFrame):
         re-resolves the named 'Gantt.Treeview' colours when the application
         appearance changes.
         """
-        theme.style_treeview('Gantt.Treeview', row_height=self.GRID_ROW_HEIGHT)
-        ttk.Style(self.tree).configure('Gantt.Treeview', indent=24)
-        self.tree.configure(style='Gantt.Treeview')
+        theme.style_treeview(GANTT_TREEVIEW_STYLE, row_height=self.GRID_ROW_HEIGHT)
+        ttk.Style(self.tree).configure(GANTT_TREEVIEW_STYLE, indent=24)
+        self.tree.configure(style=GANTT_TREEVIEW_STYLE)
         logger.debug("Applied 24px hierarchy indentation to the task tree")
         # The fixed "No" gutter re-greys for the new appearance too.
         if getattr(self, 'id_tree', None) is not None:
@@ -597,10 +615,10 @@ class DragDropTaskList(ctk.CTkFrame):
         self.tree = ttk.Treeview(tree_frame, columns=(
             'Alert', 'Label', 'Type', 'Status', 'Duration', 'Start', 'End',
             'Progress', 'Dependencies', 'Milestone', 'Outline',
-            'Baseline Start', 'Start Variance', 'Baseline Finish',
-            'Finish Variance', 'Baseline Duration', 'Duration Variance',
-            'Baseline Work', 'Work Variance', 'Baseline Cost', 'Cost Variance',
-            'Resources', 'Task Calendar',
+            BASELINE_START_COLUMN, START_VARIANCE_COLUMN, BASELINE_FINISH_COLUMN,
+            FINISH_VARIANCE_COLUMN, BASELINE_DURATION_COLUMN, DURATION_VARIANCE_COLUMN,
+            BASELINE_WORK_COLUMN, WORK_VARIANCE_COLUMN, BASELINE_COST_COLUMN, COST_VARIANCE_COLUMN,
+            'Resources', TASK_CALENDAR_COLUMN,
         ), show='tree headings')
 
         # Configure columns.
@@ -611,7 +629,7 @@ class DragDropTaskList(ctk.CTkFrame):
         # other column sits flush left however deep the task is - the plan
         # was nested and looked flat, with the whole hierarchy expressed in
         # 34 pixels of empty space nobody could see.
-        self.tree.heading('#0', text='Task Name', anchor=tk.W)
+        self.tree.heading('#0', text=TASK_NAME_COLUMN, anchor=tk.W)
         self.tree.heading('Alert', text='Alert', anchor=tk.CENTER)
         self.tree.heading('Label', text='Label', anchor=tk.W)
         self.tree.heading('Type', text='Type', anchor=tk.W)
@@ -623,25 +641,25 @@ class DragDropTaskList(ctk.CTkFrame):
         self.tree.heading('Dependencies', text='Dependencies', anchor=tk.W)
         self.tree.heading('Milestone', text='Milestone', anchor=tk.W)
         self.tree.heading('Outline', text='Outline Level', anchor=tk.W)
-        self.tree.heading('Baseline Start', text='Baseline Start', anchor=tk.W)
-        self.tree.heading('Start Variance', text='Start Var', anchor=tk.W)
-        self.tree.heading('Baseline Finish', text='Baseline Finish', anchor=tk.W)
-        self.tree.heading('Finish Variance', text='Finish Var', anchor=tk.W)
-        self.tree.heading('Baseline Duration', text='Base Duration', anchor=tk.W)
-        self.tree.heading('Duration Variance', text='Dur Var', anchor=tk.W)
-        self.tree.heading('Baseline Work', text='Base Work', anchor=tk.W)
-        self.tree.heading('Work Variance', text='Work Var', anchor=tk.W)
-        self.tree.heading('Baseline Cost', text='Base Cost', anchor=tk.W)
-        self.tree.heading('Cost Variance', text='Cost Var', anchor=tk.W)
+        self.tree.heading(BASELINE_START_COLUMN, text=BASELINE_START_COLUMN, anchor=tk.W)
+        self.tree.heading(START_VARIANCE_COLUMN, text='Start Var', anchor=tk.W)
+        self.tree.heading(BASELINE_FINISH_COLUMN, text=BASELINE_FINISH_COLUMN, anchor=tk.W)
+        self.tree.heading(FINISH_VARIANCE_COLUMN, text='Finish Var', anchor=tk.W)
+        self.tree.heading(BASELINE_DURATION_COLUMN, text='Base Duration', anchor=tk.W)
+        self.tree.heading(DURATION_VARIANCE_COLUMN, text='Dur Var', anchor=tk.W)
+        self.tree.heading(BASELINE_WORK_COLUMN, text='Base Work', anchor=tk.W)
+        self.tree.heading(WORK_VARIANCE_COLUMN, text='Work Var', anchor=tk.W)
+        self.tree.heading(BASELINE_COST_COLUMN, text='Base Cost', anchor=tk.W)
+        self.tree.heading(COST_VARIANCE_COLUMN, text='Cost Var', anchor=tk.W)
         self.tree.heading('Resources', text='Resource', anchor=tk.W)
-        self.tree.heading('Task Calendar', text='Task Calendar', anchor=tk.W)
+        self.tree.heading(TASK_CALENDAR_COLUMN, text=TASK_CALENDAR_COLUMN, anchor=tk.W)
 
         #: The base text of each heading, kept so a sort or the autofilter
         #: can recompose it - the arrow a sorted column wears and the ▾
         #: AutoFilter adds are suffixes on this text, not the text itself.
         #: The tree column is reached as 'Task Name' for sorting and
         #: filtering, its name everywhere else in the grid.
-        self._heading_labels = {'#0': 'Task Name'}
+        self._heading_labels = {'#0': TASK_NAME_COLUMN}
         for _column in self.tree['columns']:
             self._heading_labels[_column] = self.tree.heading(
                 _column, 'text')
@@ -678,18 +696,18 @@ class DragDropTaskList(ctk.CTkFrame):
         self.tree.column('Dependencies', width=150, minwidth=80, stretch=False)
         self.tree.column('Milestone', width=80, minwidth=60, stretch=False)
         self.tree.column('Outline', width=95, minwidth=60, stretch=False)
-        self.tree.column('Baseline Start', width=100, minwidth=80, stretch=False)
-        self.tree.column('Start Variance', width=80, minwidth=60, stretch=False)
-        self.tree.column('Baseline Finish', width=100, minwidth=80, stretch=False)
-        self.tree.column('Finish Variance', width=80, minwidth=60, stretch=False)
-        self.tree.column('Baseline Duration', width=95, minwidth=60, stretch=False)
-        self.tree.column('Duration Variance', width=80, minwidth=60, stretch=False)
-        self.tree.column('Baseline Work', width=85, minwidth=60, stretch=False)
-        self.tree.column('Work Variance', width=80, minwidth=60, stretch=False)
-        self.tree.column('Baseline Cost', width=85, minwidth=60, stretch=False)
-        self.tree.column('Cost Variance', width=80, minwidth=60, stretch=False)
+        self.tree.column(BASELINE_START_COLUMN, width=100, minwidth=80, stretch=False)
+        self.tree.column(START_VARIANCE_COLUMN, width=80, minwidth=60, stretch=False)
+        self.tree.column(BASELINE_FINISH_COLUMN, width=100, minwidth=80, stretch=False)
+        self.tree.column(FINISH_VARIANCE_COLUMN, width=80, minwidth=60, stretch=False)
+        self.tree.column(BASELINE_DURATION_COLUMN, width=95, minwidth=60, stretch=False)
+        self.tree.column(DURATION_VARIANCE_COLUMN, width=80, minwidth=60, stretch=False)
+        self.tree.column(BASELINE_WORK_COLUMN, width=85, minwidth=60, stretch=False)
+        self.tree.column(WORK_VARIANCE_COLUMN, width=80, minwidth=60, stretch=False)
+        self.tree.column(BASELINE_COST_COLUMN, width=85, minwidth=60, stretch=False)
+        self.tree.column(COST_VARIANCE_COLUMN, width=80, minwidth=60, stretch=False)
         self.tree.column('Resources', width=110, minwidth=80, stretch=False)
-        self.tree.column('Task Calendar', width=110, minwidth=80, stretch=False)
+        self.tree.column(TASK_CALENDAR_COLUMN, width=110, minwidth=80, stretch=False)
         
         vsb = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=self.tree.yview)
         hsb = ttk.Scrollbar(tree_frame, orient=tk.HORIZONTAL, command=self.tree.xview)
@@ -734,7 +752,7 @@ class DragDropTaskList(ctk.CTkFrame):
         # Store reference to tree_frame for DnD
         self.tree_frame = tree_frame
 
-        self.tree.configure(style='Gantt.Treeview')
+        self.tree.configure(style=GANTT_TREEVIEW_STYLE)
 
         self._apply_row_tag_colours()
         
@@ -742,17 +760,17 @@ class DragDropTaskList(ctk.CTkFrame):
         # chart beside the list draws from - and which numbers the gutter
         # shows. The gutter is refreshed after idle so the tree's open state
         # has settled before its visible rows are read.
-        self.tree.bind('<<TreeviewOpen>>', self._tell_row_watchers, add='+')
-        self.tree.bind('<<TreeviewClose>>', self._tell_row_watchers, add='+')
-        self.tree.bind('<<TreeviewOpen>>',
+        self.tree.bind(TREEVIEW_OPEN_SEQUENCE, self._tell_row_watchers, add='+')
+        self.tree.bind(TREEVIEW_CLOSE_SEQUENCE, self._tell_row_watchers, add='+')
+        self.tree.bind(TREEVIEW_OPEN_SEQUENCE,
                        lambda _e: self.after_idle(self._refresh_id_gutter),
                        add='+')
-        self.tree.bind('<<TreeviewClose>>',
+        self.tree.bind(TREEVIEW_CLOSE_SEQUENCE,
                        lambda _e: self.after_idle(self._refresh_id_gutter),
                        add='+')
-        self.tree.bind('<<TreeviewOpen>>',
+        self.tree.bind(TREEVIEW_OPEN_SEQUENCE,
                        lambda _e: self._log_fold(True), add='+')
-        self.tree.bind('<<TreeviewClose>>',
+        self.tree.bind(TREEVIEW_CLOSE_SEQUENCE,
                        lambda _e: self._log_fold(False), add='+')
 
         # Bind events
@@ -2032,18 +2050,18 @@ class DragDropTaskList(ctk.CTkFrame):
         not type in; the selection colour is greyed too, so clicking it never
         looks like an edit.
         """
-        theme.style_treeview('IdGutter.Treeview',
+        theme.style_treeview(ID_GUTTER_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
         style = ttk.Style()
         grey = theme.now(theme.FIELD_BG_DISABLED)
         muted = theme.now(theme.MUTED_TEXT)
-        style.configure('IdGutter.Treeview', background=grey,
+        style.configure(ID_GUTTER_TREEVIEW_STYLE, background=grey,
                         fieldbackground=grey, foreground=muted, indent=0)
-        style.map('IdGutter.Treeview',
+        style.map(ID_GUTTER_TREEVIEW_STYLE,
                   background=[('selected', grey)],
                   foreground=[('selected', muted)])
         if getattr(self, 'id_tree', None) is not None:
-            self.id_tree.configure(style='IdGutter.Treeview')
+            self.id_tree.configure(style=ID_GUTTER_TREEVIEW_STYLE)
 
     def _gutter_wheel(self, event):
         """Route a wheel roll over the gutter to the list it sits beside."""
@@ -2494,10 +2512,10 @@ class DragDropTaskList(ctk.CTkFrame):
     #: The columns that only mean anything while a baseline is being
     #: compared; they leave with it whatever the visibility setting says.
     BASELINE_COLUMNS = (
-        'Baseline Start', 'Start Variance', 'Baseline Finish',
-        'Finish Variance', 'Baseline Duration', 'Duration Variance',
-        'Baseline Work', 'Work Variance', 'Baseline Cost',
-        'Cost Variance',
+        BASELINE_START_COLUMN, START_VARIANCE_COLUMN, BASELINE_FINISH_COLUMN,
+        FINISH_VARIANCE_COLUMN, BASELINE_DURATION_COLUMN, DURATION_VARIANCE_COLUMN,
+        BASELINE_WORK_COLUMN, WORK_VARIANCE_COLUMN, BASELINE_COST_COLUMN,
+        COST_VARIANCE_COLUMN,
     )
 
     def _apply_column_visibility(self):
@@ -4153,11 +4171,11 @@ class DragDropTaskList(ctk.CTkFrame):
 
     def _sort_column_name(self, column_id: str) -> str:
         """The name a heading answers to; the tree column is Task Name."""
-        return 'Task Name' if column_id == '#0' else column_id
+        return TASK_NAME_COLUMN if column_id == '#0' else column_id
 
     def _sortable_columns(self) -> list:
         """Every column a sort may name, Task Name first, in grid order."""
-        return ['Task Name'] + [
+        return [TASK_NAME_COLUMN] + [
             self._sort_column_name(c) for c in self.tree['columns']]
 
     def _heading_pressed(self, column_id):

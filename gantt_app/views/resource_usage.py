@@ -58,6 +58,13 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+TREE_HEADINGS_LAYOUT = 'tree headings'
+RESOURCE_USAGE_TREEVIEW_STYLE = 'ResourceUsage.Treeview'
+ID_GUTTER_TREEVIEW_STYLE = 'IdGutter.Treeview'
+UNNAMED_RESOURCE_LABEL = '(unnamed)'
+DELIVERABLES_TREEVIEW_STYLE = 'Deliverables.Treeview'
+
+
 #: The mark box drawn in the gutter: not marked, marked.
 MARK_NONE = '[ ]'
 MARK_SET = '[x]'
@@ -173,7 +180,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
         grid_frame.grid_columnconfigure(1, weight=1)
 
         self.id_tree = ttk.Treeview(
-            grid_frame, columns=(), show='tree headings',
+            grid_frame, columns=(), show=TREE_HEADINGS_LAYOUT,
             selectmode='none', takefocus=0)
         self.id_tree.heading('#0', text='No', anchor=tk.W)
         self.id_tree.column('#0', width=72, minwidth=56, stretch=False,
@@ -183,7 +190,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
             self.id_tree.bind(seq, self._gutter_wheel)
 
         self.tree = ttk.Treeview(
-            grid_frame, columns=self.COLUMNS, show='tree headings')
+            grid_frame, columns=self.COLUMNS, show=TREE_HEADINGS_LAYOUT)
         self.tree.heading('#0', text='Name', anchor=tk.W,
                           command=lambda: self._heading_clicked('#0'))
         for name in self.COLUMNS:
@@ -226,10 +233,10 @@ class ResourceUsageGrid(ctk.CTkFrame):
 
     def _apply_grid_style(self) -> None:
         """Colour the grid for the appearance now in force."""
-        theme.style_treeview('ResourceUsage.Treeview',
+        theme.style_treeview(RESOURCE_USAGE_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
-        ttk.Style().configure('ResourceUsage.Treeview', indent=24)
-        self.tree.configure(style='ResourceUsage.Treeview')
+        ttk.Style().configure(RESOURCE_USAGE_TREEVIEW_STYLE, indent=24)
+        self.tree.configure(style=RESOURCE_USAGE_TREEVIEW_STYLE)
         self._apply_gutter_style()
         self._apply_row_tag_colours()
 
@@ -260,17 +267,17 @@ class ResourceUsageGrid(ctk.CTkFrame):
 
     def _apply_gutter_style(self) -> None:
         """Grey the fixed gutter, the same shade the task list's wears."""
-        theme.style_treeview('IdGutter.Treeview',
+        theme.style_treeview(ID_GUTTER_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
         style = ttk.Style()
         grey = theme.now(theme.FIELD_BG_DISABLED)
         muted = theme.now(theme.MUTED_TEXT)
-        style.configure('IdGutter.Treeview', background=grey,
+        style.configure(ID_GUTTER_TREEVIEW_STYLE, background=grey,
                         fieldbackground=grey, foreground=muted, indent=0)
-        style.map('IdGutter.Treeview',
+        style.map(ID_GUTTER_TREEVIEW_STYLE,
                   background=[('selected', grey)],
                   foreground=[('selected', muted)])
-        self.id_tree.configure(style='IdGutter.Treeview')
+        self.id_tree.configure(style=ID_GUTTER_TREEVIEW_STYLE)
 
     # ------------------------------------------------------------------
     # The view contract - what main.py asks of every pane
@@ -366,7 +373,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
 
                 item_id = self.tree.insert(
                     '', tk.END, iid=f'{prefix}:{entity.id}',
-                    text=entity.name or '(unnamed)', open=True,
+                    text=entity.name or UNNAMED_RESOURCE_LABEL, open=True,
                     values=self._row_values(entity, type_label))
 
                 if is_team:
@@ -377,7 +384,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
                         alias_id = self._alias_id(entity.id, member.id)
                         self.tree.insert(
                             item_id, tk.END, iid=alias_id, open=True,
-                            text=member.name or '(unnamed)',
+                            text=member.name or UNNAMED_RESOURCE_LABEL,
                             values=self._alias_row_values(member, entity))
                         self._insert_task_rows(alias_id, member.id)
                 self._insert_task_rows(item_id, entity.id)
@@ -602,7 +609,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
                 self.tree.insert(
                     parent_item, tk.END,
                     iid=self._task_row_id(parent_item, task.id, index),
-                    text=task.name or '(unnamed)', open=True,
+                    text=task.name or UNNAMED_RESOURCE_LABEL, open=True,
                     values=self._task_row_values(task, assignment,
                                                  entity))
 
@@ -1040,11 +1047,11 @@ class ResourceUsageGrid(ctk.CTkFrame):
 
         tree = ttk.Treeview(
             tree_frame, columns=('Sel', 'No', 'Type', 'Progress'),
-            show='tree headings', selectmode='browse')
-        theme.style_treeview('Deliverables.Treeview',
+            show=TREE_HEADINGS_LAYOUT, selectmode='browse')
+        theme.style_treeview(DELIVERABLES_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
-        ttk.Style().configure('Deliverables.Treeview', indent=24)
-        tree.configure(style='Deliverables.Treeview')
+        ttk.Style().configure(DELIVERABLES_TREEVIEW_STYLE, indent=24)
+        tree.configure(style=DELIVERABLES_TREEVIEW_STYLE)
         tree.heading('#0', text='Task', anchor=tk.W)
         tree.heading('Sel', text='', anchor=tk.CENTER)
         tree.heading('No', text='No', anchor=tk.W)
@@ -1109,7 +1116,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
                     tags.append('parent')
                 tree.insert(
                     parent, tk.END, iid=task.id, open=True,
-                    text=task.name or '(unnamed)', tags=tuple(tags),
+                    text=task.name or UNNAMED_RESOURCE_LABEL, tags=tuple(tags),
                     values=(
                         mark(task.id),
                         str(numbers.get(task.id, '')),
@@ -1406,7 +1413,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
                     if task is None:
                         continue
                     remove_menu.add_command(
-                        label=f"☑ {task.name or '(unnamed)'}",
+                        label=f"☑ {task.name or UNNAMED_RESOURCE_LABEL}",
                         command=lambda t=task: self._unassign_entity(
                             entity.id, t.id))
                 menu.add_cascade(label='Remove Task', menu=remove_menu)

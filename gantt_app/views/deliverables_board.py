@@ -58,6 +58,15 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+DUE_DATE_LABEL = 'Due Date'
+TREE_HEADINGS_LAYOUT = 'tree headings'
+DELIVERABLES_TREEVIEW_STYLE = 'Deliverables.Treeview'
+ID_GUTTER_TREEVIEW_STYLE = 'IdGutter.Treeview'
+SET_PRIORITY_LABEL = 'Set Priority'
+SET_STATUS_LABEL = 'Set Status'
+NEW_DELIVERABLE_LABEL = 'New Deliverable'
+
+
 #: The mark box drawn in the gutter: not marked, marked, partially marked.
 MARK_NONE = '[ ]'
 MARK_SET = '[x]'
@@ -121,12 +130,12 @@ class DeliverablesBoard(ctk.CTkFrame):
 
     #: The data columns, in display order. The name is the tree column (#0),
     #: which is what draws the indentation and the expander.
-    COLUMNS = ('Status', 'Responsible', 'Tasks', 'Due Date', 'Priority',
+    COLUMNS = ('Status', 'Responsible', 'Tasks', DUE_DATE_LABEL, 'Priority',
                'Tags', 'Weight', 'Progress')
 
     COLUMN_WIDTHS = {
         '#0': 300, 'Status': 100, 'Responsible': 110, 'Tasks': 170,
-        'Due Date': 100, 'Priority': 90, 'Tags': 140, 'Weight': 70,
+        DUE_DATE_LABEL: 100, 'Priority': 90, 'Tags': 140, 'Weight': 70,
         'Progress': 120,
     }
 
@@ -234,7 +243,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         grid_frame.grid_columnconfigure(1, weight=1)
 
         self.id_tree = ttk.Treeview(
-            grid_frame, columns=(), show='tree headings',
+            grid_frame, columns=(), show=TREE_HEADINGS_LAYOUT,
             selectmode='none', takefocus=0)
         self.id_tree.heading('#0', text='No', anchor=tk.W)
         self.id_tree.column('#0', width=72, minwidth=56, stretch=False,
@@ -244,7 +253,7 @@ class DeliverablesBoard(ctk.CTkFrame):
             self.id_tree.bind(seq, self._gutter_wheel)
 
         self.tree = ttk.Treeview(
-            grid_frame, columns=self.COLUMNS, show='tree headings')
+            grid_frame, columns=self.COLUMNS, show=TREE_HEADINGS_LAYOUT)
         self.tree.heading('#0', text='Name', anchor=tk.W,
                           command=lambda: self._heading_clicked('#0'))
         for name in self.COLUMNS:
@@ -290,10 +299,10 @@ class DeliverablesBoard(ctk.CTkFrame):
 
     def _apply_grid_style(self) -> None:
         """Colour the grid for the appearance now in force."""
-        theme.style_treeview('Deliverables.Treeview',
+        theme.style_treeview(DELIVERABLES_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
-        ttk.Style().configure('Deliverables.Treeview', indent=24)
-        self.tree.configure(style='Deliverables.Treeview')
+        ttk.Style().configure(DELIVERABLES_TREEVIEW_STYLE, indent=24)
+        self.tree.configure(style=DELIVERABLES_TREEVIEW_STYLE)
         self._apply_gutter_style()
         self._apply_row_tag_colours()
 
@@ -324,17 +333,17 @@ class DeliverablesBoard(ctk.CTkFrame):
 
     def _apply_gutter_style(self) -> None:
         """Grey the fixed gutter, the same shade the task list's wears."""
-        theme.style_treeview('IdGutter.Treeview',
+        theme.style_treeview(ID_GUTTER_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
         style = ttk.Style()
         grey = theme.now(theme.FIELD_BG_DISABLED)
         muted = theme.now(theme.MUTED_TEXT)
-        style.configure('IdGutter.Treeview', background=grey,
+        style.configure(ID_GUTTER_TREEVIEW_STYLE, background=grey,
                         fieldbackground=grey, foreground=muted, indent=0)
-        style.map('IdGutter.Treeview',
+        style.map(ID_GUTTER_TREEVIEW_STYLE,
                   background=[('selected', grey)],
                   foreground=[('selected', muted)])
-        self.id_tree.configure(style='IdGutter.Treeview')
+        self.id_tree.configure(style=ID_GUTTER_TREEVIEW_STYLE)
 
     # ------------------------------------------------------------------
     # The view contract - what main.py asks of every pane
@@ -862,7 +871,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         current = {
             '#0': deliverable.name,
             'Responsible': ', '.join(deliverable.assignees),
-            'Due Date': (deliverable.due_date.strftime(DATE_FORMAT)
+            DUE_DATE_LABEL: (deliverable.due_date.strftime(DATE_FORMAT)
                          if deliverable.due_date else ''),
             'Tags': ', '.join(deliverable.tags),
             'Weight': '%g' % deliverable.weight,
@@ -934,7 +943,7 @@ class DeliverablesBoard(ctk.CTkFrame):
                      if part.strip()]
             self._write(deliverable_id, {'assignees': names},
                         'Set Responsible')
-        elif column == 'Due Date':
+        elif column == DUE_DATE_LABEL:
             if not text:
                 due = None
             else:
@@ -989,7 +998,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         self._open_choice_menu(
             item, 'Priority', PRIORITY_MENU_ORDER,
             lambda value: self._write(item, {'priority': value},
-                                      'Set Priority'))
+                                      SET_PRIORITY_LABEL))
 
     def _open_assignee_menu(self, item: str) -> None:
         """
@@ -1163,7 +1172,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         if self.project_tracker:
             self.project_tracker.run_deliverable_as_command(
-                apply, 'Set Status')
+                apply, SET_STATUS_LABEL)
         else:
             apply()
         self.refresh()
@@ -1186,7 +1195,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         def apply() -> bool:
             deliverable = Deliverable.create(
-                name='New Deliverable', parent_id=parent_id,
+                name=NEW_DELIVERABLE_LABEL, parent_id=parent_id,
                 deliverable_id=new_id)
             self.project.add_deliverable(deliverable)
             if anchor_id:
@@ -1195,7 +1204,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         if self.project_tracker:
             self.project_tracker.run_deliverable_as_command(
-                apply, 'New Deliverable')
+                apply, NEW_DELIVERABLE_LABEL)
         else:
             apply()
 
@@ -1785,7 +1794,7 @@ class DeliverablesBoard(ctk.CTkFrame):
             return lambda d: order.get(d.status, 0)
         if column == 'Responsible':
             return lambda d: ', '.join(d.assignees).lower()
-        if column == 'Due Date':
+        if column == DUE_DATE_LABEL:
             # Rows without a date sort after dated ones either way round.
             return lambda d: (d.due_date is None,
                               d.due_date or datetime.max)
@@ -1864,7 +1873,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         menu.add_separator()
 
         menu.add_command(
-            label='New Deliverable',
+            label=NEW_DELIVERABLE_LABEL,
             command=lambda: self.create_deliverable(None))
         menu.add_command(
             label='New Sub-deliverable',
@@ -1932,7 +1941,7 @@ class DeliverablesBoard(ctk.CTkFrame):
             status_menu.add_command(
                 label=status,
                 command=lambda s=status: self._bulk_set_status(chosen, s))
-        menu.add_cascade(label='Set Status', menu=status_menu,
+        menu.add_cascade(label=SET_STATUS_LABEL, menu=status_menu,
                          state=(tk.NORMAL if chosen else tk.DISABLED))
 
         priority_menu = tk.Menu(menu, tearoff=0)
@@ -1940,8 +1949,8 @@ class DeliverablesBoard(ctk.CTkFrame):
             priority_menu.add_command(
                 label=priority,
                 command=lambda p=priority: self._bulk_write(
-                    chosen, 'priority', p, 'Set Priority'))
-        menu.add_cascade(label='Set Priority', menu=priority_menu,
+                    chosen, 'priority', p, SET_PRIORITY_LABEL))
+        menu.add_cascade(label=SET_PRIORITY_LABEL, menu=priority_menu,
                          state=(tk.NORMAL if chosen else tk.DISABLED))
 
         export_menu = tk.Menu(menu, tearoff=0)
@@ -1994,7 +2003,7 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         if self.project_tracker:
             self.project_tracker.run_deliverable_as_command(
-                apply, 'Set Status')
+                apply, SET_STATUS_LABEL)
         else:
             apply()
         self.refresh()
@@ -2082,11 +2091,11 @@ class DeliverablesBoard(ctk.CTkFrame):
 
         tree = ttk.Treeview(
             tree_frame, columns=('Sel', 'No', 'Type', 'Progress'),
-            show='tree headings', selectmode='extended')
-        theme.style_treeview('Deliverables.Treeview',
+            show=TREE_HEADINGS_LAYOUT, selectmode='extended')
+        theme.style_treeview(DELIVERABLES_TREEVIEW_STYLE,
                              row_height=self.GRID_ROW_HEIGHT)
-        ttk.Style().configure('Deliverables.Treeview', indent=24)
-        tree.configure(style='Deliverables.Treeview')
+        ttk.Style().configure(DELIVERABLES_TREEVIEW_STYLE, indent=24)
+        tree.configure(style=DELIVERABLES_TREEVIEW_STYLE)
         tree.heading('#0', text='Task', anchor=tk.W)
         tree.heading('Sel', text='', anchor=tk.CENTER)
         tree.heading('No', text='No', anchor=tk.W)
@@ -2425,7 +2434,7 @@ class DeliverablesBoard(ctk.CTkFrame):
         owner_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         owner_entry.insert(0, ', '.join(deliverable.assignees))
 
-        due_row = row('Due Date')
+        due_row = row(DUE_DATE_LABEL)
         due_entry = ctk.CTkEntry(due_row, width=120)
         due_entry.pack(side=tk.LEFT)
         due_entry.insert(0, due_text)
@@ -2627,7 +2636,7 @@ class DeliverablesBoard(ctk.CTkFrame):
                     writer = csv.writer(handle)
                     writer.writerow(
                         ['No', 'Level', 'Name', 'Status', 'Progress',
-                         'Weight', 'Responsible', 'Tasks', 'Due Date',
+                         'Weight', 'Responsible', 'Tasks', DUE_DATE_LABEL,
                          'Priority', 'Tags', 'Details'])
                     for deliverable in rows:
                         level = self.project.deliverable_outline_level(

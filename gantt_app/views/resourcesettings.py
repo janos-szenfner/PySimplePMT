@@ -23,7 +23,21 @@ from tkinter import simpledialog
 
 
 logger = get_logger(__name__)
-CAPACITY_UNITS = ("FTE", "Daily Hours", "Weekly Hours")
+
+
+DAILY_HOURS_LABEL = 'Daily Hours'
+WEEKLY_HOURS_LABEL = 'Weekly Hours'
+START_DATE_LABEL = 'Start Date'
+END_DATE_LABEL = 'End Date'
+GENERAL_SETTINGS_LABEL = 'General Settings'
+ASSIGNED_TEAMS_LABEL = 'Assigned Teams'
+RESOURCE_NAME_LABEL = 'Resource Name'
+ACCRUE_AT_LABEL = 'Accrue At'
+TEAM_NAME_LABEL = 'Team Name'
+NO_TEAMS_TO_ADD_LABEL = '(no teams to add)'
+SELECT_RESOURCE_TO_ADD_LABEL = 'Select Resource to Add...'
+SEARCH_FILTER_LABEL = 'SEARCH & FILTER:'
+CAPACITY_UNITS = ("FTE", DAILY_HOURS_LABEL, WEEKLY_HOURS_LABEL)
 TYPE_LABELS = {
     ResourceType.NAMED: "Named (Person)",
     ResourceType.GENERIC: "Generic (Role Placeholder)",
@@ -248,8 +262,8 @@ class BaseEditorModal(ctk.CTkToplevel):
         ("Task ID", 80, 0, tk.CENTER),
         ("Task Name", 180, 1, tk.W),
         ("Project", 120, 1, tk.W),
-        ("Start Date", 110, 0, tk.CENTER),
-        ("End Date", 110, 0, tk.CENTER),
+        (START_DATE_LABEL, 110, 0, tk.CENTER),
+        (END_DATE_LABEL, 110, 0, tk.CENTER),
         ("Allocated Hours", 120, 0, tk.CENTER),
     )
 
@@ -305,7 +319,7 @@ class ResourceEditorModal(BaseEditorModal):
         self._updating_capacity = False
         title = f"Resource Editor: {resource.name}" if resource else "Create Resource"
         super().__init__(master, title,
-                         ("General Settings", "Days Off", "Assigned Teams",
+                         (GENERAL_SETTINGS_LABEL, "Days Off", ASSIGNED_TEAMS_LABEL,
                           "Assigned Tasks (Read-Only)"), on_apply)
         self._build_general()
         self._build_days_off()
@@ -317,10 +331,10 @@ class ResourceEditorModal(BaseEditorModal):
             self._apply_pattern(SchedulePattern.STANDARD.value)
 
     def _build_general(self):
-        tab = self.tabs["General Settings"]
+        tab = self.tabs[GENERAL_SETTINGS_LABEL]
         tab.grid_columnconfigure(1, weight=1)
         self.name_entry = ctk.CTkEntry(tab)
-        _field(tab, "Resource Name", self.name_entry, 0)
+        _field(tab, RESOURCE_NAME_LABEL, self.name_entry, 0)
         # A named person's short form, gridded by hand so the row can be
         # hidden when the type is Generic - initials belong to a name.
         self.initials_label = ctk.CTkLabel(
@@ -345,7 +359,7 @@ class ResourceEditorModal(BaseEditorModal):
         capacity = ctk.CTkFrame(tab, fg_color="transparent")
         self.capacity_unit = ctk.CTkSegmentedButton(
             capacity, values=list(CAPACITY_UNITS), command=self._unit_changed)
-        self.capacity_unit.set("Weekly Hours")
+        self.capacity_unit.set(WEEKLY_HOURS_LABEL)
         self.capacity_unit.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.capacity_entry = ctk.CTkEntry(capacity, width=90)
         self.capacity_entry.pack(side=tk.RIGHT, padx=(8, 0))
@@ -377,7 +391,7 @@ class ResourceEditorModal(BaseEditorModal):
         self.accrue_menu = ctk.CTkOptionMenu(
             tab, values=[accrue.value for accrue in AccrueAt])
         self.accrue_menu.set(AccrueAt.PRORATED.value)
-        _field(tab, "Accrue At", self.accrue_menu, 11)
+        _field(tab, ACCRUE_AT_LABEL, self.accrue_menu, 11)
 
     def _type_changed(self, _label=None):
         """Initials belong to a named person; a generic role has none."""
@@ -415,7 +429,7 @@ class ResourceEditorModal(BaseEditorModal):
         active = len([value for value in self._daily_values().values() if value]) or 1
         if unit == "FTE":
             value = weekly / FTE_WEEKLY_HOURS
-        elif unit == "Daily Hours":
+        elif unit == DAILY_HOURS_LABEL:
             value = weekly / active
         else:
             value = weekly
@@ -438,7 +452,7 @@ class ResourceEditorModal(BaseEditorModal):
                 unit = self.capacity_unit.get()
                 if unit == "FTE":
                     target = value * FTE_WEEKLY_HOURS
-                elif unit == "Daily Hours":
+                elif unit == DAILY_HOURS_LABEL:
                     target = value * active
                 else:
                     target = value
@@ -463,8 +477,8 @@ class ResourceEditorModal(BaseEditorModal):
             self.fail(str(error))
 
     DAYS_OFF_COLUMNS = (
-        ("Start Date", 120, 0, tk.CENTER),
-        ("End Date", 120, 0, tk.CENTER),
+        (START_DATE_LABEL, 120, 0, tk.CENTER),
+        (END_DATE_LABEL, 120, 0, tk.CENTER),
         ("Reason", 260, 1, tk.W),
     )
 
@@ -474,12 +488,12 @@ class ResourceEditorModal(BaseEditorModal):
         bar.pack(fill=tk.X, padx=8, pady=8)
         start_field = ctk.CTkFrame(bar, fg_color="transparent")
         start_field.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=3)
-        ctk.CTkLabel(start_field, text="Start Date", anchor=tk.W).pack(fill=tk.X)
+        ctk.CTkLabel(start_field, text=START_DATE_LABEL, anchor=tk.W).pack(fill=tk.X)
         self.day_off_start = DateEntry(start_field)
         self.day_off_start.pack(fill=tk.X)
         end_field = ctk.CTkFrame(bar, fg_color="transparent")
         end_field.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=3)
-        ctk.CTkLabel(end_field, text="End Date", anchor=tk.W).pack(fill=tk.X)
+        ctk.CTkLabel(end_field, text=END_DATE_LABEL, anchor=tk.W).pack(fill=tk.X)
         self.day_off_end = DateEntry(end_field)
         self.day_off_end.pack(fill=tk.X)
         reason_field = ctk.CTkFrame(bar, fg_color="transparent")
@@ -539,13 +553,13 @@ class ResourceEditorModal(BaseEditorModal):
         self._render_days_off()
 
     TEAM_ASSIGN_COLUMNS = (
-        ("Team Name", 200, 1, tk.W),
+        (TEAM_NAME_LABEL, 200, 1, tk.W),
         ("Schedule Pattern", 150, 1, tk.W),
         ("Allocation / Split %", 130, 0, tk.CENTER),
     )
 
     def _build_teams(self):
-        tab = self.tabs["Assigned Teams"]
+        tab = self.tabs[ASSIGNED_TEAMS_LABEL]
         self.team_grid = DataGrid(
             tab, self.TEAM_ASSIGN_COLUMNS, self._on_team_select,
             on_double_click=self._toggle_team_assignment)
@@ -569,7 +583,7 @@ class ResourceEditorModal(BaseEditorModal):
         self._add_team_id = None
         self._team_name_to_id = {}
         self._add_team_menu = ctk.CTkOptionMenu(
-            controls, values=["(no teams to add)"], width=180,
+            controls, values=[NO_TEAMS_TO_ADD_LABEL], width=180,
             command=self._on_add_team_selected)
         self._add_team_menu.pack(side=tk.LEFT, padx=(0, 4))
         self._add_split_entry = ctk.CTkEntry(
@@ -617,8 +631,8 @@ class ResourceEditorModal(BaseEditorModal):
                 if team.id == self._add_team_id))
             self._add_button.configure(state="normal")
         else:
-            self._add_team_menu.configure(values=["(no teams to add)"])
-            self._add_team_menu.set("(no teams to add)")
+            self._add_team_menu.configure(values=[NO_TEAMS_TO_ADD_LABEL])
+            self._add_team_menu.set(NO_TEAMS_TO_ADD_LABEL)
             self._add_team_id = None
             self._add_button.configure(state="disabled")
 
@@ -797,7 +811,7 @@ class TeamEditorModal(BaseEditorModal):
         self.member_split_vars = {}
         title = f"Team Editor: {team.name}" if team else "Create Team"
         super().__init__(master, title,
-                         ("General Settings", "Team Members & Split Matrix",
+                         (GENERAL_SETTINGS_LABEL, "Team Members & Split Matrix",
                           "Assigned Tasks"), on_apply)
         self._build_general()
         self._build_members()
@@ -808,10 +822,10 @@ class TeamEditorModal(BaseEditorModal):
             self._mode_changed()
 
     def _build_general(self):
-        tab = self.tabs["General Settings"]
+        tab = self.tabs[GENERAL_SETTINGS_LABEL]
         tab.grid_columnconfigure(1, weight=1)
         self.name_entry = ctk.CTkEntry(tab)
-        _field(tab, "Team Name", self.name_entry, 0)
+        _field(tab, TEAM_NAME_LABEL, self.name_entry, 0)
         self.schedule_menu = ctk.CTkOptionMenu(
             tab, values=[pattern.value for pattern in SchedulePattern],
             command=lambda _value: self._update_team_summary())
@@ -832,7 +846,7 @@ class TeamEditorModal(BaseEditorModal):
         self.fixed_unit = ctk.CTkSegmentedButton(
             fixed_frame, values=list(CAPACITY_UNITS),
             command=lambda _value: self._update_team_summary())
-        self.fixed_unit.set("Weekly Hours")
+        self.fixed_unit.set(WEEKLY_HOURS_LABEL)
         self.fixed_unit.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.fixed_entry = ctk.CTkEntry(fixed_frame, width=90)
         self.fixed_entry.pack(side=tk.RIGHT, padx=(8, 0))
@@ -863,8 +877,8 @@ class TeamEditorModal(BaseEditorModal):
         add_bar = ctk.CTkFrame(tab, fg_color="transparent")
         add_bar.pack(fill=tk.X, padx=8, pady=8)
         self.member_menu = ctk.CTkOptionMenu(
-            add_bar, values=["Select Resource to Add..."])
-        self.member_menu.set("Select Resource to Add...")
+            add_bar, values=[SELECT_RESOURCE_TO_ADD_LABEL])
+        self.member_menu.set(SELECT_RESOURCE_TO_ADD_LABEL)
         self.member_menu.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
         self.add_split_entry = ctk.CTkEntry(
             add_bar, width=90, placeholder_text="Split %")
@@ -966,9 +980,9 @@ class TeamEditorModal(BaseEditorModal):
             self.remove_member_button.configure(state="disabled")
         available = self._available_member_names()
         self.member_menu.configure(
-            values=available or ["Select Resource to Add..."])
+            values=available or [SELECT_RESOURCE_TO_ADD_LABEL])
         self.member_menu.set(
-            available[0] if available else "Select Resource to Add...")
+            available[0] if available else SELECT_RESOURCE_TO_ADD_LABEL)
         self.member_split_vars = {}
         self.member_row_widgets = {}
         current_team_id = self.team.id if self.team else None
@@ -1051,7 +1065,7 @@ class TeamEditorModal(BaseEditorModal):
         _set_entry(self.name_entry, self.team.name)
         self.schedule_menu.set(self.team.schedule_pattern.value)
         self.mode.set("Fixed" if self.team.is_fixed_capacity else "Dynamic")
-        self.fixed_unit.set("Weekly Hours")
+        self.fixed_unit.set(WEEKLY_HOURS_LABEL)
         self.fixed_entry.configure(state="normal")
         _set_entry(self.fixed_entry, f"{self.team.fixed_hours:g}")
         self._mode_changed()
@@ -1122,7 +1136,7 @@ class MaterialEditorModal(BaseEditorModal):
         tab = self.tabs["General"]
         tab.grid_columnconfigure(1, weight=1)
         self.name_entry = ctk.CTkEntry(tab)
-        _field(tab, "Resource Name", self.name_entry, 0)
+        _field(tab, RESOURCE_NAME_LABEL, self.name_entry, 0)
         type_box = ctk.CTkOptionMenu(tab, values=["Material"], state="disabled")
         type_box.set("Material")
         _field(tab, "Type", type_box, 1)
@@ -1141,7 +1155,7 @@ class MaterialEditorModal(BaseEditorModal):
         self.accrue_menu = ctk.CTkOptionMenu(
             tab, values=[mode.value for mode in AccrueAt])
         self.accrue_menu.set(AccrueAt.PRORATED.value)
-        _field(tab, "Accrue At", self.accrue_menu, 6)
+        _field(tab, ACCRUE_AT_LABEL, self.accrue_menu, 6)
         self.code_entry = ctk.CTkEntry(
             tab, placeholder_text="Accounting / inventory code")
         _field(tab, "Code", self.code_entry, 7)
@@ -1224,7 +1238,7 @@ class CostEditorModal(BaseEditorModal):
         tab = self.tabs["General"]
         tab.grid_columnconfigure(1, weight=1)
         self.name_entry = ctk.CTkEntry(tab)
-        _field(tab, "Resource Name", self.name_entry, 0)
+        _field(tab, RESOURCE_NAME_LABEL, self.name_entry, 0)
         type_box = ctk.CTkOptionMenu(tab, values=["Cost"], state="disabled")
         type_box.set("Cost")
         _field(tab, "Type", type_box, 1)
@@ -1237,7 +1251,7 @@ class CostEditorModal(BaseEditorModal):
         self.accrue_menu = ctk.CTkOptionMenu(
             tab, values=[mode.value for mode in AccrueAt])
         self.accrue_menu.set(AccrueAt.PRORATED.value)
-        _field(tab, "Accrue At", self.accrue_menu, 4)
+        _field(tab, ACCRUE_AT_LABEL, self.accrue_menu, 4)
         self.code_entry = ctk.CTkEntry(
             tab, placeholder_text="Accounting code")
         _field(tab, "Code", self.code_entry, 5)
@@ -1287,19 +1301,19 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
     RESOURCE_COLUMNS = (
         ("#", 45, 0, tk.CENTER),
         ("Type", 85, 1, tk.W),
-        ("Resource Name", 160, 3, tk.W),
+        (RESOURCE_NAME_LABEL, 160, 3, tk.W),
         ("Role / Skill", 120, 2, tk.W),
         ("Schedule", 110, 2, tk.W),
         ("Capacity", 90, 1, tk.W),
         ("Std. Rate", 80, 1, tk.W),
         ("Ovt. Rate", 80, 1, tk.W),
         ("Total Allocation", 110, 1, tk.W),
-        ("Assigned Teams", 150, 2, tk.W),
+        (ASSIGNED_TEAMS_LABEL, 150, 2, tk.W),
         ("Days Off Active", 130, 2, tk.W),
     )
     TEAM_COLUMNS = (
         ("#", 45, 0, tk.CENTER),
-        ("Team Name", 210, 3, tk.W),
+        (TEAM_NAME_LABEL, 210, 3, tk.W),
         ("Schedule Pattern", 150, 2, tk.W),
         ("Capacity Mode", 155, 2, tk.W),
         ("Total Capacity", 155, 2, tk.W),
@@ -1313,7 +1327,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         ("Initials", 70, 0, tk.W),
         ("Group", 150, 2, tk.W),
         ("Std. Rate", 90, 1, tk.W),
-        ("Accrue At", 95, 1, tk.W),
+        (ACCRUE_AT_LABEL, 95, 1, tk.W),
         ("Code", 110, 1, tk.W),
     )
     COST_COLUMNS = (
@@ -1321,7 +1335,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         ("Cost Resource Name", 220, 3, tk.W),
         ("Initials", 70, 0, tk.W),
         ("Group", 170, 2, tk.W),
-        ("Accrue At", 95, 1, tk.W),
+        (ACCRUE_AT_LABEL, 95, 1, tk.W),
         ("Code", 110, 1, tk.W),
     )
 
@@ -1405,7 +1419,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.resource_footer = footer
         filters = ctk.CTkFrame(self.tab_resources, fg_color="transparent")
         filters.pack(fill=tk.X, padx=6, pady=(6, 4))
-        ctk.CTkLabel(filters, text="SEARCH & FILTER:").pack(side=tk.LEFT)
+        ctk.CTkLabel(filters, text=SEARCH_FILTER_LABEL).pack(side=tk.LEFT)
         self.resource_search = ctk.StringVar(value="")
         ctk.CTkEntry(filters, textvariable=self.resource_search,
                      placeholder_text="Search resource name or role...").pack(
@@ -1431,7 +1445,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.team_footer = footer
         filters = ctk.CTkFrame(self.tab_teams, fg_color="transparent")
         filters.pack(fill=tk.X, padx=6, pady=(6, 4))
-        ctk.CTkLabel(filters, text="SEARCH & FILTER:").pack(side=tk.LEFT)
+        ctk.CTkLabel(filters, text=SEARCH_FILTER_LABEL).pack(side=tk.LEFT)
         self.team_search = ctk.StringVar(value="")
         ctk.CTkEntry(filters, textvariable=self.team_search,
                      placeholder_text="Search team name...").pack(
@@ -1449,7 +1463,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.material_footer = footer
         filters = ctk.CTkFrame(self.tab_materials, fg_color="transparent")
         filters.pack(fill=tk.X, padx=6, pady=(6, 4))
-        ctk.CTkLabel(filters, text="SEARCH & FILTER:").pack(side=tk.LEFT)
+        ctk.CTkLabel(filters, text=SEARCH_FILTER_LABEL).pack(side=tk.LEFT)
         self.material_search = ctk.StringVar(value="")
         ctk.CTkEntry(
             filters, textvariable=self.material_search,
@@ -1470,7 +1484,7 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.cost_footer = footer
         filters = ctk.CTkFrame(self.tab_costs, fg_color="transparent")
         filters.pack(fill=tk.X, padx=6, pady=(6, 4))
-        ctk.CTkLabel(filters, text="SEARCH & FILTER:").pack(side=tk.LEFT)
+        ctk.CTkLabel(filters, text=SEARCH_FILTER_LABEL).pack(side=tk.LEFT)
         self.cost_search = ctk.StringVar(value="")
         ctk.CTkEntry(
             filters, textvariable=self.cost_search,

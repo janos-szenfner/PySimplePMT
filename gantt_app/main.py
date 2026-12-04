@@ -35,6 +35,10 @@ from gantt_app.utils.log import (
 logger = get_logger(__name__)
 
 
+TASK_PLANNING_VIEW = 'Task Planning'
+RESOURCE_PLANNING_VIEW = 'Resource Planning'
+
+
 def set_appearance_from_system() -> str:
     """
     Match the desktop's light or dark setting, once.
@@ -545,7 +549,7 @@ class GanttApp(ctk.CTk):
             on_project_changed=self.update_all,
             project_tracker=self.project_tracker,
             clipboard_manager=self.clipboard_manager,
-            on_status=lambda m: self._show_status_for("Task Planning", m),
+            on_status=lambda m: self._show_status_for(TASK_PLANNING_VIEW, m),
         )
         self.content_panes.add(self.task_list, weight=2)
         
@@ -587,7 +591,7 @@ class GanttApp(ctk.CTk):
         self.resource_board = ResourceBoard(
             content_frame, self.project,
             on_status=lambda m: self._show_status_for(
-                "Resource Planning", m),
+                RESOURCE_PLANNING_VIEW, m),
             on_project_changed=self.update_all,
             project_tracker=self.project_tracker)
         self.toolbar.set_resource_board(self.resource_board)
@@ -623,16 +627,16 @@ class GanttApp(ctk.CTk):
         # What each footer tab lifts. Task Planning is the paned task view;
         # the other three are the boards overlaid on it.
         self._view_widgets = {
-            "Task Planning": self.content_panes,
-            "Resource Planning": self.resource_board,
+            TASK_PLANNING_VIEW: self.content_panes,
+            RESOURCE_PLANNING_VIEW: self.resource_board,
             "Deliverables": self.deliverables_board,
             "Dashboard": self.dashboard_frame,
         }
         #: What each view says to the status bar when it comes to the top -
         #: the line its current selection writes.
         self._view_status = {
-            "Task Planning": self._task_selection_status,
-            "Resource Planning": self.resource_board.selection_status,
+            TASK_PLANNING_VIEW: self._task_selection_status,
+            RESOURCE_PLANNING_VIEW: self.resource_board.selection_status,
             "Deliverables": self.deliverables_board.selection_status,
             "Dashboard": self.dashboard_frame.selection_status,
         }
@@ -640,12 +644,12 @@ class GanttApp(ctk.CTk):
         #: top, so the arrow keys and shortcuts land on the grid the user
         #: is looking at without a click first (issue #116).
         self._view_focus = {
-            "Task Planning": self.task_list.focus_view,
-            "Resource Planning": self.resource_board.focus_view,
+            TASK_PLANNING_VIEW: self.task_list.focus_view,
+            RESOURCE_PLANNING_VIEW: self.resource_board.focus_view,
             "Deliverables": self.deliverables_board.focus_view,
             "Dashboard": self.dashboard_frame.focus_view,
         }
-        self._active_view = "Task Planning"
+        self._active_view = TASK_PLANNING_VIEW
 
         # Footer with status bar, view tab bar and close button
         self.footer_frame = ctk.CTkFrame(self)
@@ -662,7 +666,7 @@ class GanttApp(ctk.CTk):
 
         # View-mode tab bar, centred in the footer.  The first tab is the
         # default.
-        self._tab_names = ["Task Planning", "Resource Planning",
+        self._tab_names = [TASK_PLANNING_VIEW, RESOURCE_PLANNING_VIEW,
                            "Deliverables", "Dashboard"]
         self.resource_switch_frame = ctk.CTkFrame(
             self.footer_frame, fg_color="transparent")
@@ -677,7 +681,7 @@ class GanttApp(ctk.CTk):
             font=ctk.CTkFont(size=13),
             command=self._on_tab_selected,
         )
-        self._view_tabs.set("Task Planning")
+        self._view_tabs.set(TASK_PLANNING_VIEW)
         self._view_tabs.pack()
 
         # The chart's zoom controls belong to the status bar, the way the
@@ -806,7 +810,7 @@ class GanttApp(ctk.CTk):
                 if board is not None:
                     board.copy_deliverables()
                 return
-            if self._active_view != "Task Planning":
+            if self._active_view != TASK_PLANNING_VIEW:
                 return
             if not self._task_list_ready():
                 return
@@ -821,7 +825,7 @@ class GanttApp(ctk.CTk):
                 if board is not None:
                     board.cut_deliverables()
                 return
-            if self._active_view != "Task Planning":
+            if self._active_view != TASK_PLANNING_VIEW:
                 return
             if not self._task_list_ready():
                 return
@@ -836,7 +840,7 @@ class GanttApp(ctk.CTk):
                 if board is not None:
                     board.paste_deliverables()
                 return
-            if self._active_view != "Task Planning":
+            if self._active_view != TASK_PLANNING_VIEW:
                 return
             if not self._task_list_ready():
                 return
@@ -894,7 +898,7 @@ class GanttApp(ctk.CTk):
             # that shows it rather than sitting live under another board
             controls = getattr(self, '_zoom_controls', None)
             if controls is not None:
-                if name == "Task Planning":
+                if name == TASK_PLANNING_VIEW:
                     controls.grid()
                 else:
                     controls.grid_remove()
@@ -958,7 +962,7 @@ class GanttApp(ctk.CTk):
         while it sits under another view must not overwrite the line the
         reader is looking at.
         """
-        if getattr(self, '_active_view', "Task Planning") == view_name:
+        if getattr(self, '_active_view', TASK_PLANNING_VIEW) == view_name:
             self._show_status(message)
 
     def _task_selection_status(self):
@@ -985,7 +989,7 @@ class GanttApp(ctk.CTk):
         # Update status bar - but only while the task view is on top: a
         # programmatic reselection during a rebuild must not overwrite the
         # line another view is showing.
-        self._show_status_for("Task Planning", task_status_line(task))
+        self._show_status_for(TASK_PLANNING_VIEW, task_status_line(task))
 
         # Highlight task in Gantt chart (could be implemented)
         self.gantt_chart.update_chart()

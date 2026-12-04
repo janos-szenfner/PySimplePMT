@@ -35,6 +35,13 @@ from gantt_app.views.statusline import entity_status_line, task_status_line
 
 logger = get_logger(__name__)
 
+
+RESOURCE_BOARD_TREEVIEW_STYLE = 'ResourceBoard.Treeview'
+MOUSEWHEEL_SEQUENCE = '<MouseWheel>'
+BUTTON4_SEQUENCE = '<Button-4>'
+BUTTON5_SEQUENCE = '<Button-5>'
+ALL_TYPES_LABEL = 'All Types'
+
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
@@ -321,8 +328,8 @@ class ResourceBoard(ctk.CTkFrame):
         self.backlog_search.bind(
             "<KeyRelease>", lambda _e: self._filter_task_list())
 
-        theme.style_treeview('ResourceBoard.Treeview', row_height=30)
-        ttk.Style().configure('ResourceBoard.Treeview', indent=20)
+        theme.style_treeview(RESOURCE_BOARD_TREEVIEW_STYLE, row_height=30)
+        ttk.Style().configure(RESOURCE_BOARD_TREEVIEW_STYLE, indent=20)
 
         self.backlog_frame = ctk.CTkFrame(p1, fg_color="transparent")
         self.backlog_frame.grid(row=2, column=0, padx=8, pady=(0, 8),
@@ -334,7 +341,7 @@ class ResourceBoard(ctk.CTkFrame):
             self.backlog_frame,
             columns=("effort", "duration", "cost", "priority", "status"),
             show="tree headings",
-            style='ResourceBoard.Treeview',
+            style=RESOURCE_BOARD_TREEVIEW_STYLE,
             selectmode='browse',
         )
         self.task_tree.heading("#0", text="Task")
@@ -391,11 +398,11 @@ class ResourceBoard(ctk.CTkFrame):
         ).grid(row=0, column=1, padx=(3, 0), sticky="ew")
 
     def _bind_task_wheel(self, _event=None):
-        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+        for sequence in (MOUSEWHEEL_SEQUENCE, BUTTON4_SEQUENCE, BUTTON5_SEQUENCE):
             self.task_tree.bind_all(sequence, self._on_task_wheel, add='+')
 
     def _unbind_task_wheel(self, _event=None):
-        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+        for sequence in (MOUSEWHEEL_SEQUENCE, BUTTON4_SEQUENCE, BUTTON5_SEQUENCE):
             try:
                 self.task_tree.unbind_all(sequence)
             except tk.TclError:
@@ -423,10 +430,10 @@ class ResourceBoard(ctk.CTkFrame):
         ).grid(row=0, column=0, pady=(8, 4), padx=8, sticky="w")
 
         self.pool_filter = ctk.CTkOptionMenu(
-            p2, values=["All Types", "Named", "Generic", "Team", "Cost"])
+            p2, values=[ALL_TYPES_LABEL, "Named", "Generic", "Team", "Cost"])
         self.pool_filter.grid(row=1, column=0, padx=8, pady=(0, 4),
                               sticky="ew")
-        self.pool_filter.set("All Types")
+        self.pool_filter.set(ALL_TYPES_LABEL)
         # The heat map answers the same filter as the pool - one pick,
         # both lists (issue #127)
         self.pool_filter.configure(
@@ -485,12 +492,12 @@ class ResourceBoard(ctk.CTkFrame):
         self.heatmap_canvas.bind("<Leave>", self._unbind_heatmap_wheel)
 
     def _bind_heatmap_wheel(self, _event=None):
-        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+        for sequence in (MOUSEWHEEL_SEQUENCE, BUTTON4_SEQUENCE, BUTTON5_SEQUENCE):
             self.heatmap_canvas.bind_all(sequence, self._on_heatmap_wheel,
                                          add='+')
 
     def _unbind_heatmap_wheel(self, _event=None):
-        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+        for sequence in (MOUSEWHEEL_SEQUENCE, BUTTON4_SEQUENCE, BUTTON5_SEQUENCE):
             try:
                 self.heatmap_canvas.unbind_all(sequence)
             except tk.TclError:
@@ -534,8 +541,8 @@ class ResourceBoard(ctk.CTkFrame):
     # Refresh
     # ------------------------------------------------------------------
     def apply_theme(self) -> None:
-        theme.style_treeview('ResourceBoard.Treeview', row_height=30)
-        ttk.Style().configure('ResourceBoard.Treeview', indent=20)
+        theme.style_treeview(RESOURCE_BOARD_TREEVIEW_STYLE, row_height=30)
+        ttk.Style().configure(RESOURCE_BOARD_TREEVIEW_STYLE, indent=20)
         background = theme.now(theme.CHART_BG)
         # apply_theme rather than a bare canvas.configure: the frame inside
         # the pool's canvas keeps the colour it sampled at construction, so
@@ -835,7 +842,7 @@ class ResourceBoard(ctk.CTkFrame):
             return is_cost
         if is_cost:
             # A cost resource only answers "Cost" or "All Types"
-            return selected_filter == "All Types"
+            return selected_filter == ALL_TYPES_LABEL
         if selected_filter == "Named":
             # A team is neither named nor generic - asking it for a
             # resource_type it does not have only raises (issue #127)
