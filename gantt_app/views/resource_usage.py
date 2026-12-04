@@ -559,6 +559,17 @@ class ResourceUsageGrid(ctk.CTkFrame):
         draw from. A quantity for materials, a dollar total for cost
         resources.
         """
+        total_hours, total_quantity, total_cost = self._committed_totals(
+            entity)
+        if isinstance(entity, CostResource):
+            return f"${total_cost:g}" if total_cost else ''
+        if isinstance(entity, MaterialResource):
+            label = entity.material_label or 'units'
+            return f"{total_quantity:g} {label}" if total_quantity else ''
+        return f"{total_hours:g}h" if total_hours else ''
+
+    def _committed_totals(self, entity):
+        """The hours, material quantity and cost promised to one entity."""
         total_hours = 0.0
         total_quantity = 0.0
         total_cost = 0.0
@@ -580,12 +591,7 @@ class ResourceUsageGrid(ctk.CTkFrame):
                     total_hours += float(
                         assignment.get('estimated_hours', 0.0)) * float(
                         assignment.get('resource_split', 100.0)) / 100.0
-        if isinstance(entity, CostResource):
-            return f"${total_cost:g}" if total_cost else ''
-        if isinstance(entity, MaterialResource):
-            label = entity.material_label or 'units'
-            return f"{total_quantity:g} {label}" if total_quantity else ''
-        return f"{total_hours:g}h" if total_hours else ''
+        return total_hours, total_quantity, total_cost
 
     def _entity_task_ids(self, entity_id: str) -> List[str]:
         """The ids of the tasks carrying an assignment for this entity."""

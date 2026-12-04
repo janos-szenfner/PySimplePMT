@@ -578,6 +578,24 @@ def reconcile(old: EffortState, new: EffortState,
     fixed = _FIXED_BY_TYPE[new.effort_type]
     adjustable = [v for v in _VARS if v != fixed]
 
+    roster_changed = _transfer_removed_roster_work(old, new)
+    changed = classify_changes(old, new)
+    changed_adjustable = [v for v in adjustable if changed[v]]
+
+    if len(changed_adjustable) == 2 and preserve not in adjustable:
+        return None, EditConflict(new.effort_type, fixed, tuple(adjustable))
+
+    keep = _quantity_to_keep(new, adjustable, changed_adjustable,
+                             preserve, roster_changed)
+
+    _recompute(new, fixed, keep)
+    return (EffortResult(message="Recalculated.",
+                         warnings=_high_assignment_warnings(new)),
+            None)
+
+
+def _transfer_removed_roster_work(old: EffortState, new: EffortState) -> bool:
+    """Move removed resources' hours onto the survivors; whether roster changed."""
     old_ids = sorted(a.resource_id for a in old.assignments)
     new_ids = sorted(a.resource_id for a in new.assignments)
     roster_changed = old_ids != new_ids
@@ -585,13 +603,12 @@ def reconcile(old: EffortState, new: EffortState,
         remaining = {a.resource_id for a in new.assignments}
         new.work += sum(a.hours for a in old.assignments
                         if a.resource_id not in remaining)
+    return roster_changed
 
-    changed = classify_changes(old, new)
-    changed_adjustable = [v for v in adjustable if changed[v]]
 
-    if len(changed_adjustable) == 2 and preserve not in adjustable:
-        return None, EditConflict(new.effort_type, fixed, tuple(adjustable))
-
+def _quantity_to_keep(new: EffortState, adjustable, changed_adjustable,
+                      preserve, roster_changed: bool):
+    """Which adjustable quantity the edit conserves, if one can be told."""
     if preserve in adjustable:
         keep = preserve
     elif len(changed_adjustable) == 1:
@@ -609,14 +626,9 @@ def reconcile(old: EffortState, new: EffortState,
         # work yet has nothing to conserve - the first resource takes
         # duration x units, as it always did.
         if effort_driven_effective(new) and new.work > 0:
-            keep = 'work' if 'work' in adjustable else 'units'
-        else:
-            keep = 'duration' if 'duration' in adjustable else 'units'
-
-    _recompute(new, fixed, keep)
-    return (EffortResult(message="Recalculated.",
-                         warnings=_high_assignment_warnings(new)),
-            None)
+            return 'work' if 'work' in adjustable else 'units'
+        return 'duration' if 'duration' in adjustable else 'units'
+    return keep
 
 
 def set_effort_driven(state: EffortState, on: bool) -> EffortResult:

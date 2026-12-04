@@ -1540,14 +1540,30 @@ def _draw_baseline_overlay(draw: ImageDraw.ImageDraw, layout: 'ChartLayout',
         offset = (d - as_date(layout.min_date)).days
         return layout.plot_left + offset * day_width
 
+    _draw_baseline_bars(draw, layout, baseline, sx, scale, _x,
+                        baseline_color, outline)
+    _draw_baseline_summaries(draw, layout, baseline, sx, _x,
+                             baseline_color, outline)
+    _draw_baseline_milestones(draw, layout, baseline, sx, _x, day_width,
+                              baseline_color, outline)
+
+
+def _baseline_snapshot_span(snap, x_at):
+    """The horizontal span one baseline snapshot occupies."""
+    end = snap.finish_date or snap.start_date
+    x0 = x_at(snap.start_date)
+    # Baseline finish is inclusive, so the bar reaches the end of that day
+    return x0, max(x_at(end + timedelta(days=1)), x0 + 2)
+
+
+def _draw_baseline_bars(draw, layout, baseline, sx, scale, x_at,
+                        baseline_color, outline):
+    """Draw the baseline's task bars."""
     for bar in layout.bars:
         snap = baseline.task_snapshots.get(bar['task_id'])
         if snap is None or snap.start_date is None:
             continue
-        end = snap.finish_date or snap.start_date
-        x0 = _x(snap.start_date)
-        # Baseline finish is inclusive, so the bar reaches the end of that day
-        x1 = max(_x(end + timedelta(days=1)), x0 + 2)
+        x0, x1 = _baseline_snapshot_span(snap, x_at)
         # Baseline sits in the top half of the row so it is visible even when
         # the current bar is longer and starts at the same date.
         y0, y1 = _baseline_bar_span(bar)
@@ -1555,23 +1571,29 @@ def _draw_baseline_overlay(draw: ImageDraw.ImageDraw, layout: 'ChartLayout',
         draw.rectangle(box, fill=baseline_color, outline=outline,
                        width=max(1, int(scale)))
 
+
+def _draw_baseline_summaries(draw, layout, baseline, sx, x_at,
+                             baseline_color, outline):
+    """Draw the baseline's summary outlines."""
     for summary in layout.summaries:
         snap = baseline.task_snapshots.get(summary['task_id'])
         if snap is None or snap.start_date is None:
             continue
-        end = snap.finish_date or snap.start_date
-        x0 = _x(snap.start_date)
-        x1 = max(_x(end + timedelta(days=1)), x0 + 2)
+        x0, x1 = _baseline_snapshot_span(snap, x_at)
         draw.polygon(
             [(sx(px), sx(py)) for px, py in _summary_outline(_baseline_summary({
                 **summary, 'x0': x0, 'x1': x1}))],
             fill=baseline_color, outline=outline)
 
+
+def _draw_baseline_milestones(draw, layout, baseline, sx, x_at, day_width,
+                              baseline_color, outline):
+    """Draw the baseline's milestone diamonds."""
     for milestone in layout.milestones:
         snap = baseline.task_snapshots.get(milestone['task_id'])
         if snap is None or snap.start_date is None:
             continue
-        x = _x(snap.start_date) + day_width / 2
+        x = x_at(snap.start_date) + day_width / 2
         y = milestone['y']
         r = MILESTONE_RADIUS
         draw.polygon([(sx(x), sx(y - r)), (sx(x + r), sx(y)),

@@ -1084,16 +1084,7 @@ def draw_timeline_callouts(pen, items, palette, rect):
     pen.line((x0 + 10, spine_y, x1 - 10, spine_y),
              fill=palette['spine'], width=6)
     columns, _step = axis_columns(start, end, x1 - x0)
-    for col in columns:
-        cx = x0 + (col['x0'] + col['x1']) / 2
-        if x0 + 10 <= cx <= x1 - 10:
-            pen.oval(cx - 9, spine_y - 9, cx + 9, spine_y + 9,
-                     fill=palette['spine'],
-                     outline=palette['bg'], width=2)
-            pen.text(cx, spine_y, col['label'].split()[0],
-                     fill='#ffffff', size=8, bold=True)
-            pen.text(cx, spine_y + 22, col['label'],
-                     fill=palette['tick'], size=9)
+    _draw_callout_periods(pen, palette, columns, x0, x1, spine_y)
 
     days_total = (end - start).days or 1
 
@@ -1105,39 +1096,60 @@ def draw_timeline_callouts(pen, items, palette, rect):
     bottom_used: List[float] = []
     ordered = sorted(items, key=lambda it: it['start'])
     for index, item in enumerate(ordered):
-        cx = x_at(item['start'])
         above = index % 2 == 0
         used = top_used if above else bottom_used
+        cx = _spread_callout(x_at(item['start']), used, x1)
+        _draw_one_callout(pen, palette, item, cx, spine_y, above)
 
-        # Push overlapping callouts sideways, the way hand-drawn ones
-        # are slid apart; the dot stays on the date.
-        for other in used:
-            if abs(cx - other) < 120:
-                cx = other + 120
-        used.append(cx)
-        cx = min(cx, x1 - 110)
 
-        stem_to = spine_y - 14 if above else spine_y + 14
-        text_y = spine_y - 40 if above else spine_y + 40
-        colour = item['color']
-
-        pen.line((cx, spine_y, cx, stem_to), fill=colour, width=2)
-        pen.oval(cx - 4, spine_y - 4, cx + 4, spine_y + 4, fill=colour,
-                 outline=palette['bg'], width=1)
-        anchor_y = text_y
-        if item['milestone']:
-            _diamond(pen, cx, stem_to, 5, colour)
-        pen.text(cx, anchor_y, item['name'], fill=palette['title'],
-                 size=11, bold=True, italic=True)
-        when = _fmt_date(item['start'])
-        if not item['milestone']:
-            when = f"{when} – {_fmt_date(item['finish'])}"
-        pen.text(cx, anchor_y + 16, when,
+def _draw_callout_periods(pen, palette, columns, x0, x1, spine_y):
+    """Draw the period dots and labels along the callout spine."""
+    for col in columns:
+        cx = x0 + (col['x0'] + col['x1']) / 2
+        if not x0 + 10 <= cx <= x1 - 10:
+            continue
+        pen.oval(cx - 9, spine_y - 9, cx + 9, spine_y + 9,
+                 fill=palette['spine'],
+                 outline=palette['bg'], width=2)
+        pen.text(cx, spine_y, col['label'].split()[0],
+                 fill='#ffffff', size=8, bold=True)
+        pen.text(cx, spine_y + 22, col['label'],
                  fill=palette['tick'], size=9)
-        if item['progress']:
-            pen.text(cx, anchor_y + 30,
-                     f"{int(item['progress'])}% done",
-                     fill=palette['tick'], size=9)
+
+
+def _spread_callout(cx, used, x1):
+    """Slide one callout sideways until it no longer overlaps its neighbours."""
+    # Push overlapping callouts sideways, the way hand-drawn ones
+    # are slid apart; the dot stays on the date.
+    for other in used:
+        if abs(cx - other) < 120:
+            cx = other + 120
+    used.append(cx)
+    return min(cx, x1 - 110)
+
+
+def _draw_one_callout(pen, palette, item, cx, spine_y, above):
+    """Draw one stem, marker, title, dates and progress caption."""
+    stem_to = spine_y - 14 if above else spine_y + 14
+    text_y = spine_y - 40 if above else spine_y + 40
+    colour = item['color']
+
+    pen.line((cx, spine_y, cx, stem_to), fill=colour, width=2)
+    pen.oval(cx - 4, spine_y - 4, cx + 4, spine_y + 4, fill=colour,
+             outline=palette['bg'], width=1)
+    if item['milestone']:
+        _diamond(pen, cx, stem_to, 5, colour)
+    pen.text(cx, text_y, item['name'], fill=palette['title'],
+             size=11, bold=True, italic=True)
+    when = _fmt_date(item['start'])
+    if not item['milestone']:
+        when = f"{when} – {_fmt_date(item['finish'])}"
+    pen.text(cx, text_y + 16, when,
+             fill=palette['tick'], size=9)
+    if item['progress']:
+        pen.text(cx, text_y + 30,
+                 f"{int(item['progress'])}% done",
+                 fill=palette['tick'], size=9)
 
 
 def _chevron(pen, x0, y0, x1, y1, tip, fill, outline=None):
