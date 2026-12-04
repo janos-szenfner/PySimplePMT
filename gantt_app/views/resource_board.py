@@ -82,31 +82,41 @@ def _daily_task_load(entity_id: str, project: Project) -> Dict[date, float]:
         for assignment in task.resource_assignments:
             if assignment.get("resource_id") != entity_id:
                 continue
-            estimated = float(assignment.get("estimated_hours", 0.0))
-            split = float(assignment.get("resource_split", 100.0)) / 100.0
-            effort = estimated * split
-            if effort <= 0:
-                continue
-            start = task.start_date
-            end = task.end_date or start
-            if not start or not end:
-                continue
-            calendar = project.calendar_for(task)
-            raw_workdays = [
-                start + timedelta(days=i)
-                for i in range((end - start).days + 1)
-            ]
-            workdays = [
-                (d.date() if isinstance(d, datetime) else d)
-                for d in raw_workdays
-                if calendar.is_working_day(d)
-            ]
-            if not workdays:
-                continue
-            per_day = effort / len(workdays)
-            for day in workdays:
-                load[day] = load.get(day, 0.0) + per_day
+            _spread_assignment_load(load, task, assignment, project)
     return load
+
+
+def _spread_assignment_load(load: Dict[date, float], task, assignment,
+                            project: Project) -> None:
+    """Spread one assignment's effort across the task's working days."""
+    estimated = float(assignment.get("estimated_hours", 0.0))
+    split = float(assignment.get("resource_split", 100.0)) / 100.0
+    effort = estimated * split
+    start = task.start_date
+    end = task.end_date or start
+    if effort <= 0 or not start or not end:
+        return
+
+    workdays = _assignment_workdays(task, start, end, project)
+    if not workdays:
+        return
+    per_day = effort / len(workdays)
+    for day in workdays:
+        load[day] = load.get(day, 0.0) + per_day
+
+
+def _assignment_workdays(task, start, end, project: Project) -> List[date]:
+    """The working dates spanned by one assignment."""
+    calendar = project.calendar_for(task)
+    raw_workdays = [
+        start + timedelta(days=i)
+        for i in range((end - start).days + 1)
+    ]
+    return [
+        (d.date() if isinstance(d, datetime) else d)
+        for d in raw_workdays
+        if calendar.is_working_day(d)
+    ]
 
 
 def _daily_load_for_resource(
@@ -969,11 +979,7 @@ class ResourceBoard(ctk.CTkFrame):
         # the two views answer one question, so a row one hides the
         # other hides too (issue #127). Cost resources draw a row of
         # empty cells - they commit money, not hours.
-        entities = [entity
-                    for entity in (list(repo.resources.values())
-                                   + list(repo.teams.values())
-                                   + list(repo.costs.values()))
-                    if self._pool_filter_keeps(entity)]
+        entities = self._heatmap_entities(repo)
         if not entities:
             canvas.create_text(
                 80, 30, text="No resources loaded",
@@ -987,21 +993,7 @@ class ResourceBoard(ctk.CTkFrame):
             repo, self._selected_resource_id or "")
         projected = self._projected_daily_load(selected_task, selected_resource)
 
-        starts = [(task.start_date.date()
-                   if isinstance(task.start_date, datetime)
-                   else task.start_date)
-                  for task in self.project.tasks if task.start_date]
-        ends = [((task.end_date or task.start_date).date()
-                 if isinstance(task.end_date or task.start_date, datetime)
-                 else task.end_date or task.start_date)
-                for task in self.project.tasks if task.start_date]
-        if starts:
-            earliest = min(starts)
-            latest = max(ends)
-        else:
-            earliest = latest = date.today()
-        days = [earliest + timedelta(days=i)
-                for i in range((latest - earliest).days + 1)]
+        days = self._heatmap_days()
         day_width = 100
         row_height = 50
         left = 160
@@ -1017,64 +1009,105 @@ class ResourceBoard(ctk.CTkFrame):
 
         resources = list(repo.resources.values())
         for row, entity in enumerate(entities):
-            is_team = isinstance(entity, TeamPool)
-            is_cost = isinstance(entity, CostResource)
             y = 40 + row * row_height
-            canvas.create_text(
-                10, y + row_height // 2,
-                text=entity.name,
-                fill=theme.now(theme.GRID_TEXT), anchor="w", width=150)
-
-            if is_cost:
-                capacity_per_day = {}
-                loads = {}
-            elif is_team:
-                capacity_per_day = entity.calculate_daily_capacity(resources)
-                loads = _team_load_for_date(entity, resources, self.project)
-            else:
-                capacity_per_day = entity.daily_capacity_hours
-                loads = _daily_load_for_resource(entity, self.project)
-                allocation = sum(entity.team_memberships.values())
-                if allocation:
-                    for day in days:
-                        weekday = DAYS[day.weekday()]
-                        loads[day] = (loads.get(day, 0.0)
-                                      + capacity_per_day[weekday] * allocation)
-
-            if (entity.id == getattr(selected_resource, "id", None)
-                    and projected):
-                for day, hours in projected.items():
-                    loads[day] = loads.get(day, 0.0) + hours
-
-            for col, day in enumerate(days):
-                x = left + col * day_width
-                weekday = DAYS[day.weekday()]
-                cap = float(capacity_per_day.get(weekday, 0.0))
-                used = float(loads.get(day, 0.0))
-
-                if used > cap:
-                    colour = "#e74c3c"
-                elif used >= cap * 0.85:
-                    colour = "#f1c40f"
-                else:
-                    colour = "#2ecc71" if used > 0 else "#d5dbdb"
-
-                canvas.create_rectangle(
-                    x + 2, y + 2, x + day_width - 2, y + row_height - 2,
-                    fill=colour, outline=theme.now(theme.GRID_TEXT))
-
-                # A cost row holds no hours - the cells stay grey and
-                # blank where a resource row would label its load
-                label = "" if is_cost else f"{used:.1f}h"
-                if cap > 0:
-                    label += f" / {cap:.0f}h"
-                canvas.create_text(
-                    x + day_width // 2, y + row_height // 2,
-                    text=label,
-                    fill="#ffffff" if colour != "#d5dbdb" else "#2c3e50",
-                    font=("Arial", 9))
+            capacity_per_day, loads = self._heatmap_loads(
+                entity, resources, days, selected_resource, projected)
+            self._draw_heatmap_row(
+                canvas, entity, y, capacity_per_day, loads, days,
+                left, day_width, row_height)
 
         canvas.configure(scrollregion=(0, 0, right, bottom))
+
+    def _heatmap_entities(self, repo):
+        """The resources, teams and costs passing the pool type filter."""
+        return [entity
+                for entity in (list(repo.resources.values())
+                               + list(repo.teams.values())
+                               + list(repo.costs.values()))
+                if self._pool_filter_keeps(entity)]
+
+    def _heatmap_days(self):
+        """The date span the heatmap draws."""
+        starts = [(task.start_date.date()
+                   if isinstance(task.start_date, datetime)
+                   else task.start_date)
+                  for task in self.project.tasks if task.start_date]
+        ends = [((task.end_date or task.start_date).date()
+                 if isinstance(task.end_date or task.start_date, datetime)
+                 else task.end_date or task.start_date)
+                for task in self.project.tasks if task.start_date]
+        if starts:
+            earliest = min(starts)
+            latest = max(ends)
+        else:
+            earliest = latest = date.today()
+        return [earliest + timedelta(days=i)
+                for i in range((latest - earliest).days + 1)]
+
+    def _heatmap_loads(self, entity, resources, days,
+                       selected_resource, projected):
+        """The capacity and daily load one heatmap row draws."""
+        if isinstance(entity, CostResource):
+            capacity_per_day, loads = {}, {}
+        elif isinstance(entity, TeamPool):
+            capacity_per_day = entity.calculate_daily_capacity(resources)
+            loads = _team_load_for_date(entity, resources, self.project)
+        else:
+            capacity_per_day = entity.daily_capacity_hours
+            loads = _daily_load_for_resource(entity, self.project)
+            allocation = sum(entity.team_memberships.values())
+            if allocation:
+                for day in days:
+                    weekday = DAYS[day.weekday()]
+                    loads[day] = (loads.get(day, 0.0)
+                                  + capacity_per_day[weekday] * allocation)
+
+        if entity.id == getattr(selected_resource, "id", None) and projected:
+            for day, hours in projected.items():
+                loads[day] = loads.get(day, 0.0) + hours
+        return capacity_per_day, loads
+
+    def _draw_heatmap_row(self, canvas, entity, y, capacity_per_day, loads,
+                          days, left, day_width, row_height):
+        """Draw one entity's label and every day cell in its row."""
+        canvas.create_text(
+            10, y + row_height // 2,
+            text=entity.name,
+            fill=theme.now(theme.GRID_TEXT), anchor="w", width=150)
+        is_cost = isinstance(entity, CostResource)
+        for col, day in enumerate(days):
+            x = left + col * day_width
+            weekday = DAYS[day.weekday()]
+            cap = float(capacity_per_day.get(weekday, 0.0))
+            used = float(loads.get(day, 0.0))
+            self._draw_heatmap_cell(
+                canvas, x, y, day_width, row_height, cap, used, is_cost)
+
+    @staticmethod
+    def _draw_heatmap_cell(canvas, x, y, day_width, row_height,
+                           cap, used, is_cost):
+        """Draw one load cell, coloured by use against capacity."""
+        if used > cap:
+            colour = "#e74c3c"
+        elif used >= cap * 0.85:
+            colour = "#f1c40f"
+        else:
+            colour = "#2ecc71" if used > 0 else "#d5dbdb"
+
+        canvas.create_rectangle(
+            x + 2, y + 2, x + day_width - 2, y + row_height - 2,
+            fill=colour, outline=theme.now(theme.GRID_TEXT))
+
+        # A cost row holds no hours - the cells stay grey and blank where a
+        # resource row would label its load
+        label = "" if is_cost else f"{used:.1f}h"
+        if cap > 0:
+            label += f" / {cap:.0f}h"
+        canvas.create_text(
+            x + day_width // 2, y + row_height // 2,
+            text=label,
+            fill="#ffffff" if colour != "#d5dbdb" else "#2c3e50",
+            font=("Arial", 9))
 
     # ------------------------------------------------------------------
     # Actions

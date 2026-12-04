@@ -82,11 +82,7 @@ def task_haystack(task, project=None) -> str:
     # would match rows by a number that is nowhere on screen, and searching
     # for the number that *is* on screen would find the wrong row.
     numbers = project.display_ids() if project is not None else {}
-    if task.id in numbers:
-        parts_head = [str(numbers[task.id]),
-                      str(numbers[task.id]).zfill(project.ID_WIDTH)]
-    else:
-        parts_head = []
+    parts_head = _display_number_parts(task.id, numbers, project)
 
     parts: List[str] = parts_head + [
         str(task.name or ''),
@@ -114,23 +110,42 @@ def task_haystack(task, project=None) -> str:
     # also returned everything depending on that task, so the commonest
     # search of all came back with rows that only mentioned the thing being
     # looked for. The id still finds both, which is the precise way to ask.
+    parts.extend(_dependency_parts(task, numbers, project))
+    parts.extend(_calendar_parts(task, project))
+
+    return ' '.join(part for part in parts if part).lower()
+
+
+def _display_number_parts(task_id: str, numbers, project) -> List[str]:
+    """The row number in plain and zero-padded form, when one is shown."""
+    if task_id not in numbers:
+        return []
+    return [str(numbers[task_id]),
+            str(numbers[task_id]).zfill(project.ID_WIDTH)]
+
+
+def _dependency_parts(task, numbers, project) -> List[str]:
+    """The searchable text carried by one task's dependency links."""
+    parts: List[str] = []
     for link in task.dependencies:
         # By the number it is shown as, for the same reason as above
-        if link.task_id in numbers:
-            parts.append(str(numbers[link.task_id]))
-            parts.append(str(numbers[link.task_id]).zfill(project.ID_WIDTH))
+        parts.extend(_display_number_parts(link.task_id, numbers, project))
         parts.append(str(link.dep_type or ''))
         parts.append(str(link.hardness or ''))
         if link.lag:
             parts.append(str(link.lag))
+    return parts
 
-    if project is not None and getattr(task, 'calendar_id', None):
-        named = project.calendars.get(task.calendar_id)
-        parts.append(task.calendar_id)
-        if named is not None:
-            parts.append(named.name)
 
-    return ' '.join(part for part in parts if part).lower()
+def _calendar_parts(task, project) -> List[str]:
+    """The id and name of the calendar a task follows."""
+    if project is None or not getattr(task, 'calendar_id', None):
+        return []
+    named = project.calendars.get(task.calendar_id)
+    parts = [task.calendar_id]
+    if named is not None:
+        parts.append(named.name)
+    return parts
 
 
 def task_matches(task, needle: str, project=None) -> bool:

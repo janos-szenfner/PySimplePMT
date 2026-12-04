@@ -1888,29 +1888,7 @@ class Project:
                 continue
             before = [task.id for task in siblings]
 
-            if where == 'top':
-                siblings[:] = (
-                    [task for task in siblings if task.id in selected]
-                    + [task for task in siblings if task.id not in selected]
-                )
-            elif where == 'bottom':
-                siblings[:] = (
-                    [task for task in siblings if task.id not in selected]
-                    + [task for task in siblings if task.id in selected]
-                )
-            elif where == 'up':
-                for index in range(1, len(siblings)):
-                    if (siblings[index].id in selected
-                            and siblings[index - 1].id not in selected):
-                        siblings[index - 1], siblings[index] = (
-                            siblings[index], siblings[index - 1])
-            else:
-                for index in range(len(siblings) - 2, -1, -1):
-                    if (siblings[index].id in selected
-                            and siblings[index + 1].id not in selected):
-                        siblings[index], siblings[index + 1] = (
-                            siblings[index + 1], siblings[index])
-
+            self._reorder_sibling_group(siblings, selected, where)
             moved = moved or before != [task.id for task in siblings]
 
         if moved:
@@ -1918,6 +1896,28 @@ class Project:
         logger.info("Moved %d selected task branch(es) %s; changed=%s",
                     len(selected), where, moved)
         return moved
+
+    @staticmethod
+    def _reorder_sibling_group(siblings, selected: set, where: str) -> None:
+        """Reorder one sibling group for a multi-row move."""
+        if where in ('top', 'bottom'):
+            chosen_first = where == 'top'
+            chosen = [task for task in siblings if task.id in selected]
+            rest = [task for task in siblings if task.id not in selected]
+            siblings[:] = chosen + rest if chosen_first else rest + chosen
+            return
+
+        if where == 'up':
+            indexes = range(1, len(siblings))
+            neighbour = -1
+        else:
+            indexes = range(len(siblings) - 2, -1, -1)
+            neighbour = 1
+        for index in indexes:
+            other = index + neighbour
+            if (siblings[index].id in selected
+                    and siblings[other].id not in selected):
+                siblings[other], siblings[index] = siblings[index], siblings[other]
 
     def move_task(self, task_id: str, where: str) -> bool:
         """
@@ -3396,27 +3396,38 @@ class Project:
         if not chosen:
             return []
 
-        removed = []
         if len(chosen) == 1:
-            alone = chosen[0]
-            for link in tuple(alone.dependencies):
-                if alone.remove_dependency(link.task_id):
-                    removed.append((link.task_id, alone.id))
-            for task in self.tasks:
-                if task is alone:
-                    continue
-                if task.remove_dependency(alone.id):
-                    removed.append((alone.id, task.id))
+            removed = self._remove_one_task_links(chosen[0])
         else:
-            within = {task.id for task in chosen}
-            for task in chosen:
-                for link in tuple(task.dependencies):
-                    if link.task_id in within and \
-                            task.remove_dependency(link.task_id):
-                        removed.append((link.task_id, task.id))
+            removed = self._remove_links_within(chosen)
 
         if removed:
             logger.info("Unlinked %d link(s): %s", len(removed), removed)
+        return removed
+
+    def _remove_one_task_links(self, alone: Task) -> List[tuple]:
+        """Remove every dependency one task holds or is held on."""
+        removed = []
+        for link in tuple(alone.dependencies):
+            if alone.remove_dependency(link.task_id):
+                removed.append((link.task_id, alone.id))
+        for task in self.tasks:
+            if task is alone:
+                continue
+            if task.remove_dependency(alone.id):
+                removed.append((alone.id, task.id))
+        return removed
+
+    @staticmethod
+    def _remove_links_within(chosen) -> List[tuple]:
+        """Remove the dependencies among a chosen set of tasks."""
+        removed = []
+        within = {task.id for task in chosen}
+        for task in chosen:
+            for link in tuple(task.dependencies):
+                if link.task_id in within and \
+                        task.remove_dependency(link.task_id):
+                    removed.append((link.task_id, task.id))
         return removed
 
     def display_order(self) -> List[Task]:
@@ -4823,17 +4834,39 @@ class Project:
         start, end = task.start_date, task.end_date
 
         if task.is_milestone:
-            pinned = calendar.get_next_working_day(cd)
-            # A floor only ever pushes a milestone later.
-            if ctype in ('SNET', 'FNET') and pinned <= start:
-                return False
-            if pinned == start:
-                return False
-            task.start_date = pinned
-            task.end_date = pinned
-            return True
+            return self._place_milestone_by_constraint(
+                task, ctype, cd, calendar, start)
 
         duration = self.working_duration(task)
+        placed = self._constraint_dates(task, ctype, cd, calendar, duration)
+        if placed is None:
+            return False
+        new_start, new_end = placed
+
+        if new_start == start and new_end == end:
+            return False
+        task.start_date = new_start
+        task.end_date = new_end
+        return True
+
+    @staticmethod
+    def _place_milestone_by_constraint(task: Task, ctype: str, cd,
+                                       calendar, start) -> bool:
+        """Pin or floor a milestone at its constraint date."""
+        pinned = calendar.get_next_working_day(cd)
+        # A floor only ever pushes a milestone later.
+        if ctype in ('SNET', 'FNET') and pinned <= start:
+            return False
+        if pinned == start:
+            return False
+        task.start_date = pinned
+        task.end_date = pinned
+        return True
+
+    @staticmethod
+    def _constraint_dates(task: Task, ctype: str, cd, calendar, duration):
+        """The start and finish a dated constraint places, or None."""
+        start, end = task.start_date, task.end_date
         if ctype == 'MSO':
             new_start = calendar.get_next_working_day(cd)
             new_end = calendar.add_working_days(new_start, duration)
@@ -4843,21 +4876,16 @@ class Project:
         elif ctype == 'SNET':
             floor = calendar.get_next_working_day(cd)
             if floor <= start:
-                return False
+                return None
             new_start = floor
             new_end = calendar.add_working_days(new_start, duration)
         else:  # FNET
             floor = calendar.get_next_working_day(cd)
             if floor <= (end or start):
-                return False
+                return None
             new_end = floor
             new_start = calendar.subtract_working_days(new_end, duration)
-
-        if new_start == start and new_end == end:
-            return False
-        task.start_date = new_start
-        task.end_date = new_end
-        return True
+        return new_start, new_end
 
     def _alap_ceilings(self, task: Task, calendar) -> list:
         """The finish dates an ALAP task may not pass."""

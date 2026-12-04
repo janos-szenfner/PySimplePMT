@@ -84,10 +84,10 @@ class JSONFileIO:
         """Custom JSON deserializer for datetime strings."""
         for key, value in list(dct.items()):
             if key.endswith('_date') and value is not None and isinstance(value, str):
-                dct[key] = ProjectFileManager._datetime_or_none(value)
+                dct[key] = JSONFileIO._datetime_or_none(value)
             elif key == 'tasks' and isinstance(value, list):
                 # Process each task dictionary
-                dct[key] = [ProjectFileManager._task_dates_restored(task)
+                dct[key] = [JSONFileIO._task_dates_restored(task)
                             for task in value]
         return dct
 
@@ -108,7 +108,7 @@ class JSONFileIO:
                     and task_value is not None
                     and isinstance(task_value, str)):
                 processed_task[task_key] = (
-                    ProjectFileManager._datetime_or_none(task_value))
+                    JSONFileIO._datetime_or_none(task_value))
         return processed_task
     
     @classmethod

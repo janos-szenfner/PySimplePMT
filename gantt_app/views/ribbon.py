@@ -387,22 +387,33 @@ class RibbonBar(IconToolbar):
         labels = IconToolbar._collect_action_labels()
         for _icon, tooltip, action in RibbonBar.QAT_ACTIONS:
             labels[action] = tooltip
+        for spec in RibbonBar._ribbon_specs():
+            if spec.get('action'):
+                labels[spec['action']] = spec['label']
+            for item_label, item_action in spec.get('items', ()):
+                labels[item_action] = item_label
+        for entry in RibbonBar._backstage_action_entries():
+            labels[entry['action']] = entry['label']
+        return labels
+
+    @staticmethod
+    def _ribbon_specs():
+        """Every control specification in the ribbon pages."""
         for _tab, groups in RibbonBar.RIBBON:
             for _caption, contents in groups:
                 if isinstance(contents, str):
                     continue
-                for spec in contents:
-                    if spec.get('action'):
-                        labels[spec['action']] = spec['label']
-                    for item_label, item_action in spec.get('items', ()):
-                        labels[item_action] = item_label
+                yield from contents
+
+    @staticmethod
+    def _backstage_action_entries():
+        """Every backstage entry that invokes an action."""
         for _section, entries in RibbonBar.BACKSTAGE:
             if isinstance(entries, str):
                 continue
             for entry in entries:
                 if entry.get('action'):
-                    labels[entry['action']] = entry['label']
-        return labels
+                    yield entry
 
     # ---- construction ----------------------------------------------------
 
@@ -942,21 +953,11 @@ class RibbonBar(IconToolbar):
         """Every action name a ribbon or backstage button can call."""
         names = [a for _i, _t, a in self.ICON_ACTIONS if a]
         names += list(self.EXTRA_ACTIONS)
-        for _tab, groups in self.RIBBON:
-            for _caption, contents in groups:
-                if isinstance(contents, str):
-                    continue
-                for spec in contents:
-                    if spec.get('action'):
-                        names.append(spec['action'])
-                    for _label, sub in spec.get('items', ()):
-                        names.append(sub)
-        for _section, entries in self.BACKSTAGE:
-            if isinstance(entries, str):
-                continue
-            for entry in entries:
-                if entry.get('action'):
-                    names.append(entry['action'])
+        for spec in self._ribbon_specs():
+            if spec.get('action'):
+                names.append(spec['action'])
+            names.extend(sub for _label, sub in spec.get('items', ()))
+        names.extend(entry['action'] for entry in self._backstage_action_entries())
         return names
 
 
