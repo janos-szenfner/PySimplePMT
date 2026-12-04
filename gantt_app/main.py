@@ -1330,9 +1330,8 @@ class GanttApp(ctk.CTk):
                 if action == "cancel":
                     logger.info("Application close cancelled at the save prompt")
                     return
-                if action == "save":
-                    if not self.save_project():
-                        return
+                if action == "save" and not self.save_project():
+                    return
             else:
                 # Nothing unsaved, but closing the whole application is still
                 # worth confirming (issue #21) rather than quitting on a

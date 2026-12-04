@@ -944,7 +944,7 @@ class ResourceBoard(ctk.CTkFrame):
         if not workdays:
             return load
         per_day = effort / len(workdays)
-        return {day: per_day for day in workdays}
+        return dict.fromkeys(workdays, per_day)
 
     def _draw_heatmap(self) -> None:
         canvas = self.heatmap_canvas

@@ -382,9 +382,9 @@ class EditTaskDialog(TaskFormDialog):
     def delete(self):
         """Delete the task, with undo support."""
         if self.project_tracker:
-            if self.project_tracker.remove_task(self.task.id):
-                if self.on_delete:
-                    self.on_delete(self.task.id)
+            if (self.project_tracker.remove_task(self.task.id)
+                    and self.on_delete):
+                self.on_delete(self.task.id)
         elif self.on_delete:
             self.on_delete(self.task.id)
         self.destroy()

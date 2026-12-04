@@ -14,6 +14,14 @@ DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 FTE_WEEKLY_HOURS = 40.0
 
 
+def _utilization_percentage(workload: float, capacity: float) -> float:
+    if capacity:
+        return workload / capacity * 100
+    if workload == 0:
+        return 0.0
+    return float("inf")
+
+
 class ResourceType(Enum):
     NAMED = "named"
     GENERIC = "generic"
@@ -230,8 +238,7 @@ class Resource:
         for day in DAYS:
             capacity = self.daily_capacity_hours[day]
             workload = float(workload_by_day.get(day, 0.0))
-            percentage = workload / capacity * 100 if capacity else (
-                0.0 if workload == 0 else float("inf"))
+            percentage = _utilization_percentage(workload, capacity)
             status[day] = {
                 "capacity": capacity,
                 "workload": workload,
@@ -249,8 +256,7 @@ class Resource:
             key = day.isoformat()
             capacity = self.daily_capacity_hours[DAYS[day.weekday()]]
             hours = float(workload)
-            percentage = hours / capacity * 100 if capacity else (
-                0.0 if hours == 0 else float("inf"))
+            percentage = _utilization_percentage(hours, capacity)
             status[key] = {
                 "capacity": capacity,
                 "workload": hours,
@@ -341,8 +347,7 @@ class TeamPool:
         status = {}
         for day, capacity in capacities.items():
             workload = float(workload_by_day.get(day, 0.0))
-            percentage = workload / capacity * 100 if capacity else (
-                0.0 if workload == 0 else float("inf"))
+            percentage = _utilization_percentage(workload, capacity)
             status[day] = {
                 "capacity": capacity,
                 "workload": workload,

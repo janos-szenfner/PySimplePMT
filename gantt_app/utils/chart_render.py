@@ -1384,9 +1384,13 @@ def render_image(project: Project, settings: Optional[Dict[str, Any]] = None,
         width = max(1, int(scale * (1.5 if slipped else 1)))
         # The pill is half the drawn height, which the baseline offset can
         # move - so it is worked out from the box rather than the layout.
-        radius = ((box[3] - box[1]) / 2 if bar.get('shape') == 'Rounded'
-                  else 0.0 if bar.get('shape') == 'Rectangle'
-                  else sx(2))
+        shape = bar.get('shape')
+        if shape == 'Rounded':
+            radius = (box[3] - box[1]) / 2
+        elif shape == 'Rectangle':
+            radius = 0.0
+        else:
+            radius = sx(2)
         if radius:
             draw.rounded_rectangle(
                 box, radius=radius, fill=bar['color'],

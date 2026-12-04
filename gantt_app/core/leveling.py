@@ -363,10 +363,12 @@ def level_resources(project: Project,
         candidates = _tasks_loading(project, entity_id, day, summary_ids)
         analysis = project.schedule_analysis()  # recomputed post-move
 
-        def rank(task: Task):
+        def rank(task: Task, analysis=analysis):
             found = analysis.get(task.id)
-            free_room = (found.free_float if options.within_free_float
-                         else found.total_float) if found else 0
+            free_room = 0
+            if found:
+                free_room = (found.free_float if options.within_free_float
+                             else found.total_float)
             # Lower priority first, then the later start, then the more
             # room - Microsoft Project's Standard order, cut to the three
             # keys this model carries.
@@ -388,8 +390,10 @@ def level_resources(project: Project,
                 continue
 
             found = analysis.get(task.id)
-            room = (found.free_float if options.within_free_float
-                    else found.total_float) if found else 0
+            room = 0
+            if found:
+                room = (found.free_float if options.within_free_float
+                        else found.total_float)
             cap, _blocker = _allowed_delay(project, task,
                                            max(room, 0), options)
 
@@ -407,7 +411,6 @@ def level_resources(project: Project,
                 refused.add((task.id, entity_id, day))
                 continue
 
-            old_start = task.start_date
             if not _delay_task(project, task, needed):
                 refused.add((task.id, entity_id, day))
                 continue

@@ -5950,14 +5950,15 @@ class Project:
                 # pushes the task later. Every other task - all NA ones among
                 # them - takes the link pass exactly as before.
                 if task.constraint_type not in HARD_CONSTRAINTS:
-                    if self.apply_dependency_constraints(
-                            task, preserve_duration=True,
-                            forward_only=forward_only):
-                        moved = True
-                    # A child with no links of its own follows the date its
-                    # collection's predecessor sets, rather than sitting where
-                    # it happened to be placed (issue #25).
-                    elif self._align_orphan_child(task):
+                    changed = self.apply_dependency_constraints(
+                        task, preserve_duration=True,
+                        forward_only=forward_only)
+                    if not changed:
+                        # A child with no links of its own follows the date its
+                        # collection's predecessor sets, rather than sitting where
+                        # it happened to be placed (issue #25).
+                        changed = self._align_orphan_child(task)
+                    if changed:
                         moved = True
                 if self.place_by_constraint(task):
                     moved = True

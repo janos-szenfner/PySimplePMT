@@ -413,8 +413,12 @@ class ResourceEditorModal(BaseEditorModal):
     def _set_capacity_value(self, weekly):
         unit = self.capacity_unit.get()
         active = len([value for value in self._daily_values().values() if value]) or 1
-        value = (weekly / FTE_WEEKLY_HOURS if unit == "FTE"
-                 else weekly / active if unit == "Daily Hours" else weekly)
+        if unit == "FTE":
+            value = weekly / FTE_WEEKLY_HOURS
+        elif unit == "Daily Hours":
+            value = weekly / active
+        else:
+            value = weekly
         _set_entry(self.capacity_entry, f"{value:.2f}".rstrip("0").rstrip("."))
 
     def _unit_changed(self, _value=None):
@@ -431,9 +435,13 @@ class ResourceEditorModal(BaseEditorModal):
                 current = self._daily_values()
                 total = sum(current.values())
                 active = len([hours for hours in current.values() if hours]) or 7
-                target = (value * FTE_WEEKLY_HOURS if self.capacity_unit.get() == "FTE"
-                          else value * active if self.capacity_unit.get() == "Daily Hours"
-                          else value)
+                unit = self.capacity_unit.get()
+                if unit == "FTE":
+                    target = value * FTE_WEEKLY_HOURS
+                elif unit == "Daily Hours":
+                    target = value * active
+                else:
+                    target = value
                 values = ({day: hours * target / total for day, hours in current.items()}
                           if total else dict.fromkeys(DAYS, target / 7))
             else:

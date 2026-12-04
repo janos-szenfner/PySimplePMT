@@ -4603,8 +4603,12 @@ class DragDropTaskList(ctk.CTkFrame):
             else task.end_date.strftime('%Y-%m-%d')
 
         # Format milestone indicator
-        milestone_str = '' if placeholder \
-            else ('Yes' if task.is_milestone else 'No')
+        if placeholder:
+            milestone_str = ''
+        elif task.is_milestone:
+            milestone_str = 'Yes'
+        else:
+            milestone_str = 'No'
         
         # Format duration
         #

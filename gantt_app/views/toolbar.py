@@ -3071,10 +3071,9 @@ class Toolbar(ctk.CTkFrame):
             if action == "cancel":
                 logger.info("New-project cancelled by user")
                 return
-            if action == "save":
-                if not self.master.save_project():
-                    logger.info("New-project cancelled because save failed")
-                    return
+            if action == "save" and not self.master.save_project():
+                logger.info("New-project cancelled because save failed")
+                return
 
         new_name = tk.simpledialog.askstring(
             "New Project", "Enter project name:",
@@ -3128,10 +3127,9 @@ class Toolbar(ctk.CTkFrame):
             if action == "cancel":
                 logger.info("Close-project cancelled by user")
                 return
-            if action == "save":
-                if not self.master.save_project():
-                    logger.info("Close-project cancelled because save failed")
-                    return
+            if action == "save" and not self.master.save_project():
+                logger.info("Close-project cancelled because save failed")
+                return
 
         # Save now writes to a fresh file, not the one just closed.
         self.current_file_path = None

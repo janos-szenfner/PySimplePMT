@@ -256,8 +256,12 @@ def _parse_not(tokens, index):
         node, index = _parse_or(tokens, index + 1)
         closer = _peek(tokens, index)
         if closer is None or closer.text != ')':
-            pos = closer.pos if closer is not None else \
-                (tokens[-1].pos + len(tokens[-1].text) if tokens else 0)
+            if closer is not None:
+                pos = closer.pos
+            elif tokens:
+                pos = tokens[-1].pos + len(tokens[-1].text)
+            else:
+                pos = 0
             raise QueryError("Missing closing bracket", pos)
         return node, index + 1
     return _parse_condition(tokens, index)
