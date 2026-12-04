@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.72.8 - 2026-12-04
+
+- **Dependency refresh.** Plotly moves to 7.2 for the charts, certifi
+  to 2026.11.20 for the update check's certificate bundle, and packaging
+  to 26.4. These are compatible same-major updates; the remainder of the
+  runtime set stays on its current supported lines.
+
+- **A first SonarLint maintenance pass clears 55 mechanical findings.**
+  The cleanup removes redundant collection copies and regex verbosity,
+  uses modern iteration and logging idioms, drops dead unpacking, and
+  rewrites composite or self-defeating test assertions so failures name
+  the condition that actually failed. No application behavior is meant
+  to change; the value is a smaller, more honest static-analysis baseline
+  for the rest of the 1.72.8 work.
+
 ## 1.72.7 - 2026-11-12
 
 - **Restoring from an overgrown panel brings the panels back.** The

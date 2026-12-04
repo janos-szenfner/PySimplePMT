@@ -16,20 +16,20 @@
 # --- Direct dependencies -------------------------------------------------
 
 customtkinter>=6.0.0,<7.0.0     # UI toolkit
-plotly>=7.1.0,<8.0.0            # Every Gantt chart: on screen and exported
+plotly>=7.2.0,<8.0.0            # Every Gantt chart: on screen and exported
 tkinterweb>=4.25.5,<5.0.0       # Embeds the Plotly chart inside Tkinter
 pillow>=13.0.0,<14.0.0          # Draws the PNG and PDF exports
 openpyxl>=3.1.5,<4.0.0          # XLSX import and export
 holidays>=0.108,<1.0.0          # Public holidays behind the EU holiday calendar
 pymppwriter>=0.4.3,<0.5.0       # Binary .mpp import (MPP14, Project 2010+); pure Python, MIT
-certifi>=2026.10.23            # CA bundle the update check verifies TLS with - the packaged build has no system store
+certifi>=2026.11.20            # CA bundle the update check verifies TLS with - the packaged build has no system store
 
 # --- Transitive dependencies ---------------------------------------------
 # Listed explicitly so the packaged set is auditable and reproducible rather
 # than whatever the resolver happens to choose on build day.
 
 darkdetect>=0.8.0,<1.0.0        # customtkinter: system theme detection
-packaging>=26.3                 # customtkinter, plotly
+packaging>=26.4                 # customtkinter, plotly
 narwhals>=2.28.0,<3.0.0         # plotly: dataframe abstraction layer
 tkinterweb-tkhtml>=2.3.0,<3.0.0 # tkinterweb: the Tkhtml rendering engine
 et-xmlfile>=2.0.0,<3.0.0        # openpyxl
