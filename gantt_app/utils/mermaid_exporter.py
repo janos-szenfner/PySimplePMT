@@ -248,30 +248,35 @@ def _sort_tasks_for_dependencies(project: Project) -> List[Task]:
     # a dependency chain deeper than the recursion limit would overflow the
     # call stack, and a chain that loops would never return.
     for root in project.tasks:
-        if root.id in visited:
-            continue
-        stack = [(root, False)]
-        while stack:
-            task, expanded = stack.pop()
-            if expanded:
-                in_progress.discard(task.id)
-                if task.id not in visited:
-                    visited.add(task.id)
-                    sorted_tasks.append(task)
-                continue
-            if task.id in visited or task.id in in_progress:
-                continue
-            in_progress.add(task.id)
-            stack.append((task, True))
-            # Reversed so the stack visits the links in their written order.
-            for dep_id in reversed(task.dependency_ids):
-                dep_task = project.get_task_by_id(dep_id)
-                if (dep_task is not None
-                        and dep_task.id not in visited
-                        and dep_task.id not in in_progress):
-                    stack.append((dep_task, False))
-
+        if root.id not in visited:
+            _walk_dependency_tree(root, project, visited, in_progress,
+                                  sorted_tasks)
     return sorted_tasks
+
+
+def _walk_dependency_tree(root: Task, project: Project, visited: set,
+                          in_progress: Set[str], sorted_tasks: List[Task]):
+    """Depth-first dependency walk from one root, without recursion."""
+    stack = [(root, False)]
+    while stack:
+        task, expanded = stack.pop()
+        if expanded:
+            in_progress.discard(task.id)
+            if task.id not in visited:
+                visited.add(task.id)
+                sorted_tasks.append(task)
+            continue
+        if task.id in visited or task.id in in_progress:
+            continue
+        in_progress.add(task.id)
+        stack.append((task, True))
+        # Reversed so the stack visits the links in their written order.
+        for dep_id in reversed(task.dependency_ids):
+            dep_task = project.get_task_by_id(dep_id)
+            if (dep_task is not None
+                    and dep_task.id not in visited
+                    and dep_task.id not in in_progress):
+                stack.append((dep_task, False))
 
 
 #: The marker on the comment line carrying what Mermaid cannot say.
@@ -536,35 +541,12 @@ def generate_mermaid_content(project: Project,
         dateFormat  YYYY-MM-DD
         Task 1 :task_1, 2024-01-01, 6d
     """
-    lines = []
-    used_ids = set()
-    id_to_mermaid_id = {}  # Map internal task IDs to Mermaid IDs
-
-    # The init directive tells a renderer which theme and text size to draw
-    # with; it has to sit ahead of the 'gantt' keyword to be read.
-    init: Dict[str, object] = {}
-    if mermaid_theme:
-        init['theme'] = str(mermaid_theme).lower()
-    if font_size:
-        init['themeVariables'] = {'fontSize': f'{int(font_size)}px'}
-    if init:
-        lines.append(f"%%{{init: {json.dumps(init)}}}%%")
-
-    # Start with gantt directive
-    lines.append("gantt")
-    
-    # Add title if project has a name
-    if project.name:
-        lines.append(f"    title {project.name}")
-    
-    # Add date format
-    if include_date_format:
-        lines.append("    dateFormat  YYYY-MM-DD")
-    
-    # Generate Mermaid IDs for all tasks
-    for task in project.tasks:
-        mermaid_id = _generate_task_id(task, used_ids)
-        id_to_mermaid_id[task.id] = mermaid_id
+    lines = _mermaid_document_header(project, include_date_format,
+                                     mermaid_theme, font_size)
+    id_to_mermaid_id = {
+        task.id: mermaid_id
+        for task, mermaid_id in _mermaid_task_ids(project)
+    }
 
     # What the chart cannot say, on a line every renderer treats as a
     # comment. Written before the rows so a reader of the file meets it
@@ -593,40 +575,75 @@ def generate_mermaid_content(project: Project,
                 lines.append(f"    section {section.name}")
             current_section_id = section_id
 
-        mermaid_id = id_to_mermaid_id[task.id]
-
-        # Get dependencies that have already been defined
-        valid_deps = [dep_id for dep_id in task.dependency_ids
-                      if dep_id in defined_task_ids and dep_id not in summary_ids]
-
-        # "after X" means the day after X finishes, and nothing else. Used
-        # for a link that does not mean that - a Start-Start one, or one
-        # carrying a lag - it writes a date the plan never had. The start is
-        # written out instead wherever the chain would not reproduce it; see
-        # _after_reproduces_the_start.
-        follows = None
-        if len(valid_deps) == 1:
-            predecessor = project.get_task_by_id(valid_deps[0])
-            if _after_reproduces_the_start(task, predecessor, project):
-                follows = id_to_mermaid_id.get(valid_deps[0], valid_deps[0])
-
-        when = f"after {follows}" if follows else _format_date(task.start_date)
-        tags = _progress_tag(task)
-
-        if task.is_milestone:
-            lines.append(f"    milestone {task.name} :{tags}{mermaid_id}, {when}")
-        else:
-            duration_days = _get_task_duration_days(task)
-            if duration_days is None or duration_days <= 0:
-                duration_days = 1
-            lines.append(
-                f"    {task.name} :{tags}{mermaid_id}, {when}, {duration_days}d"
-            )
+        lines.append(_mermaid_task_line(
+            task, project, defined_task_ids, summary_ids, id_to_mermaid_id))
 
         # Mark this task as defined
         defined_task_ids.add(task.id)
     
     return "\n".join(lines)
+
+
+def _mermaid_document_header(project: Project, include_date_format: bool,
+                             mermaid_theme: Optional[str],
+                             font_size: Optional[int]) -> List[str]:
+    """The init, chart, title and date-format lines of a Mermaid document."""
+    lines = []
+    # The init directive tells a renderer which theme and text size to draw
+    # with; it has to sit ahead of the 'gantt' keyword to be read.
+    init: Dict[str, object] = {}
+    if mermaid_theme:
+        init['theme'] = str(mermaid_theme).lower()
+    if font_size:
+        init['themeVariables'] = {'fontSize': f'{int(font_size)}px'}
+    if init:
+        lines.append(f"%%{{init: {json.dumps(init)}}}%%")
+
+    lines.append("gantt")
+    if project.name:
+        lines.append(f"    title {project.name}")
+    if include_date_format:
+        lines.append("    dateFormat  YYYY-MM-DD")
+    return lines
+
+
+def _mermaid_task_ids(project: Project):
+    """Unique Mermaid ids for every task, in project order."""
+    used_ids = set()
+    for task in project.tasks:
+        mermaid_id = _generate_task_id(task, used_ids)
+        yield task, mermaid_id
+
+
+def _mermaid_task_line(task: Task, project: Project, defined_task_ids: set,
+                       summary_ids: set, id_to_mermaid_id) -> str:
+    """One task or milestone row in Mermaid syntax."""
+    mermaid_id = id_to_mermaid_id[task.id]
+
+    # Get dependencies that have already been defined
+    valid_deps = [dep_id for dep_id in task.dependency_ids
+                  if dep_id in defined_task_ids and dep_id not in summary_ids]
+
+    # "after X" means the day after X finishes, and nothing else. Used
+    # for a link that does not mean that - a Start-Start one, or one
+    # carrying a lag - it writes a date the plan never had. The start is
+    # written out instead wherever the chain would not reproduce it; see
+    # _after_reproduces_the_start.
+    follows = None
+    if len(valid_deps) == 1:
+        predecessor = project.get_task_by_id(valid_deps[0])
+        if _after_reproduces_the_start(task, predecessor, project):
+            follows = id_to_mermaid_id.get(valid_deps[0], valid_deps[0])
+
+    when = f"after {follows}" if follows else _format_date(task.start_date)
+    tags = _progress_tag(task)
+
+    if task.is_milestone:
+        return f"    milestone {task.name} :{tags}{mermaid_id}, {when}"
+    duration_days = _get_task_duration_days(task)
+    if duration_days is None or duration_days <= 0:
+        duration_days = 1
+    return f"    {task.name} :{tags}{mermaid_id}, {when}, {duration_days}d"
 
 
 def export_project_to_mermaid(project: Project, filepath: str,

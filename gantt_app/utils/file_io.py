@@ -84,24 +84,32 @@ class JSONFileIO:
         """Custom JSON deserializer for datetime strings."""
         for key, value in list(dct.items()):
             if key.endswith('_date') and value is not None and isinstance(value, str):
-                try:
-                    dct[key] = datetime.fromisoformat(value)
-                except (ValueError, TypeError):
-                    dct[key] = None
+                dct[key] = ProjectFileManager._datetime_or_none(value)
             elif key == 'tasks' and isinstance(value, list):
                 # Process each task dictionary
-                processed_tasks = []
-                for task in value:
-                    processed_task = task.copy()
-                    for task_key, task_value in task.items():
-                        if task_key in ['start_date', 'end_date'] and task_value is not None and isinstance(task_value, str):
-                            try:
-                                processed_task[task_key] = datetime.fromisoformat(task_value)
-                            except (ValueError, TypeError):
-                                processed_task[task_key] = None
-                    processed_tasks.append(processed_task)
-                dct[key] = processed_tasks
+                dct[key] = [ProjectFileManager._task_dates_restored(task)
+                            for task in value]
         return dct
+
+    @staticmethod
+    def _datetime_or_none(value: str) -> Optional[datetime]:
+        """One ISO datetime string, or None when it is unreadable."""
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            return None
+
+    @staticmethod
+    def _task_dates_restored(task: Dict[str, Any]) -> Dict[str, Any]:
+        """A copy of one saved task with its schedule dates restored."""
+        processed_task = task.copy()
+        for task_key, task_value in task.items():
+            if (task_key in ['start_date', 'end_date']
+                    and task_value is not None
+                    and isinstance(task_value, str)):
+                processed_task[task_key] = (
+                    ProjectFileManager._datetime_or_none(task_value))
+        return processed_task
     
     @classmethod
     def save_project(cls, project: Project, filepath: str,
