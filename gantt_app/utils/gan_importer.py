@@ -98,36 +98,42 @@ class GanttProjectCalendar:
         if calendars_elem is None:
             return calendar
 
-        default_week = calendars_elem.find('.//default-week')
-        if default_week is not None:
-            non_working = set()
-            for index, attr in enumerate(cls.WEEKDAY_ATTRS):
-                value = default_week.get(attr)
-                if value is not None and str(value).strip() == '1':
-                    non_working.add(index)
-            # Only trust the element if it actually described the week
-            if any(default_week.get(attr) is not None for attr in cls.WEEKDAY_ATTRS):
-                calendar.non_working_weekdays = non_working
-
+        calendar._read_default_week(calendars_elem.find('.//default-week'))
         for date_elem in calendars_elem.findall('date'):
-            if (date_elem.get('type') or 'HOLIDAY').upper() != 'HOLIDAY':
-                continue
-            try:
-                month = int(date_elem.get('month'))
-                day = int(date_elem.get('date'))
-            except (TypeError, ValueError):
-                continue
-
-            year_text = (date_elem.get('year') or '').strip()
-            if not year_text:
-                calendar.recurring_holidays.add((month, day))
-            else:
-                try:
-                    calendar.holidays.add((int(year_text), month, day))
-                except ValueError:
-                    continue
-
+            calendar._read_holiday_date(date_elem)
         return calendar
+
+    def _read_default_week(self, default_week) -> None:
+        """Read the working-week attributes, when the file described them."""
+        if default_week is None:
+            return
+        non_working = set()
+        for index, attr in enumerate(self.WEEKDAY_ATTRS):
+            value = default_week.get(attr)
+            if value is not None and str(value).strip() == '1':
+                non_working.add(index)
+        # Only trust the element if it actually described the week
+        if any(default_week.get(attr) is not None for attr in self.WEEKDAY_ATTRS):
+            self.non_working_weekdays = non_working
+
+    def _read_holiday_date(self, date_elem) -> None:
+        """Read one recurring or dated holiday element."""
+        if (date_elem.get('type') or 'HOLIDAY').upper() != 'HOLIDAY':
+            return
+        try:
+            month = int(date_elem.get('month'))
+            day = int(date_elem.get('date'))
+        except (TypeError, ValueError):
+            return
+
+        year_text = (date_elem.get('year') or '').strip()
+        if not year_text:
+            self.recurring_holidays.add((month, day))
+            return
+        try:
+            self.holidays.add((int(year_text), month, day))
+        except ValueError:
+            return
 
     def to_working_calendar(self) -> WorkingCalendar:
         """

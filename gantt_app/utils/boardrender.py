@@ -781,26 +781,8 @@ def axis_columns(start: datetime, end: datetime,
     January/April/July/October - rather than wherever the plan happens
     to begin.
     """
-    days = max(1, (end - start).days or 1)
-    for step in (1, 3, 12, 36):
-        if width / (days / (step * 30.44)) >= 96:
-            break
-    else:
-        step = 36
-
-    # Align the first column to the step boundary the start sits in:
-    # month 1 is quarters-aligned when step is 3, year-aligned at 12.
-    if step == 1:
-        boundary = start.replace(day=1)
-    elif step == 3:
-        month = ((start.month - 1) // 3) * 3 + 1
-        boundary = start.replace(month=month, day=1)
-    else:
-        per_year = max(1, step // 12)
-        year = (start.year // per_year) * per_year
-        boundary = start.replace(year=year, month=1, day=1)
-    if boundary > start:
-        boundary = _add_months(boundary, -step)
+    step = _axis_step(start, end, width)
+    boundary = _axis_boundary(start, step)
 
     days_total = (end - start).days or 1
 
@@ -817,19 +799,47 @@ def axis_columns(start: datetime, end: datetime,
             continue
         if x0 >= width:
             break
-        if step == 1:
-            label = cursor.strftime('%b %Y')
-        elif step == 3:
-            label = f"Q{(cursor.month - 1) // 3 + 1} {cursor.year}"
-        else:
-            per_year = max(1, step // 12)
-            if per_year == 1:
-                label = str(cursor.year)
-            else:
-                label = f"{cursor.year}–{cursor.year + per_year - 1}"
-        columns.append({'x0': x0, 'x1': x1, 'label': label})
+        columns.append({'x0': x0, 'x1': x1,
+                        'label': _axis_label(cursor, step)})
         cursor = nxt
     return columns, step
+
+
+def _axis_step(start: datetime, end: datetime, width: float) -> int:
+    """The coarsest month step still leaving readable columns."""
+    days = max(1, (end - start).days or 1)
+    for step in (1, 3, 12, 36):
+        if width / (days / (step * 30.44)) >= 96:
+            return step
+    return 36
+
+
+def _axis_boundary(start: datetime, step: int) -> datetime:
+    """The calendar boundary at or before the start for one month step."""
+    # Align the first column to the step boundary the start sits in:
+    # month 1 is quarters-aligned when step is 3, year-aligned at 12.
+    if step == 1:
+        boundary = start.replace(day=1)
+    elif step == 3:
+        month = ((start.month - 1) // 3) * 3 + 1
+        boundary = start.replace(month=month, day=1)
+    else:
+        per_year = max(1, step // 12)
+        year = (start.year // per_year) * per_year
+        boundary = start.replace(year=year, month=1, day=1)
+    return _add_months(boundary, -step) if boundary > start else boundary
+
+
+def _axis_label(cursor: datetime, step: int) -> str:
+    """The label one timeline column carries."""
+    if step == 1:
+        return cursor.strftime('%b %Y')
+    if step == 3:
+        return f"Q{(cursor.month - 1) // 3 + 1} {cursor.year}"
+    per_year = max(1, step // 12)
+    if per_year == 1:
+        return str(cursor.year)
+    return f"{cursor.year}–{cursor.year + per_year - 1}"
 
 
 def _month_columns(start, end, width) -> List[Dict]:
