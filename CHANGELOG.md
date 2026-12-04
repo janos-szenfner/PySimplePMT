@@ -7,6 +7,12 @@
   to 26.4. These are compatible same-major updates; the remainder of the
   runtime set stays on its current supported lines.
 
+- **The footer view tabs stay centred.** The status line and the zoom
+  controls flank the tab bar in columns whose widths followed their
+  contents, so the centred strip wandered sideways with every view that
+  changed either neighbour. The side columns now share a uniform width,
+  and the tabs sit still.
+
 - **SonarLint maintenance clears 361 findings.** The cleanup
   removes redundant collection copies, constructor-call noise, duplicated
   literals, regex verbosity and dead stores, flattens nested conditional

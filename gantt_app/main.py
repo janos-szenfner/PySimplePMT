@@ -654,9 +654,12 @@ class GanttApp(ctk.CTk):
         # Footer with status bar, view tab bar and close button
         self.footer_frame = ctk.CTkFrame(self)
         self.footer_frame.grid(row=2, column=0, sticky=tk.EW, padx=10, pady=(0, 10))
-        self.footer_frame.grid_columnconfigure(0, weight=1)
+        # The side columns share a uniform group so they are always the same
+        # width; without it the centred tabs wandered sideways whenever the
+        # status line changed length or the zoom controls left the grid.
+        self.footer_frame.grid_columnconfigure(0, weight=1, uniform='footer')
         self.footer_frame.grid_columnconfigure(1, weight=0)
-        self.footer_frame.grid_columnconfigure(2, weight=1)
+        self.footer_frame.grid_columnconfigure(2, weight=1, uniform='footer')
 
         self.status_bar = ctk.CTkLabel(
             self.footer_frame, text="Ready", anchor=tk.W,
