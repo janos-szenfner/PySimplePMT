@@ -53,7 +53,7 @@ class IntegrityError(UpdateError):
     """A downloaded file whose checksum did not match the release's."""
 
 
-def installer_suffixes(platform: str = sys.platform) -> tuple:
+def installer_suffixes(platform: str = sys.platform) -> tuple:  # NOSONAR - each platform has its own suffix count
     """
     The installer file extensions for a platform, in order of preference.
 

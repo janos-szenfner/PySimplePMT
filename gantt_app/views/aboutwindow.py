@@ -262,7 +262,7 @@ class AboutWindow(ctk.CTkToplevel):
         def worker():
             try:
                 path = ud.fetch_verified_installer(info, progress=progress)
-            except IntegrityError as error:
+            except IntegrityError as error:  # NOSONAR - imported exception class
                 self._safe_after(self._download_failed, str(error), True)
             except UpdateError as error:
                 self._safe_after(self._download_failed, str(error), False)

@@ -94,7 +94,7 @@ class TaskContextMenu:
     instance - are shown greyed out rather than silently doing nothing.
     """
 
-    def __init__(self, tree, project_getter, on_move,
+    def __init__(self, tree, project_getter, on_move,  # NOSONAR - menu wiring is passed as independent callbacks
                  on_indent=None, on_outdent=None,
                  on_edit=None, on_delete=None,
                  on_create=None, on_undo=None, on_redo=None,

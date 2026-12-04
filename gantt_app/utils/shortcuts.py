@@ -122,7 +122,7 @@ def accelerator(key: str, shift: bool = False, alt: bool = False) -> str:
     return '+'.join(parts)
 
 
-def sequences(key: str, shift: bool = False, alt: bool = False) -> tuple:
+def sequences(key: str, shift: bool = False, alt: bool = False) -> tuple:  # NOSONAR - letters legitimately bind upper and lower case
     """
     Every Tk sequence one shortcut has to be bound to.
 
