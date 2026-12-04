@@ -60,6 +60,51 @@ def _clean(text: str) -> str:
     return re.sub(r'\s+', ' ', text).strip()
 
 
+class _ChangelogParser:
+    """The mutable state while markdown lines become changelog sections."""
+
+    def __init__(self):
+        self.sections = []
+        self.heading = None
+        self.paragraphs = []
+        self.current = None
+
+    def flush_paragraph(self):
+        """Finish the wrapped bullet or paragraph being collected."""
+        if self.current is None:
+            return
+        cleaned = _clean(' '.join(self.current))
+        if cleaned:
+            self.paragraphs.append(f"• {cleaned}")
+        self.current = None
+
+    def flush_section(self):
+        """Finish the section being collected."""
+        self.flush_paragraph()
+        if self.heading is not None:
+            self.sections.append((self.heading, self.paragraphs))
+        self.paragraphs = []
+
+    def feed(self, raw: str):
+        """Read one markdown line into the parser state."""
+        line = raw.rstrip()
+        stripped = line.strip()
+        if line.startswith('## '):
+            self.flush_section()
+            self.heading = line[3:].strip()
+        elif line.startswith('# '):
+            return
+        elif not stripped:
+            self.flush_paragraph()
+        elif stripped.startswith('- '):
+            self.flush_paragraph()
+            self.current = [stripped[2:].strip()]
+        elif self.current is None:
+            self.current = [stripped]
+        else:
+            self.current.append(stripped)
+
+
 def parse_changelog(text: str) -> tuple:
     """
     Turn CHANGELOG.md into (heading, [paragraph, ...]) sections.
@@ -68,48 +113,11 @@ def parse_changelog(text: str) -> tuple:
     prefixed with a bullet dot, and a bullet wrapped over several lines is
     rejoined. The top ``# Changelog`` title is dropped.
     """
-    sections = []
-    heading = None
-    paragraphs = []
-    current = None
-
-    def flush_paragraph():
-        nonlocal current
-        if current is not None:
-            cleaned = _clean(' '.join(current))
-            if cleaned:
-                paragraphs.append(f"• {cleaned}")
-            current = None
-
-    def flush_section():
-        nonlocal paragraphs
-        flush_paragraph()
-        if heading is not None:
-            sections.append((heading, paragraphs))
-        paragraphs = []
-
+    parser = _ChangelogParser()
     for raw in text.splitlines():
-        line = raw.rstrip()
-        stripped = line.strip()
-        if line.startswith('## '):
-            flush_section()
-            heading = line[3:].strip()
-        elif line.startswith('# '):
-            continue
-        elif not stripped:
-            flush_paragraph()
-        elif stripped.startswith('- '):
-            flush_paragraph()
-            current = [stripped[2:].strip()]
-        else:
-            if current is None:
-                current = [stripped]
-            else:
-                current.append(stripped)
-
-    flush_section()
-    if not sections:
-        sections = [("Changelog", ["The changelog is empty."])]
+        parser.feed(raw)
+    parser.flush_section()
+    sections = parser.sections or [("Changelog", ["The changelog is empty."])]
     return tuple(sections)
 
 

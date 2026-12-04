@@ -584,23 +584,27 @@ class CreateTaskDialog(TaskFormDialog):
 
             # The Deliverables tab's ticks, applied once the task exists:
             # on_save is what adds it to the plan, so membership follows it.
-            chosen = self.deliverables_tab.selected_ids()
-            if chosen:
-                if self.project_tracker:
-                    self.project_tracker.run_deliverable_as_command(
-                        lambda: self.project.set_task_deliverables(
-                            task.id, sorted(chosen)),
-                        'Assign Deliverables')
-                else:
-                    self.project.set_task_deliverables(task.id,
-                                                       sorted(chosen))
-                logger.info("New task %s assigned to deliverables %s",
-                            task.id, sorted(chosen))
+            self._assign_new_task_deliverables(
+                task, self.deliverables_tab.selected_ids())
             return True
 
         except ValueError as error:
             self._report_invalid(error)
             return False
+
+    def _assign_new_task_deliverables(self, task, chosen) -> None:
+        """Apply the deliverable ticks to the task just added to the plan."""
+        if not chosen:
+            return
+        if self.project_tracker:
+            self.project_tracker.run_deliverable_as_command(
+                lambda: self.project.set_task_deliverables(
+                    task.id, sorted(chosen)),
+                'Assign Deliverables')
+        else:
+            self.project.set_task_deliverables(task.id, sorted(chosen))
+        logger.info("New task %s assigned to deliverables %s",
+                    task.id, sorted(chosen))
 
     def _start_another(self):
         """

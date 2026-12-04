@@ -1544,6 +1544,15 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
         self.resource_grid.clear()
         query = self.resource_search.get().strip().lower()
         type_filter = self.resource_type_filter.get()
+        resources = self._filtered_resources(query, type_filter)
+        self.resource_rows = [item.id for item in resources]
+        for index, resource in enumerate(resources, start=1):
+            row, tag = self._resource_grid_row(index, resource)
+            self.resource_grid.add_row(resource.id, row, tags=(tag,))
+        self._select_resource(select_id if select_id in self.resource_rows else None)
+
+    def _filtered_resources(self, query: str, type_filter: str):
+        """Resources passing the current search text and type filter."""
         resources = []
         for resource in self.repo.resources.values():
             if query and query not in resource.name.lower() and query not in resource.role_type.lower():
@@ -1553,37 +1562,36 @@ class ResourceSettingsWindow(ctk.CTkToplevel):
             if type_filter == "Generic" and resource.resource_type != ResourceType.GENERIC:
                 continue
             resources.append(resource)
-        self.resource_rows = [item.id for item in resources]
-        for index, resource in enumerate(resources, start=1):
-            teams = ", ".join(self.repo.teams[team_id].name
-                              for team_id in resource.team_memberships
-                              if team_id in self.repo.teams) or "None"
-            allocation = sum(resource.team_memberships.values())
-            allocated_fte = allocation * resource.fte
-            percentage = (allocated_fte / resource.fte * 100
-                          if resource.fte else 0.0)
-            over = percentage > 100
-            total_text = (f"{allocated_fte:.2f} FTE"
-                          if not over
-                          else f"{allocated_fte:.2f} FTE (Over)")
-            tag = _allocation_tag(percentage)
-            self.resource_grid.add_row(
-                resource.id,
-                (str(index),
-                 (f"[{resource.resource_type.value.upper()}]",
-                  "#27ae60" if resource.resource_type == ResourceType.NAMED
-                  else "#e67e22"),
-                 resource.name,
-                 resource.role_type,
-                 _schedule_short(resource.schedule_pattern),
-                 f"{resource.fte:.2f} FTE",
-                 f"${resource.cost_per_hour:g}/hr",
-                 f"${resource.overtime_rate:g}/hr",
-                 total_text,
-                 teams,
-                 self._resource_days_off(resource)),
-                tags=(tag,))
-        self._select_resource(select_id if select_id in self.resource_rows else None)
+        return resources
+
+    def _resource_grid_row(self, index: int, resource):
+        """One resource's display row and allocation tag."""
+        teams = ", ".join(self.repo.teams[team_id].name
+                          for team_id in resource.team_memberships
+                          if team_id in self.repo.teams) or "None"
+        allocation = sum(resource.team_memberships.values())
+        allocated_fte = allocation * resource.fte
+        percentage = (allocated_fte / resource.fte * 100
+                      if resource.fte else 0.0)
+        over = percentage > 100
+        total_text = (f"{allocated_fte:.2f} FTE"
+                      if not over
+                      else f"{allocated_fte:.2f} FTE (Over)")
+        tag = _allocation_tag(percentage)
+        row = (str(index),
+               (f"[{resource.resource_type.value.upper()}]",
+                "#27ae60" if resource.resource_type == ResourceType.NAMED
+                else "#e67e22"),
+               resource.name,
+               resource.role_type,
+               _schedule_short(resource.schedule_pattern),
+               f"{resource.fte:.2f} FTE",
+               f"${resource.cost_per_hour:g}/hr",
+               f"${resource.overtime_rate:g}/hr",
+               total_text,
+               teams,
+               self._resource_days_off(resource))
+        return row, tag
 
     def _refresh_teams(self, select_id=None):
         self.team_grid.clear()

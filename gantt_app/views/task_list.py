@@ -1709,6 +1709,31 @@ class DragDropTaskList(ctk.CTkFrame):
         if task is None:
             return
 
+        fields = self._schedule_update_fields(
+            task, start, end, duration, snet_date)
+        if self._schedule_unchanged(task, start, end, duration,
+                                    fields, snet_date):
+            return
+
+        if self.project_tracker:
+            self.project_tracker.update_task(task_id, **fields)
+        else:
+            for key, value in fields.items():
+                setattr(task, key, value)
+
+        self.project.apply_schedule()
+        logger.info("Set schedule on task %s: start=%s end=%s duration=%s%s",
+                    task_id, start.date() if start else None,
+                    end.date() if end else None, duration,
+                    " (SNET)" if snet_date is not None else "")
+
+        self.update_task_list()
+        if self.on_project_changed:
+            self.on_project_changed()
+
+    def _schedule_update_fields(self, task, start, end, duration,
+                                snet_date) -> dict:
+        """The task fields one reconciled schedule writes."""
         fields = {'start_date': start, 'end_date': end, 'duration': duration,
                   'is_milestone': (duration == 0)}
         if snet_date is not None:
@@ -1727,33 +1752,19 @@ class DragDropTaskList(ctk.CTkFrame):
                 calendar = self.project.calendar_for(task)
                 fields['end_date'] = calendar.add_working_days(
                     start, int(duration))
+        return fields
 
-        unchanged = (task.start_date == start and task.end_date == end
-                     and task.duration == duration
-                     and task.is_milestone == fields['is_milestone']
-                     and task.task_type == fields.get('task_type',
-                                                    task.task_type)
-                     and (snet_date is None
-                          or (task.constraint_type == 'SNET'
-                              and task.constraint_date == snet_date)))
-        if unchanged:
-            return
-
-        if self.project_tracker:
-            self.project_tracker.update_task(task_id, **fields)
-        else:
-            for key, value in fields.items():
-                setattr(task, key, value)
-
-        self.project.apply_schedule()
-        logger.info("Set schedule on task %s: start=%s end=%s duration=%s%s",
-                    task_id, start.date() if start else None,
-                    end.date() if end else None, duration,
-                    " (SNET)" if snet_date is not None else "")
-
-        self.update_task_list()
-        if self.on_project_changed:
-            self.on_project_changed()
+    @staticmethod
+    def _schedule_unchanged(task, start, end, duration, fields,
+                            snet_date) -> bool:
+        """Whether writing the reconciled schedule would change the task."""
+        return (task.start_date == start and task.end_date == end
+                and task.duration == duration
+                and task.is_milestone == fields['is_milestone']
+                and task.task_type == fields.get('task_type', task.task_type)
+                and (snet_date is None
+                     or (task.constraint_type == 'SNET'
+                         and task.constraint_date == snet_date)))
 
     # ------------------------------------------------------------------
     # The Progress column (issue #61)
@@ -1930,17 +1941,7 @@ class DragDropTaskList(ctk.CTkFrame):
         ids = list(self.project.topmost_of(ids))
 
         total = sum(1 + len(self.project.get_subtasks(tid)) for tid in ids)
-        if len(ids) == 1 and total == 1:
-            first = self.project.get_task_by_id(ids[0])
-            prompt = f"Delete '{first.name}'?\n\nThis can be undone."
-        elif len(ids) == 1:
-            first = self.project.get_task_by_id(ids[0])
-            prompt = (f"Delete '{first.name}' and its {total - 1} "
-                      f"sub-task(s)?\n\nThis can be undone.")
-        else:
-            prompt = (f"Delete {len(ids)} selected task(s)? "
-                      f"{total} row(s) in all, sub-tasks included."
-                      f"\n\nThis can be undone.")
+        prompt = self._delete_confirmation_prompt(ids, total)
 
         if not messagebox.askyesno(
             "Delete Task", prompt, icon=messagebox.WARNING,
@@ -1968,6 +1969,18 @@ class DragDropTaskList(ctk.CTkFrame):
         self.update_task_list()
         if self.on_project_changed:
             self.on_project_changed()
+
+    def _delete_confirmation_prompt(self, ids, total: int) -> str:
+        """The confirmation message for the rows about to be removed."""
+        if len(ids) == 1:
+            first = self.project.get_task_by_id(ids[0])
+            if total == 1:
+                return f"Delete '{first.name}'?\n\nThis can be undone."
+            return (f"Delete '{first.name}' and its {total - 1} "
+                    f"sub-task(s)?\n\nThis can be undone.")
+        return (f"Delete {len(ids)} selected task(s)? "
+                f"{total} row(s) in all, sub-tasks included."
+                f"\n\nThis can be undone.")
 
     def add_to_timeline(self, task_ids):
         """
