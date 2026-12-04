@@ -681,6 +681,19 @@ def render_dashboard(pen, rows: List[Dict[str, Any]], palette,
 # The timeline's rows and its time axis (issue #83)
 # ---------------------------------------------------------------------------
 
+def _top_ancestor(project: Project, task):
+    """The highest reachable ancestor of task, stopping at cycles."""
+    seen = {task.id}
+    top = task
+    while top.parent_task_id and top.parent_task_id not in seen:
+        parent = project.get_task_by_id(top.parent_task_id)
+        if parent is None:
+            break
+        top = parent
+        seen.add(top.id)
+    return top
+
+
 def timeline_items(project: Optional[Project]) -> List[Dict[str, Any]]:
     """
     The rows the planner put on the timeline, in plan order.
@@ -694,24 +707,13 @@ def timeline_items(project: Optional[Project]) -> List[Dict[str, Any]]:
     if project is None:
         return []
 
-    def top_ancestor(task):
-        seen = {task.id}
-        top = task
-        while top.parent_task_id and top.parent_task_id not in seen:
-            parent = project.get_task_by_id(top.parent_task_id)
-            if parent is None:
-                break
-            top = parent
-            seen.add(top.id)
-        return top
-
     items = []
     for task in project.display_order():
         if not getattr(task, 'show_in_timeline', False):
             continue
         if task.start_date is None:
             continue
-        ancestor = top_ancestor(task)
+        ancestor = _top_ancestor(project, task)
         items.append({
             'task': task,
             'name': task.name,

@@ -250,31 +250,38 @@ def _add_advanced_markers(layout: 'ChartLayout', task: Task, centre: float,
                         f"Variance: {variance:+d} days"),
         })
 
-    ctype = getattr(task, 'constraint_type', 'NA')
-    if ctype not in ('NA', 'ASAP'):
-        starts = ctype in ('SNET', 'SNLT', 'MSO')
-        anchor = start_x if starts else end_x
-        if ctype in HARD_CONSTRAINTS:
-            layout.markers.append({
-                'kind': 'constraint_lock', 'task_id': task.id,
-                'x': anchor, 'y_top': y_top, 'y_bottom': y_bottom,
-                'color': CONSTRAINT_RED,
-                'tooltip': f"{ctype} constraint",
-            })
-        else:
-            # ALAP and the No-Later constraints face right (]); the
-            # No-Earlier ones face left ([).
-            facing = 'left' if ctype in ('SNET', 'FNET') else 'right'
-            if ctype == 'ALAP':
-                anchor, facing = end_x, 'right'
-            layout.markers.append({
-                'kind': 'constraint_bracket', 'task_id': task.id,
-                'x': anchor, 'y_top': y_top, 'y_bottom': y_bottom,
-                'color': CONSTRAINT_BLUE, 'facing': facing,
-                'tooltip': f"{ctype} constraint",
-            })
-
+    _add_constraint_marker(layout, task, start_x, end_x, y_top, y_bottom)
     return slipped
+
+
+def _add_constraint_marker(layout: 'ChartLayout', task: Task, start_x: float,
+                           end_x: float, y_top: float, y_bottom: float) -> None:
+    """Append a soft or hard constraint marker for one task."""
+    ctype = getattr(task, 'constraint_type', 'NA')
+    if ctype in ('NA', 'ASAP'):
+        return
+    starts = ctype in ('SNET', 'SNLT', 'MSO')
+    anchor = start_x if starts else end_x
+    if ctype in HARD_CONSTRAINTS:
+        layout.markers.append({
+            'kind': 'constraint_lock', 'task_id': task.id,
+            'x': anchor, 'y_top': y_top, 'y_bottom': y_bottom,
+            'color': CONSTRAINT_RED,
+            'tooltip': f"{ctype} constraint",
+        })
+        return
+
+    # ALAP and the No-Later constraints face right (]); the
+    # No-Earlier ones face left ([).
+    facing = 'left' if ctype in ('SNET', 'FNET') else 'right'
+    if ctype == 'ALAP':
+        anchor, facing = end_x, 'right'
+    layout.markers.append({
+        'kind': 'constraint_bracket', 'task_id': task.id,
+        'x': anchor, 'y_top': y_top, 'y_bottom': y_bottom,
+        'color': CONSTRAINT_BLUE, 'facing': facing,
+        'tooltip': f"{ctype} constraint",
+    })
 
 
 def _get_visible_tasks(project: Project) -> List[Task]:

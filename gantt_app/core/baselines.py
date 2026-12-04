@@ -493,18 +493,24 @@ class BaselineManager:
                     is_milestone=task.is_milestone,
                 )
             snap = snapshots[task.id]
-            if starts:
-                snap.start_date = min(starts)
-            if finishes:
-                snap.finish_date = max(finishes)
-            if snap.start_date and snap.finish_date:
-                snap.duration = project.plan_calendar().working_days_between(
-                    snap.start_date, snap.finish_date)
-            snap.work_hours = sum(c.work_hours for c in children)
-            snap.cost = sum(c.cost for c in children)
-            snap.progress = int(round(
-                sum(c.progress for c in children) / len(children)))
+            BaselineManager._rollup_container(snap, children, starts,
+                                              finishes, project)
         return snapshots
+
+    @staticmethod
+    def _rollup_container(snap, children, starts, finishes, project):
+        """Write one container's rolled-up dates, effort, cost and progress."""
+        if starts:
+            snap.start_date = min(starts)
+        if finishes:
+            snap.finish_date = max(finishes)
+        if snap.start_date and snap.finish_date:
+            snap.duration = project.plan_calendar().working_days_between(
+                snap.start_date, snap.finish_date)
+        snap.work_hours = sum(c.work_hours for c in children)
+        snap.cost = sum(c.cost for c in children)
+        snap.progress = int(round(
+            sum(c.progress for c in children) / len(children)))
 
     @staticmethod
     def _recompute_project_dates(baseline: ProjectBaseline):

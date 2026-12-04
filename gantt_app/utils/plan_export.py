@@ -141,21 +141,27 @@ def outline(project: Project) -> List[PlanRow]:
 
     walk(None, 1, "")
 
-    for task in project.tasks:
-        if task.id not in seen:
-            seen.add(task.id)
-            logger.warning("Task %r sits under a parent that is not in the "
-                           "plan; exporting it at the top level", task.name)
-            rows.append(PlanRow(
-                task=task,
-                number=numbers.get(task.id, len(rows) + 1),
-                level=1,
-                outline_number=str(len(rows) + 1),
-                parent=None,
-                children=(),
-            ))
-
+    _append_unreached_rows(project, rows, seen, numbers)
     return rows
+
+
+def _append_unreached_rows(project: Project, rows: List[PlanRow], seen,
+                           numbers) -> None:
+    """Append tasks an inconsistent parent link kept out of the walk."""
+    for task in project.tasks:
+        if task.id in seen:
+            continue
+        seen.add(task.id)
+        logger.warning("Task %r sits under a parent that is not in the "
+                       "plan; exporting it at the top level", task.name)
+        rows.append(PlanRow(
+            task=task,
+            number=numbers.get(task.id, len(rows) + 1),
+            level=1,
+            outline_number=str(len(rows) + 1),
+            parent=None,
+            children=(),
+        ))
 
 
 def numbering(rows: Sequence[PlanRow]) -> Dict[str, int]:

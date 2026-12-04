@@ -364,6 +364,34 @@ class GANImporter:
             return True
         return duration == 0
 
+    def _end_date_for(self, task_elem, start_date, duration, is_milestone,
+                      calendar):
+        """The imported end date, with an explicit element winning."""
+        if is_milestone:
+            end_date = None
+        elif self.respect_calendar:
+            end_date = calendar.end_date_for(start_date, duration)
+        else:
+            end_date = start_date + timedelta(days=max(duration - 1, 0))
+
+        # An explicit <end> element wins if the file provides one
+        end_elem = task_elem.find('end')
+        if end_elem is not None and not is_milestone:
+            explicit_end = self.parse_date(end_elem.text)
+            if explicit_end is not None:
+                end_date = explicit_end
+        return end_date
+
+    @staticmethod
+    def _status_for(task_elem, name):
+        """A valid imported status, reading unknown legacy values as Active."""
+        status = task_elem.get('status', 'Active')
+        if status not in TASK_STATUSES:
+            logger.info("Task %r has an invalid status %r in the .gan "
+                        "file; reading it as Active", name, status)
+            return 'Active'
+        return status
+
     def parse_task(self, task_elem: ET.Element, color_map: Dict[str, str],
                    calendar: GanttProjectCalendar,
                    parent_id: Optional[str] = None) -> List[Task]:
@@ -408,26 +436,9 @@ class GANImporter:
             is_milestone = self._is_milestone(task_elem, duration,
                                               bool(child_elems))
 
-            if is_milestone:
-                end_date = None
-            elif self.respect_calendar:
-                end_date = calendar.end_date_for(start_date, duration)
-            else:
-                end_date = start_date + timedelta(days=max(duration - 1, 0))
-
-            # An explicit <end> element wins if the file provides one
-            end_elem = task_elem.find('end')
-            if end_elem is not None and not is_milestone:
-                explicit_end = self.parse_date(end_elem.text)
-                if explicit_end is not None:
-                    end_date = explicit_end
-
-            # Parse status attribute with backward compatibility
-            status = task_elem.get('status', 'Active')
-            if status not in TASK_STATUSES:
-                logger.info("Task %r has an invalid status %r in the .gan "
-                            "file; reading it as Active", name, status)
-                status = 'Active'
+            end_date = self._end_date_for(task_elem, start_date, duration,
+                                          is_milestone, calendar)
+            status = self._status_for(task_elem, name)
 
             task = Task(
                 id=task_id,
