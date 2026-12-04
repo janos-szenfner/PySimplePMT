@@ -4239,20 +4239,9 @@ class Project:
         for definition in value if isinstance(value, list) else []:
             if not isinstance(definition, dict):
                 continue
-            name = definition.get('name')
-            if not isinstance(name, str) or not name.strip():
-                logger.warning("Ignoring unreadable saved filter %r",
-                               name)
+            name = Project._read_filter_name(definition.get('name'), taken)
+            if name is None:
                 continue
-            name = name.strip()
-            if name in taken:
-                suffix = 2
-                while f"{name} ({suffix})" in taken:
-                    suffix += 1
-                logger.info("Renaming duplicate saved filter %r to %r",
-                            name, f"{name} ({suffix})")
-                name = f"{name} ({suffix})"
-            taken.add(name)
             query = definition.get('query')
             rules = definition.get('rules')
             if isinstance(query, str) and query.strip():
@@ -4261,10 +4250,7 @@ class Project:
                     'show_in_menu': bool(definition.get('show_in_menu')),
                     'query': query,
                 })
-            elif (isinstance(rules, list)
-                    and all(isinstance(rule, dict) and
-                            isinstance(rule.get('field'), str)
-                            for rule in rules)):
+            elif Project._valid_filter_rules(rules):
                 read.append({
                     'name': name,
                     'show_in_menu': bool(definition.get('show_in_menu')),
@@ -4274,6 +4260,31 @@ class Project:
                 logger.warning("Ignoring unreadable saved filter %r",
                                name)
         return read
+
+    @staticmethod
+    def _read_filter_name(value, taken: set) -> Optional[str]:
+        """A usable filter name, made unique among the filters already read."""
+        if not isinstance(value, str) or not value.strip():
+            logger.warning("Ignoring unreadable saved filter %r", value)
+            return None
+        name = value.strip()
+        if name in taken:
+            suffix = 2
+            while f"{name} ({suffix})" in taken:
+                suffix += 1
+            logger.info("Renaming duplicate saved filter %r to %r",
+                        name, f"{name} ({suffix})")
+            name = f"{name} ({suffix})"
+        taken.add(name)
+        return name
+
+    @staticmethod
+    def _valid_filter_rules(rules) -> bool:
+        """Whether every saved rule at least has the shape of a rule."""
+        return (isinstance(rules, list)
+                and all(isinstance(rule, dict) and
+                        isinstance(rule.get('field'), str)
+                        for rule in rules))
 
     @staticmethod
     def _read_date(value) -> Optional[datetime]:
@@ -5775,53 +5786,57 @@ class Project:
                     changed = True
                 continue
 
-            # Calculate new start and end dates for container types
-            starts = [c.start_date for c in brood if c.start_date is not None]
-            ends = [c.end_date or c.start_date for c in brood
-                    if (c.end_date or c.start_date) is not None]
-            
-            if not starts or not ends:
-                continue
-
-            new_start, new_end = min(starts), max(ends)
-
-            new_progress = rolled_up_progress(task, brood)
-
-            # Anything with children brackets them, whatever it is called.
-            #
-            # Rolling the dates up for the named container types alone left
-            # every other parent holding whatever dates it had: a
-            # plain Task with sub-tasks stopped spanning them, and so did
-            # every parent the importers build - a Mermaid section, a
-            # spreadsheet phase, a nested GanttProject task all arrive as
-            # ordinary Tasks. Which progress rule applies still goes by type.
-            # The span a row holds is what it now says it holds. A summary
-            # that kept the duration it was created with had two answers for
-            # its own length, and the working-calendar pass believed the
-            # stored one: it rebuilt the finish from the number while this
-            # rebuilt it from the children, and the two took turns for all
-            # twelve passes of the reschedule loop, which then reported a
-            # cycle in links that had none and left the dates wherever the
-            # last pass happened to put them. Every action ran the loop
-            # again and left them somewhere else - which is what a project
-            # manager saw as a plan that "totally scrambles the dates" on
-            # its collectors.
-            new_duration = max(
-                self.calendar_for(task).working_days_between(
-                    new_start, new_end), 1)
-
-            if (task.start_date != new_start or task.end_date != new_end
-                    or task.progress != new_progress
-                    or (task.duration is not None
-                        and task.duration != new_duration)):
-                task.start_date = new_start
-                task.end_date = new_end
-                task.progress = new_progress
-                if task.duration is not None:
-                    task.duration = new_duration
+            if self._roll_up_populated_summary(task, brood):
                 changed = True
 
         return changed
+
+    def _roll_up_populated_summary(self, task: Task, brood) -> bool:
+        """Roll one task's dates, progress and duration up from its children."""
+        # Calculate new start and end dates for container types
+        starts = [c.start_date for c in brood if c.start_date is not None]
+        ends = [c.end_date or c.start_date for c in brood
+                if (c.end_date or c.start_date) is not None]
+        if not starts or not ends:
+            return False
+
+        new_start, new_end = min(starts), max(ends)
+        new_progress = rolled_up_progress(task, brood)
+
+        # Anything with children brackets them, whatever it is called.
+        #
+        # Rolling the dates up for the named container types alone left
+        # every other parent holding whatever dates it had: a
+        # plain Task with sub-tasks stopped spanning them, and so did
+        # every parent the importers build - a Mermaid section, a
+        # spreadsheet phase, a nested GanttProject task all arrive as
+        # ordinary Tasks. Which progress rule applies still goes by type.
+        # The span a row holds is what it now says it holds. A summary
+        # that kept the duration it was created with had two answers for
+        # its own length, and the working-calendar pass believed the
+        # stored one: it rebuilt the finish from the number while this
+        # rebuilt it from the children, and the two took turns for all
+        # twelve passes of the reschedule loop, which then reported a
+        # cycle in links that had none and left the dates wherever the
+        # last pass happened to put them. Every action ran the loop
+        # again and left them somewhere else - which is what a project
+        # manager saw as a plan that "totally scrambles the dates" on
+        # its collectors.
+        new_duration = max(
+            self.calendar_for(task).working_days_between(
+                new_start, new_end), 1)
+
+        if (task.start_date == new_start and task.end_date == new_end
+                and task.progress == new_progress
+                and (task.duration is None
+                     or task.duration == new_duration)):
+            return False
+        task.start_date = new_start
+        task.end_date = new_end
+        task.progress = new_progress
+        if task.duration is not None:
+            task.duration = new_duration
+        return True
 
     def _deepest_first(self) -> List[Task]:
         """

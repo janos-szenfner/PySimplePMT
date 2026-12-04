@@ -1239,7 +1239,30 @@ def _draw_date_header(draw, layout: 'ChartLayout', s: Dict[str, Any],
     chart_bottom = layout.height - MARGIN_BOTTOM
     line_width = max(1, int(scale))
 
-    # ---- shading down the chart, behind everything ----------------------
+    _draw_header_shading(draw, layout, s, sx, cell_bottom, chart_bottom,
+                         line_width)
+    _draw_header_month_band(draw, layout, s, sx, plot_top, band_bottom,
+                            line_width, font)
+    _draw_header_day_cells(draw, layout, s, sx, band_bottom, cell_bottom,
+                           line_width, font)
+
+    # ---- the rules closing the strip off --------------------------------
+    # The cells draw a rule on their left edge only, so the last one needs
+    # its right edge drawn or the strip ends in mid-air.
+    if layout.day_cells or layout.month_bands:
+        draw.line([(sx(layout.plot_right), sx(plot_top)),
+                   (sx(layout.plot_right), sx(cell_bottom))],
+                  fill=s['header_week_rule'], width=line_width)
+
+    for y in (plot_top, band_bottom, cell_bottom):
+        draw.line([(sx(layout.plot_left), sx(y)),
+                   (sx(layout.plot_right), sx(y))],
+                  fill=s['header_week_rule'], width=line_width)
+
+
+def _draw_header_shading(draw, layout, s, sx, cell_bottom, chart_bottom,
+                         line_width):
+    """Paint non-working and today's columns, then the vertical day rules."""
     for x0, x1, _label, is_today, is_working, _week in layout.day_cells:
         if is_today:
             colour = s['header_today_bg']
@@ -1250,12 +1273,10 @@ def _draw_date_header(draw, layout: 'ChartLayout', s: Dict[str, Any],
         draw.rectangle([(sx(x0), sx(cell_bottom)), (sx(x1), sx(chart_bottom))],
                        fill=colour)
 
-    # ---- the week rules -------------------------------------------------
     for x, _label in layout.date_ticks:
         draw.line([(sx(x), sx(cell_bottom)), (sx(x), sx(chart_bottom))],
                   fill=s['grid_color'], width=line_width)
 
-    # ---- the day rules --------------------------------------------------
     # Lighter vertical lines for every day boundary make it obvious where a
     # one-day bar ends, even when the adjacent column is a working day.
     for x0, _x1, _label, _is_today, _is_working, starts_week in layout.day_cells:
@@ -1264,7 +1285,10 @@ def _draw_date_header(draw, layout: 'ChartLayout', s: Dict[str, Any],
         draw.line([(sx(x0), sx(cell_bottom)), (sx(x0), sx(chart_bottom))],
                   fill=s['header_rule'], width=line_width)
 
-    # ---- the month band -------------------------------------------------
+
+def _draw_header_month_band(draw, layout, s, sx, plot_top, band_bottom,
+                            line_width, font):
+    """Paint the month band and its labels."""
     for x0, x1, label in layout.month_bands:
         draw.rectangle([(sx(x0), sx(plot_top)), (sx(x1), sx(band_bottom))],
                        fill=s['header_month_bg'])
@@ -1275,7 +1299,10 @@ def _draw_date_header(draw, layout: 'ChartLayout', s: Dict[str, Any],
         draw.text((sx((x0 + x1) / 2), sx((plot_top + band_bottom) / 2)), label,
                   font=font, fill=s['header_month_text'], anchor='mm')
 
-    # ---- the day cells --------------------------------------------------
+
+def _draw_header_day_cells(draw, layout, s, sx, band_bottom, cell_bottom,
+                           line_width, font):
+    """Paint the individual day cells and their labels."""
     for x0, x1, label, is_today, is_working, starts_week in layout.day_cells:
         if is_today:
             fill, ink = s['header_today_bg'], s['header_today_text']
@@ -1291,19 +1318,6 @@ def _draw_date_header(draw, layout: 'ChartLayout', s: Dict[str, Any],
                   width=line_width)
         draw.text((sx((x0 + x1) / 2), sx((band_bottom + cell_bottom) / 2)),
                   label, font=font, fill=ink, anchor='mm')
-
-    # ---- the rules closing the strip off --------------------------------
-    # The cells draw a rule on their left edge only, so the last one needs
-    # its right edge drawn or the strip ends in mid-air.
-    if layout.day_cells or layout.month_bands:
-        draw.line([(sx(layout.plot_right), sx(plot_top)),
-                   (sx(layout.plot_right), sx(cell_bottom))],
-                  fill=s['header_week_rule'], width=line_width)
-
-    for y in (plot_top, band_bottom, cell_bottom):
-        draw.line([(sx(layout.plot_left), sx(y)),
-                   (sx(layout.plot_right), sx(y))],
-                  fill=s['header_week_rule'], width=line_width)
 
 
 def render_image(project: Project, settings: Optional[Dict[str, Any]] = None,

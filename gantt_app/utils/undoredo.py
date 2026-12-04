@@ -267,20 +267,29 @@ class RemoveTaskCommand(Command):
             self.project._id_to_task = None
         else:
             self.project.tasks = list(self._previous_tasks)
-            for task in self.project.tasks:
-                links = self._previous_dependencies.get(task.id)
-                if links is not None:
-                    task.dependencies = [copy.copy(link) for link in links]
-
-            if self._previous_deliverables is not None:
-                for deliverable in self.project.deliverables:
-                    fields = self._previous_deliverables.get(deliverable.id)
-                    if fields is not None:
-                        for name, value in fields.items():
-                            setattr(deliverable, name, copy.copy(value))
+            self._restore_task_dependencies()
+            self._restore_deliverable_snapshots()
 
         self.project._update_dates()
         return True
+
+    def _restore_task_dependencies(self) -> None:
+        """Put each restored task's remembered dependency list back."""
+        for task in self.project.tasks:
+            links = self._previous_dependencies.get(task.id)
+            if links is not None:
+                task.dependencies = [copy.copy(link) for link in links]
+
+    def _restore_deliverable_snapshots(self) -> None:
+        """Put the deliverable fields touched by the removal back."""
+        if self._previous_deliverables is None:
+            return
+        for deliverable in self.project.deliverables:
+            fields = self._previous_deliverables.get(deliverable.id)
+            if fields is None:
+                continue
+            for name, value in fields.items():
+                setattr(deliverable, name, copy.copy(value))
 
 
 @dataclass
