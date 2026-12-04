@@ -32,6 +32,10 @@ from gantt_app.views.gridfilter import (
     ALERT_NONE, COLUMN_KIND, column_value, choice_values)
 
 
+IS_EMPTY_OPERATOR = 'is empty'
+IS_NOT_EMPTY_OPERATOR = 'is not empty'
+
+
 class QueryError(Exception):
     """
     A query that does not parse, with where it stopped.
@@ -82,8 +86,8 @@ FIELD_ALIASES = {
 OPERATORS = (
     ('not between', 'not_within'), ('not within', 'not_within'),
     ('not like', 'not_like'), ('not in', 'not_in'),
-    ('is not empty', 'is_not_empty'), ('is not null', 'is_not_empty'),
-    ('is empty', 'is_empty'), ('is null', 'is_empty'),
+    (IS_NOT_EMPTY_OPERATOR, 'is_not_empty'), ('is not null', 'is_not_empty'),
+    (IS_EMPTY_OPERATOR, 'is_empty'), ('is null', 'is_empty'),
     ('between', 'within'), ('within', 'within'), ('like', 'like'),
     ('in', 'in'),
     ('!~', 'not_contains'), ('~', 'contains'),
@@ -94,7 +98,8 @@ OPERATORS = (
 #: Spellings old saved queries still parse but suggestions no longer
 #: offer - the SQL form says the same thing and is the one to learn.
 LEGACY_OPERATOR_SPELLINGS = {
-    '~', '!~', 'within', 'not within', 'is empty', 'is not empty'}
+    '~', '!~', 'within', 'not within',
+    IS_EMPTY_OPERATOR, IS_NOT_EMPTY_OPERATOR}
 
 #: Which tests each field kind allows, in the order suggestions list them.
 OPERATORS_BY_KIND = {
@@ -659,7 +664,8 @@ def suggestions(text: str, cursor: int, project=None) -> List[str]:
                     if t in OPERATORS_BY_KIND[kind]
                     and s not in LEGACY_OPERATOR_SPELLINGS]
         if _is_keyword(last, 'is'):
-            return ['is empty', 'is not empty', 'is null', 'is not null']
+            return [IS_EMPTY_OPERATOR, IS_NOT_EMPTY_OPERATOR,
+                    'is null', 'is not null']
         if _is_keyword(last, 'not'):
             return (['not in', 'not between', 'not like']
                     + sorted(FIELD_ALIASES))

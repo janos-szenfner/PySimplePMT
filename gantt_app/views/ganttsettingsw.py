@@ -13,6 +13,9 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+PICK_COLOR_LABEL = "Pick Color"
+
+
 # Mermaid.live themes for chart styling
 MERMAID_THEMES = {
     "Default": {
@@ -128,7 +131,8 @@ class GanttChartSettingsDialog(ctk.CTkToplevel):
         self.task_color_entry = ctk.CTkEntry(main_frame)
         self.task_color_entry.grid(row=7, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 10))
         self.task_color_entry.insert(0, self.settings["task_color"])
-        self.task_color_btn = ctk.CTkButton(main_frame, text="Pick Color", command=self._pick_task_color)
+        self.task_color_btn = ctk.CTkButton(
+            main_frame, text=PICK_COLOR_LABEL, command=self._pick_task_color)
         self.task_color_btn.grid(row=8, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 15))
         
         # Milestone Color
@@ -136,7 +140,8 @@ class GanttChartSettingsDialog(ctk.CTkToplevel):
         self.milestone_color_entry = ctk.CTkEntry(main_frame)
         self.milestone_color_entry.grid(row=10, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 10))
         self.milestone_color_entry.insert(0, self.settings["milestone_color"])
-        self.milestone_color_btn = ctk.CTkButton(main_frame, text="Pick Color", command=self._pick_milestone_color)
+        self.milestone_color_btn = ctk.CTkButton(
+            main_frame, text=PICK_COLOR_LABEL, command=self._pick_milestone_color)
         self.milestone_color_btn.grid(row=11, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 15))
         
         # Dependency Line Color
@@ -144,7 +149,8 @@ class GanttChartSettingsDialog(ctk.CTkToplevel):
         self.dependency_color_entry = ctk.CTkEntry(main_frame)
         self.dependency_color_entry.grid(row=13, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 10))
         self.dependency_color_entry.insert(0, self.settings["dependency_color"])
-        self.dependency_color_btn = ctk.CTkButton(main_frame, text="Pick Color", command=self._pick_dependency_color)
+        self.dependency_color_btn = ctk.CTkButton(
+            main_frame, text=PICK_COLOR_LABEL, command=self._pick_dependency_color)
         self.dependency_color_btn.grid(row=14, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 15))
         
         # Background Color
@@ -152,7 +158,8 @@ class GanttChartSettingsDialog(ctk.CTkToplevel):
         self.bg_color_entry = ctk.CTkEntry(main_frame)
         self.bg_color_entry.grid(row=16, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 10))
         self.bg_color_entry.insert(0, self.settings["bg_color"])
-        self.bg_color_btn = ctk.CTkButton(main_frame, text="Pick Color", command=self._pick_bg_color)
+        self.bg_color_btn = ctk.CTkButton(
+            main_frame, text=PICK_COLOR_LABEL, command=self._pick_bg_color)
         self.bg_color_btn.grid(row=17, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 15))
         
         # Grid Color
@@ -160,7 +167,8 @@ class GanttChartSettingsDialog(ctk.CTkToplevel):
         self.grid_color_entry = ctk.CTkEntry(main_frame)
         self.grid_color_entry.grid(row=19, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 10))
         self.grid_color_entry.insert(0, self.settings["grid_color"])
-        self.grid_color_btn = ctk.CTkButton(main_frame, text="Pick Color", command=self._pick_grid_color)
+        self.grid_color_btn = ctk.CTkButton(
+            main_frame, text=PICK_COLOR_LABEL, command=self._pick_grid_color)
         self.grid_color_btn.grid(row=20, column=0, columnspan=2, sticky=tk.EW, padx=10, pady=(0, 15))
         
         # Buttons

@@ -43,6 +43,7 @@ from gantt_app.core.priority import (
 #: What a deliverable may be. To Do is the default and the first value, so a
 #: dropdown opens on it.
 DELIVERABLE_STATUSES = ('To Do', 'In Progress', 'Done')
+STATUS_TO_DO, STATUS_IN_PROGRESS, STATUS_DONE = DELIVERABLE_STATUSES
 
 
 def status_for_progress(progress: int) -> str:
@@ -58,8 +59,8 @@ def status_for_progress(progress: int) -> str:
     if progress >= 100:
         return 'Done'
     if progress > 0:
-        return 'In Progress'
-    return 'To Do'
+        return STATUS_IN_PROGRESS
+    return STATUS_TO_DO
 
 
 def progress_for_status(status: str, current: int = 0) -> int:
@@ -73,7 +74,7 @@ def progress_for_status(status: str, current: int = 0) -> int:
     """
     if status == 'Done':
         return 100
-    if status == 'To Do':
+    if status == STATUS_TO_DO:
         return 0
     current = max(0, min(100, int(current or 0)))
     return current if 0 < current < 100 else 1
@@ -103,7 +104,7 @@ def deliverable_health(deliverable: 'Deliverable',
     if (deliverable.due_date
             and deliverable.due_date.date() < today):
         return 'overdue'
-    if deliverable.progress > 0 or deliverable.status == 'In Progress':
+    if deliverable.progress > 0 or deliverable.status == STATUS_IN_PROGRESS:
         return 'on_track'
     return 'not_started'
 
@@ -222,7 +223,7 @@ class Deliverable:
     id: str
     name: str = ""
     parent_id: Optional[str] = None
-    status: str = 'To Do'
+    status: str = STATUS_TO_DO
     progress: int = 0
     weight: float = 1.0
     assignees: List[str] = field(default_factory=list)
@@ -358,7 +359,7 @@ class Deliverable:
             id=str(data.get('id') or uuid.uuid4()),
             name=str(data.get('name') or ''),
             parent_id=data.get('parent_id') or None,
-            status=data.get('status', 'To Do'),
+            status=data.get('status', STATUS_TO_DO),
             progress=data.get('progress', 0),
             weight=data.get('weight', 1.0),
             assignees=list(assignees),

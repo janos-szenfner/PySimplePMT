@@ -61,6 +61,10 @@ DIRECTION_NAMES = {value: label for label, value in DIRECTION_LABELS.items()}
 PLAN_CALENDAR_LABEL = "Project calendar"
 
 
+#: The window and its validation errors are all the same panel.
+PROJECT_INFO_TITLE = "Project Info"
+
+
 class ProjectSettingsDialog(ctk.CTkToplevel):
     """
     The panel behind File > Project Info.
@@ -92,7 +96,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
         self.project = project
         self.on_apply = on_apply
 
-        self.title("Project Info")
+        self.title(PROJECT_INFO_TITLE)
         self.geometry(self.GEOMETRY)
         self.resizable(False, False)
         self.transient(master.winfo_toplevel())
@@ -150,7 +154,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
 
     def _build(self):
         """Lay the panel out: what the plan is, then when, then how."""
-        ctk.CTkLabel(self, text="Project Info",
+        ctk.CTkLabel(self, text=PROJECT_INFO_TITLE,
                      font=ctk.CTkFont(size=16, weight="bold"),
                      ).pack(anchor=tk.W, padx=16, pady=(14, 4))
 
@@ -333,7 +337,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
         priority = self._read_priority()
         if priority is None:
             messagebox.showerror(
-                "Project Info",
+                PROJECT_INFO_TITLE,
                 f"The priority has to be a whole number between "
                 f"{MIN_PROJECT_PRIORITY} and {MAX_PROJECT_PRIORITY}.")
             return False
@@ -342,7 +346,7 @@ class ProjectSettingsDialog(ctk.CTkToplevel):
         deadline = self.finish_entry.get_date() if backward else None
         if backward and deadline is None:
             messagebox.showerror(
-                "Project Info",
+                PROJECT_INFO_TITLE,
                 "Scheduling backwards needs a finish date to work back from.")
             return False
 
@@ -403,7 +407,7 @@ def edit_project_settings(master, project: Project,
     except Exception:
         logger.exception("Could not open the project settings")
         messagebox.showerror(
-            "Project Info",
+            PROJECT_INFO_TITLE,
             "Could not open the project settings.\n\n"
             "See the Log window for details.")
         return None

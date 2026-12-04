@@ -14,12 +14,15 @@ from gantt_app.views.modal import grab_when_visible
 logger = get_logger(__name__)
 
 
+SYSTEM_UI_TAB = "System UI"
+
+
 class SettingsWindow(ctk.CTkToplevel):
     """Modern four-tab hub that preserves the existing settings editors."""
 
     GEOMETRY = "800x600"
     TABS = ("Project", "Resource", "Calendar", "Presets", "Baseline",
-            "Task Grid", "System UI")
+            "Task Grid", SYSTEM_UI_TAB)
 
     #: The title the task grid gives each hideable column; keyed by the
     #: column name the tree knows it by, which is what the hidden list
@@ -609,13 +612,13 @@ class SettingsWindow(ctk.CTkToplevel):
         logger.debug("Building System UI settings tab")
         self._suppress_theme_switch = False
 
-        frame = ctk.CTkScrollableFrame(self.tabs["System UI"])
+        frame = ctk.CTkScrollableFrame(self.tabs[SYSTEM_UI_TAB])
         frame.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
 
         card = ctk.CTkFrame(frame, corner_radius=12)
         card.pack(fill=tk.X, padx=14, pady=14)
         ctk.CTkLabel(
-            card, text="System UI", font=ctk.CTkFont(size=18, weight="bold"),
+            card, text=SYSTEM_UI_TAB, font=ctk.CTkFont(size=18, weight="bold"),
         ).pack(anchor=tk.W, padx=20, pady=(20, 6))
         ctk.CTkLabel(
             card,

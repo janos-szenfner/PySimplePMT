@@ -62,6 +62,9 @@ from gantt_app.core.workdaycalendar import (
 logger = get_logger(__name__)
 
 
+DEFAULT_SHEET_NAME = 'Project Plan'
+
+
 # ---------------------------------------------------------------------------
 # The look of the sheet
 # ---------------------------------------------------------------------------
@@ -146,10 +149,10 @@ def _sheet_title(project: Project) -> str:
     Excel forbids []:*?/\\ in a sheet name and caps it at 31 characters, and
     it refuses to open a file that breaks either rule.
     """
-    name = (project.name or 'Project Plan').strip() or 'Project Plan'
+    name = (project.name or DEFAULT_SHEET_NAME).strip() or DEFAULT_SHEET_NAME
     for bad in '[]:*?/\\':
         name = name.replace(bad, ' ')
-    return name[:31].strip() or 'Project Plan'
+    return name[:31].strip() or DEFAULT_SHEET_NAME
 
 
 # ---------------------------------------------------------------------------

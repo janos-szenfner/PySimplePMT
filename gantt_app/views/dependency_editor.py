@@ -48,6 +48,9 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+NO_PREDECESSORS_AVAILABLE = "(none available)"
+
+
 #: Reverse lookup from the label shown in the UI to the stored code.
 TYPE_CODE_BY_LABEL = {label: code for code, label in DEPENDENCY_TYPE_LABELS.items()}
 
@@ -124,7 +127,8 @@ class DependencyEditor(ctk.CTkFrame):
             row=0, column=0, sticky=tk.W, padx=(8, 4), pady=(8, 4))
         self.candidate_var = ctk.StringVar()
         self.candidate_menu = ctk.CTkOptionMenu(
-            add_row, variable=self.candidate_var, values=["(none available)"]
+            add_row, variable=self.candidate_var,
+            values=[NO_PREDECESSORS_AVAILABLE]
         )
         self.candidate_menu.grid(row=0, column=1, columnspan=5, sticky=tk.EW,
                                  padx=(4, 8), pady=(8, 4))
@@ -312,9 +316,9 @@ class DependencyEditor(ctk.CTkFrame):
             if self.candidate_var.get() not in values:
                 self.candidate_var.set(values[0])
         else:
-            self.candidate_menu.configure(values=["(none available)"],
+            self.candidate_menu.configure(values=[NO_PREDECESSORS_AVAILABLE],
                                           state=tk.DISABLED)
-            self.candidate_var.set("(none available)")
+            self.candidate_var.set(NO_PREDECESSORS_AVAILABLE)
 
         if notify and self.on_changed:
             self.on_changed()

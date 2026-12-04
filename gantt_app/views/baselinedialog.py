@@ -13,6 +13,9 @@ from gantt_app.views.modal import grab_when_visible
 logger = get_logger(__name__)
 
 
+CLEAR_BASELINE_TITLE = "Clear Baseline"
+
+
 class _BaselineDialogBase(ctk.CTkToplevel):
     """Common layout and behaviour for the Set and Clear baseline dialogs."""
 
@@ -130,7 +133,7 @@ class BaselineClearDialog(_BaselineDialogBase):
         self.project = project
         self.baseline_manager = baseline_manager
         self.on_clear = on_clear
-        super().__init__(master, "Clear Baseline")
+        super().__init__(master, CLEAR_BASELINE_TITLE)
 
     def _build(self):
         super()._build()
@@ -161,13 +164,13 @@ class BaselineClearDialog(_BaselineDialogBase):
 
         if not self.baseline_manager.get_slot(number).is_set:
             messagebox.showinfo(
-                "Clear Baseline",
+                CLEAR_BASELINE_TITLE,
                 f"Baseline {number} is already unset.")
             self.destroy()
             return
 
         if not messagebox.askyesno(
-            "Clear Baseline",
+            CLEAR_BASELINE_TITLE,
             f"Permanently clear Baseline {number}? This cannot be undone."):
             return
 

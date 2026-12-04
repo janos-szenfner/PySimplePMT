@@ -45,6 +45,9 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+EMPTY_PLAN_MESSAGE = "This plan has no work items yet."
+
+
 # ---------------------------------------------------------------------------
 # The page
 # ---------------------------------------------------------------------------
@@ -360,7 +363,7 @@ def _page_list_and_chart(project: Project, settings, number: int,
 
     tasks = _visible_tasks(project)
     if not tasks:
-        draw.text((width / 2, height / 2), "This plan has no work items yet.",
+        draw.text((width / 2, height / 2), EMPTY_PLAN_MESSAGE,
                   font=_font(int(PAGE_DPI * 0.09)), fill=FOOTER_TEXT,
                   anchor='mm')
         return image
@@ -414,7 +417,7 @@ def _page_chart_only(project: Project, settings, number: int,
     top = _write_furniture(draw, project, "Schedule", number, pages)
 
     if not _visible_tasks(project):
-        draw.text((width / 2, height / 2), "This plan has no work items yet.",
+        draw.text((width / 2, height / 2), EMPTY_PLAN_MESSAGE,
                   font=_font(int(PAGE_DPI * 0.09)), fill=FOOTER_TEXT,
                   anchor='mm')
         return image
@@ -438,7 +441,7 @@ def _page_table(project: Project, settings, number: int,
 
     tasks = _visible_tasks(project)
     if not tasks:
-        draw.text((width / 2, height / 2), "This plan has no work items yet.",
+        draw.text((width / 2, height / 2), EMPTY_PLAN_MESSAGE,
                   font=_font(int(PAGE_DPI * 0.09)), fill=FOOTER_TEXT,
                   anchor='mm')
         return image

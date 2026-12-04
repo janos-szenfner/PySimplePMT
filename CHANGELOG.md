@@ -7,15 +7,16 @@
   to 26.4. These are compatible same-major updates; the remainder of the
   runtime set stays on its current supported lines.
 
-- **SonarLint maintenance clears 120 mechanical findings.** The cleanup
-  removes redundant collection copies, constructor-call noise, regex
-  verbosity and dead stores, flattens nested conditional control flow,
-  uses modern iteration, dictionary-literal and logging idioms, aligns a
-  handful of type hints and private helper names with the interfaces they
-  already implement, and rewrites composite or self-defeating test
-  assertions so failures name the condition that actually failed. No
-  application behavior is meant to change; the value is a smaller, more
-  honest static-analysis baseline for the rest of the 1.72.8 work.
+- **SonarLint maintenance clears 138 mechanical findings.** The cleanup
+  removes redundant collection copies, constructor-call noise, duplicated
+  literals, regex verbosity and dead stores, flattens nested conditional
+  control flow, uses modern iteration, dictionary-literal and logging
+  idioms, aligns a handful of type hints and private helper names with
+  the interfaces they already implement, and rewrites composite or
+  self-defeating test assertions so failures name the condition that
+  actually failed. No application behavior is meant to change; the value
+  is a smaller, more honest static-analysis baseline for the rest of the
+  1.72.8 work.
 
 ## 1.72.7 - 2026-11-12
 

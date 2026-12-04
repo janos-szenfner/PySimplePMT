@@ -62,6 +62,9 @@ MIN_PROJECT_PRIORITY = 1
 MAX_PROJECT_PRIORITY = 1000
 DEFAULT_PROJECT_PRIORITY = 500
 
+#: The name a blank project carries until it is given one.
+DEFAULT_PROJECT_NAME = 'New Project'
+
 #: What a lag is counted in.
 #:
 #: 'days' is a number of working days. 'percent' is a share of the
@@ -1616,12 +1619,12 @@ class Project:
         """
         file_path = getattr(self, 'file_path', None)
         file_stem = Path(file_path).stem if file_path else None
-        if (self.name and self.name != 'New Project'
+        if (self.name and self.name != DEFAULT_PROJECT_NAME
                 and self.name != file_stem):
             return self.name
         if file_stem:
             return file_stem
-        return 'New Project'
+        return DEFAULT_PROJECT_NAME
 
     def _update_dates(self):
         """Calculate project start and end dates from tasks."""
@@ -4335,7 +4338,7 @@ class Project:
             # adopt a chosen file name, while any other name is kept as
             # something its author wrote.
             name_was_set=data.get('name_was_set',
-                                  data['name'] != 'New Project'),
+                                  data['name'] != DEFAULT_PROJECT_NAME),
             start_date=start_date,
             end_date=end_date,
             tasks=[],  # Start with empty tasks to avoid __post_init__ updating dates prematurely
@@ -5950,15 +5953,15 @@ class Project:
                 # pushes the task later. Every other task - all NA ones among
                 # them - takes the link pass exactly as before.
                 if task.constraint_type not in HARD_CONSTRAINTS:
-                    changed = self.apply_dependency_constraints(
+                    task_changed = self.apply_dependency_constraints(
                         task, preserve_duration=True,
                         forward_only=forward_only)
-                    if not changed:
+                    if not task_changed:
                         # A child with no links of its own follows the date its
                         # collection's predecessor sets, rather than sitting where
                         # it happened to be placed (issue #25).
-                        changed = self._align_orphan_child(task)
-                    if changed:
+                        task_changed = self._align_orphan_child(task)
+                    if task_changed:
                         moved = True
                 if self.place_by_constraint(task):
                     moved = True

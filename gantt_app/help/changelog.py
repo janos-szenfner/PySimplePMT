@@ -25,15 +25,18 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+CHANGELOG_FILENAME = 'CHANGELOG.md'
+
+
 def _changelog_path_candidates():
     """Where CHANGELOG.md might be, source checkout or frozen app first."""
     here = Path(__file__).resolve()
-    candidates = [here.parents[2] / 'CHANGELOG.md']      # repo root in dev
+    candidates = [here.parents[2] / CHANGELOG_FILENAME]      # repo root in dev
     meipass = getattr(sys, '_MEIPASS', None)
     if meipass:
-        candidates.append(Path(meipass) / 'CHANGELOG.md')
-        candidates.append(Path(meipass) / 'gantt_app' / 'CHANGELOG.md')
-    candidates.append(here.parent.parent / 'CHANGELOG.md')
+        candidates.append(Path(meipass) / CHANGELOG_FILENAME)
+        candidates.append(Path(meipass) / 'gantt_app' / CHANGELOG_FILENAME)
+    candidates.append(here.parent.parent / CHANGELOG_FILENAME)
     return candidates
 
 

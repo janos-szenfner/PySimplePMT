@@ -86,6 +86,12 @@ from gantt_app.utils.log import get_logger
 logger = get_logger(__name__)
 
 
+LABEL_RESTRUCTURE_TASKS = "Restructure Tasks"
+LABEL_CHANGE_TASKS = "Change Tasks"
+LABEL_CHANGE_DELIVERABLES = "Change Deliverables"
+LABEL_CHANGE_RESOURCE_POOL = "Change Resource Pool"
+
+
 @dataclass
 class Command:
     """
@@ -430,7 +436,7 @@ class RestructureTasksCommand(Command):
     project: Project
     old_snapshot: tuple
     new_snapshot: tuple
-    label: str = "Restructure Tasks"
+    label: str = LABEL_RESTRUCTURE_TASKS
     name: str = field(default="", init=False)
 
     def __post_init__(self):
@@ -549,7 +555,7 @@ class SnapshotCommand(Command):
               'show_in_timeline')
     project: Project
     apply: Callable[[], bool]
-    label: str = "Change Tasks"
+    label: str = LABEL_CHANGE_TASKS
     name: str = field(default="", init=False)
     _before: Optional[list] = field(default=None, init=False, repr=False)
     _after: Optional[list] = field(default=None, init=False, repr=False)
@@ -654,7 +660,7 @@ class DeliverableSnapshotCommand(Command):
 
     project: Project
     apply: Callable[[], bool]
-    label: str = "Change Deliverables"
+    label: str = LABEL_CHANGE_DELIVERABLES
     name: str = field(default="", init=False)
     _before: Optional[list] = field(default=None, init=False, repr=False)
     _after: Optional[list] = field(default=None, init=False, repr=False)
@@ -746,7 +752,7 @@ class ResourcePoolSnapshotCommand(Command):
 
     project: Project
     apply: Callable[[], bool]
-    label: str = "Change Resource Pool"
+    label: str = LABEL_CHANGE_RESOURCE_POOL
     name: str = field(default="", init=False)
     _before: Optional[dict] = field(default=None, init=False, repr=False)
     _after: Optional[dict] = field(default=None, init=False, repr=False)
@@ -1128,7 +1134,7 @@ def create_update_task_command(project: Project, task_id: str, old_task: Task, n
 
 def create_restructure_tasks_command(project: Project, old_snapshot,
                                      new_snapshot,
-                                     label: str = "Restructure Tasks"
+                                     label: str = LABEL_RESTRUCTURE_TASKS
                                      ) -> RestructureTasksCommand:
     """
     Create a command to change where tasks sit in the hierarchy.
@@ -1196,7 +1202,8 @@ def create_update_project_name_command(project: Project, old_name: str, new_name
 
 
 def create_snapshot_command(project: Project, apply: Callable[[], bool],
-                            label: str = "Change Tasks") -> SnapshotCommand:
+                            label: str = LABEL_CHANGE_TASKS
+                            ) -> SnapshotCommand:
     """
     Create a command that records whatever an action did to the task list.
 
@@ -1219,7 +1226,7 @@ def create_snapshot_command(project: Project, apply: Callable[[], bool],
 
 def create_deliverable_snapshot_command(
         project: Project, apply: Callable[[], bool],
-        label: str = "Change Deliverables") -> DeliverableSnapshotCommand:
+        label: str = LABEL_CHANGE_DELIVERABLES) -> DeliverableSnapshotCommand:
     """
     Create a command that records whatever an action did to deliverables.
 
@@ -1231,7 +1238,8 @@ def create_deliverable_snapshot_command(
 
 def create_resource_pool_snapshot_command(
         project: Project, apply: Callable[[], bool],
-        label: str = "Change Resource Pool") -> ResourcePoolSnapshotCommand:
+        label: str = LABEL_CHANGE_RESOURCE_POOL
+        ) -> ResourcePoolSnapshotCommand:
     """
     Create a command that records whatever an action did to the pool.
 
@@ -1487,7 +1495,7 @@ class ProjectStateTracker:
         return self.manager.execute(create_compound_command(commands, label))
 
     def run_as_command(self, apply: Callable[[], bool],
-                       label: str = "Change Tasks") -> bool:
+                       label: str = LABEL_CHANGE_TASKS) -> bool:
         """
         Run an action that rewrites the task list, as one undoable step.
 
@@ -1514,7 +1522,8 @@ class ProjectStateTracker:
             create_snapshot_command(self.project, apply, label))
 
     def run_deliverable_as_command(self, apply: Callable[[], bool],
-                                   label: str = "Change Deliverables") -> bool:
+                                   label: str = LABEL_CHANGE_DELIVERABLES
+                                   ) -> bool:
         """
         Run an action that rewrites the deliverables list, as one undoable step.
 
@@ -1535,7 +1544,8 @@ class ProjectStateTracker:
             create_deliverable_snapshot_command(self.project, apply, label))
 
     def run_resource_as_command(self, apply: Callable[[], bool],
-                                label: str = "Change Resource Pool") -> bool:
+                                label: str = LABEL_CHANGE_RESOURCE_POOL
+                                ) -> bool:
         """
         Run an action that rewrites the resource pool, as one undoable step.
 
@@ -1557,7 +1567,7 @@ class ProjectStateTracker:
                                                   label))
 
     def record_resource_pool_change(self, before: dict,
-                                    label: str = "Change Resource Pool"
+                                    label: str = LABEL_CHANGE_RESOURCE_POOL
                                     ) -> bool:
         """
         Record a pool change that already happened, as one undoable step.
@@ -1592,7 +1602,7 @@ class ProjectStateTracker:
         return self.manager.execute(command)
 
     def restructure_tasks(self, old_snapshot, new_snapshot,
-                          label: str = "Restructure Tasks") -> bool:
+                          label: str = LABEL_RESTRUCTURE_TASKS) -> bool:
         """
         Record a change to where tasks sit in the hierarchy.
 

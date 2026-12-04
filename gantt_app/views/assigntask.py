@@ -22,6 +22,9 @@ from gantt_app.views.scrollframe import ScrollFrame
 logger = get_logger(__name__)
 
 
+KEY_RELEASE_SEQUENCE = "<KeyRelease>"
+
+
 def _resource_load(resource: Resource) -> Tuple[float, float]:
     """Current team-allocation load for a resource: (used, capacity)."""
     capacity = resource.weekly_capacity_hours
@@ -454,19 +457,19 @@ class TaskResourceTab(ctk.CTkFrame):
         effort_make, effort_entry = make_hours("estimated_hours", 65)
         cells.append(self._cell(row, effort_make, 65, 3))
         effort_entry[0]._entry.bind(
-            "<KeyRelease>", self._make_updater(
+            KEY_RELEASE_SEQUENCE, self._make_updater(
                 index, "estimated_hours", effort_entry[0]))
 
         overtime_make, overtime_entry = make_hours("overtime_hours", 50)
         cells.append(self._cell(row, overtime_make, 50, 4))
         overtime_entry[0]._entry.bind(
-            "<KeyRelease>", self._make_updater(
+            KEY_RELEASE_SEQUENCE, self._make_updater(
                 index, "overtime_hours", overtime_entry[0]))
 
         split_make, split_entry = make_hours("resource_split", 55)
         cells.append(self._cell(row, split_make, 55, 5))
         split_entry[0]._entry.bind(
-            "<KeyRelease>", self._make_updater(
+            KEY_RELEASE_SEQUENCE, self._make_updater(
                 index, "resource_split", split_entry[0]))
 
         cells.append(self._cell(
@@ -525,7 +528,8 @@ class TaskResourceTab(ctk.CTkFrame):
 
         cells.append(self._cell(row, make_units, 65, 3))
         units_entry[0]._entry.bind(
-            "<KeyRelease>", self._make_units_updater(index, units_entry[0]))
+            KEY_RELEASE_SEQUENCE,
+            self._make_units_updater(index, units_entry[0]))
 
         for column in (4, 5):
             cells.append(self._cell(
@@ -585,7 +589,7 @@ class TaskResourceTab(ctk.CTkFrame):
                     0, f"{float(assignment.get(key, 0.0)):g}")
                 entry.grid(row=0, column=slot * 2 + 1, padx=(2, 8))
                 entry._entry.bind(
-                    "<KeyRelease>",
+                    KEY_RELEASE_SEQUENCE,
                     self._make_updater(index, key, entry))
                 amounts[slot] = entry
             return holder
