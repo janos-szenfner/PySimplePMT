@@ -95,12 +95,13 @@ def there_is_at_least_one_section(ctx):
 # THEN - the shipped file
 # ------------------------------------------------------------------
 
-@then(parsers.parse('the shipped changelog\'s first section starts with '
-                    '"{version}"'))
-def the_real_changelog_loads(version):
+@then("the shipped changelog's first section starts with the "
+      "application's version")
+def the_real_changelog_loads():
+    from gantt_app import __version__
     assert CHANGELOG_SECTIONS
     # The newest entry heads the file, so it heads the sections.
-    assert CHANGELOG_SECTIONS[0][0].startswith(version)
+    assert CHANGELOG_SECTIONS[0][0].startswith(__version__)
 
 
 # ------------------------------------------------------------------
