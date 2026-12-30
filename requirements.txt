@@ -4,7 +4,7 @@
 # so an end user installing the .deb needs none of it - not even Python.
 # See packaging/README.md for what the built package does still rely on.
 #
-# Lower bounds are the latest release of each package as of 2026-11-11, taken
+# Lower bounds are the latest release of each package as of 2026-12-30, taken
 # from PyPI rather than from memory. Upper bounds stop at the next major
 # version: a packaged desktop app should be rebuilt and retested against a new
 # major release rather than silently picking one up.
@@ -16,11 +16,11 @@
 # --- Direct dependencies -------------------------------------------------
 
 customtkinter>=6.0.0,<7.0.0     # UI toolkit
-plotly>=7.2.0,<8.0.0            # Every Gantt chart: on screen and exported
+plotly>=7.3.0,<8.0.0            # Every Gantt chart: on screen and exported
 tkinterweb>=4.25.5,<5.0.0       # Embeds the Plotly chart inside Tkinter
 pillow>=13.0.0,<14.0.0          # Draws the PNG and PDF exports
 openpyxl>=3.1.5,<4.0.0          # XLSX import and export
-holidays>=0.108,<1.0.0          # Public holidays behind the EU holiday calendar
+holidays>=0.111,<1.0.0          # Public holidays behind the EU holiday calendar
 pymppwriter>=0.4.3,<0.5.0       # Binary .mpp import (MPP14, Project 2010+); pure Python, MIT
 certifi>=2026.11.20            # CA bundle the update check verifies TLS with - the packaged build has no system store
 
@@ -30,7 +30,7 @@ certifi>=2026.11.20            # CA bundle the update check verifies TLS with - 
 
 darkdetect>=0.8.0,<1.0.0        # customtkinter: system theme detection
 packaging>=26.4                 # customtkinter, plotly
-narwhals>=2.28.0,<3.0.0         # plotly: dataframe abstraction layer
+narwhals>=2.31.0,<3.0.0         # plotly: dataframe abstraction layer
 tkinterweb-tkhtml>=2.3.0,<3.0.0 # tkinterweb: the Tkhtml rendering engine
 et-xmlfile>=2.0.0,<3.0.0        # openpyxl
 olefile>=0.47,<1.0.0            # pymppwriter: OLE2 container parsing

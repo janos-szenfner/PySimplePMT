@@ -1,6 +1,14 @@
 # Changelog
 
+## 1.72.9 - 2026-12-30
+
+- **Dependency refresh.** Plotly moves to 7.3 for the charts, holidays
+  to 0.111 behind the EU holiday calendar, and narwhals to 2.31 with
+  them. These are compatible same-major updates; the remainder of the
+  runtime set stays on its current supported lines.
+
 ## 1.72.8 - 2026-12-04
+
 
 - **Dependency refresh.** Plotly moves to 7.2 for the charts, certifi
   to 2026.11.20 for the update check's certificate bundle, and packaging
