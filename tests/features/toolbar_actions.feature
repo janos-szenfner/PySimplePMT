@@ -687,3 +687,8 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When close is pressed and the answer is cancel
     Then nothing is closed
+
+  Scenario: The option-key net answers only the new-task key
+    Given a toolbar with a listening task list
+    When the period key and another key arrive with option held
+    Then only the period reaches the new-task action

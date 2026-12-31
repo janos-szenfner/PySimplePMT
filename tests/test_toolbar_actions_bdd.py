@@ -2879,3 +2879,22 @@ def close_cancelled(tbar):
 @then('nothing is closed')
 def check_close_cancelled(tbar):
     assert tbar.close_blanked == []
+
+
+@when('the period key and another key arrive with option held')
+def alt_keys(tbar, monkeypatch):
+    import gantt_app.utils.shortcuts as shortcuts_module
+    toolbar = tbar.toolbar
+    ran = []
+    monkeypatch.setattr(toolbar, '_hotkey_new_task',
+                        lambda event=None: ran.append('new') or 'break')
+    period = SimpleNamespace(keysym='period', char='.', keycode=60)
+    other = SimpleNamespace(keysym='a', char='a', keycode=38)
+    toolbar._alt_key_pressed(period)
+    toolbar._alt_key_pressed(other)
+    tbar.alt_ran = ran
+
+
+@then('only the period reaches the new-task action')
+def check_alt_keys(tbar):
+    assert tbar.alt_ran == ['new']
