@@ -3843,3 +3843,59 @@ def close_with_save(tbar):
 @then('the save runs before the close')
 def check_close_order(tbar):
     assert tbar.close_order and tbar.close_order[0] == 'save'
+
+
+@when('the filter window is opened twice')
+def open_filter_twice(tbar, monkeypatch):
+    toolbar = tbar.toolbar
+    lifted = []
+    existing = SimpleNamespace(winfo_exists=lambda: True,
+                               lift=lambda: lifted.append('lift'),
+                               focus_force=lambda: lifted.append('focus'))
+    toolbar._grid_filter_dialog = existing
+    toolbar.open_grid_filter()
+    tbar.filter_lifted = lifted
+
+
+@then('the first window is lifted not duplicated')
+def check_filter_lifted(tbar):
+    assert 'lift' in tbar.filter_lifted
+
+
+@when('the ruling filter is deleted')
+def delete_ruling_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [
+        {'name': 'Ruling', 'rules': [], 'show_in_menu': True}]
+    toolbar._active_named_filter = 'Ruling'
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._reload_more_filters = lambda: None
+    cleared = []
+    toolbar.task_list.clear_grid_filters = lambda: cleared.append(1)
+    toolbar._more_filters_delete('Ruling')
+    tbar.ruling_cleared = cleared
+    tbar.ruling_active = toolbar._active_named_filter
+
+
+@then('the grid is opened again')
+def check_ruling_deleted(tbar):
+    # deleting the filter that is ruling rows must not leave the grid
+    # narrowed by a filter that no longer exists
+    assert tbar.ruling_cleared
+    assert tbar.ruling_active is None
+
+
+@when('a basic edit is saved over a filter')
+def save_basic_edit(tbar):
+    toolbar = tbar.toolbar
+    _plant_saved_filter(toolbar)
+    toolbar._save_query_edit({'mode': 'basic',
+                              'specs': {'Task Name': {'text': 'x'}}},
+                             'Saved')
+
+
+@then('the filter carries rules')
+def check_basic_saved(tbar):
+    saved = tbar.toolbar.project.custom_filters[0]
+    assert saved.get('rules'), saved
+    assert 'query' not in saved

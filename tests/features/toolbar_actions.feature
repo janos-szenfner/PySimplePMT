@@ -917,3 +917,18 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When close is pressed and the answer is save
     Then the save runs before the close
+
+  Scenario: A second grid-filter press lifts the window already open
+    Given a toolbar with a listening task list
+    When the filter window is opened twice
+    Then the first window is lifted not duplicated
+
+  Scenario: Deleting the active filter takes its rules off the grid
+    Given a toolbar with a listening task list
+    When the ruling filter is deleted
+    Then the grid is opened again
+
+  Scenario: A basic-mode edit saves rules instead of a query
+    Given a toolbar with a listening task list
+    When a basic edit is saved over a filter
+    Then the filter carries rules
