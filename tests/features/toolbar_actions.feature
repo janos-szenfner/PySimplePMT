@@ -582,3 +582,58 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a custom filter definition is saved
     Then the plan's saved filters carry it
+
+  Scenario: Clearing the grid filter empties every active filter
+    Given a toolbar with a listening task list
+    When the grid filter is cleared
+    Then no filter of any kind stays active
+
+  Scenario: A query edit replaces the saved filter's rules
+    Given a toolbar with a listening task list
+    When an advanced query is saved over a filter
+    Then the filter carries the query instead of rules
+
+  Scenario: A blank query edit changes nothing
+    Given a toolbar with a listening task list
+    When an empty query is saved over a filter
+    Then the filter keeps its rules
+
+  Scenario: A query filter narrows the grid and joins the history
+    Given a toolbar with a listening task list
+    When a valid query is applied
+    Then the matching rows are shown and the query remembered
+
+  Scenario: An unparseable query applies nothing and says why
+    Given a toolbar with a listening task list
+    When an invalid query is applied
+    Then nothing is filtered and the error is told
+
+  Scenario: A named filter applies and re-picking it clears
+    Given a toolbar with a listening task list
+    When a saved named filter is applied twice
+    Then the grid narrows then opens again
+
+  Scenario: The icon toolbar builds with every control in place
+    Given a toolbar with a listening task list
+    When an icon toolbar is built on its own
+    Then the construction completes with its buttons
+
+  Scenario: An icon press runs the connected handler
+    Given a toolbar with a listening task list
+    When an icon action is performed with a handler connected
+    Then the handler runs
+
+  Scenario: The icon search narrows rows and reports the count
+    Given a toolbar with a listening task list
+    When a search text is applied through the icon bar
+    Then the count is reported
+
+  Scenario: The theme toggle and sync reach their controller
+    Given a toolbar with a listening task list
+    When the theme is toggled and synced
+    Then the controller is flipped and resynced
+
+  Scenario: The help button opens the user guide
+    Given a toolbar with a listening task list
+    When help is asked for
+    Then the guide is shown

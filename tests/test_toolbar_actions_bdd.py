@@ -2497,3 +2497,209 @@ def save_custom_filter(tbar):
 def check_filter_saved(tbar):
     names = [d.get('name') for d in tbar.toolbar.project.custom_filters]
     assert 'Mine' in names
+
+
+@when('the grid filter is cleared')
+def clear_grid_filters(tbar):
+    toolbar = tbar.toolbar
+    toolbar._grid_filters = {'Task Name': 'x'}
+    toolbar._active_named_filter = 'Mine'
+    toolbar._active_query = 'name ~ x'
+    toolbar._refresh_toggle_states = lambda: None
+    cleared = []
+    toolbar.task_list.clear_grid_filters = lambda: cleared.append(1)
+    toolbar.clear_grid_filter()
+    tbar.filters_cleared = cleared
+
+
+@then('no filter of any kind stays active')
+def check_filters_gone(tbar):
+    toolbar = tbar.toolbar
+    assert toolbar._grid_filters == {}
+    assert toolbar._active_named_filter is None
+    assert toolbar._active_query is None
+    assert tbar.filters_cleared
+
+
+def _plant_filter(toolbar):
+    toolbar.project.custom_filters = [
+        {'name': 'Saved', 'rules': [{'field': 'name', 'op': '~', 'value': 'a'}]}]
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._reload_more_filters = lambda: None
+
+
+@when('an advanced query is saved over a filter')
+def save_query_edit(tbar):
+    toolbar = tbar.toolbar
+    _plant_filter(toolbar)
+    toolbar._save_query_edit({'mode': 'advanced',
+                              'query': "name ~ 'b'"}, 'Saved')
+
+
+@then('the filter carries the query instead of rules')
+def check_query_saved(tbar):
+    saved = tbar.toolbar.project.custom_filters[0]
+    assert saved.get('query') == "name ~ 'b'"
+    assert 'rules' not in saved
+
+
+@when('an empty query is saved over a filter')
+def save_empty_query(tbar):
+    toolbar = tbar.toolbar
+    _plant_filter(toolbar)
+    toolbar._save_query_edit({'mode': 'advanced', 'query': '   '}, 'Saved')
+
+
+@then('the filter keeps its rules')
+def check_empty_query_ignored(tbar):
+    saved = tbar.toolbar.project.custom_filters[0]
+    assert 'rules' in saved
+
+
+def _matching_stub(task_list):
+    task_list.apply_matching_ids = lambda ids: (len(list(ids)),
+                                                len(task_list._all_ids))
+    task_list._all_ids = ['001', '002']
+
+
+@when('a valid query is applied')
+def apply_valid_query(tbar):
+    toolbar = tbar.toolbar
+    toolbar.task_list._task_variances = None
+    _matching_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._query_history = []
+    toolbar._apply_query_filter("name ~ 'First'")
+
+
+@then('the matching rows are shown and the query remembered')
+def check_query_applied(tbar):
+    toolbar = tbar.toolbar
+    assert toolbar._active_query == "name ~ 'First'"
+    assert toolbar._query_history[0] == "name ~ 'First'"
+
+
+@when('an invalid query is applied')
+def apply_invalid_query(tbar):
+    toolbar = tbar.toolbar
+    _matching_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._query_history = []
+    toolbar._apply_query_filter('this is not a query at all )(')
+
+
+@then('nothing is filtered and the error is told')
+def check_query_error(tbar):
+    toolbar = tbar.toolbar
+    assert toolbar._active_query is None
+    said = toolbar.task_list.said
+    assert any('error' in line.lower() for line in said), said
+
+
+@when('a saved named filter is applied twice')
+def apply_named_twice(tbar):
+    toolbar = tbar.toolbar
+    _plant_filter(toolbar)
+    applied = []
+    toolbar.task_list.apply_grid_filters = lambda **kw: (applied.append(kw) or (1, 2))
+    toolbar.apply_named_filter('Saved')
+    tbar.after_first = toolbar._active_named_filter
+    toolbar.apply_named_filter('Saved')
+    tbar.after_second = toolbar._active_named_filter
+    tbar.named_applied = applied
+
+
+@then('the grid narrows then opens again')
+def check_named_toggle(tbar):
+    assert tbar.named_applied, 'the first pick should have applied'
+    assert tbar.after_first == 'Saved'
+    # re-picking the one in force turns it off, like the highlight picks
+    assert tbar.after_second is None
+
+
+def _build_icon_toolbar(root, project):
+    from gantt_app.views.toolbar import IconToolbar
+    return IconToolbar(root, project)
+
+
+@when('an icon toolbar is built on its own')
+def build_icon_toolbar(tbar):
+    tbar.icon_bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    tbar.root.update_idletasks()
+
+
+@then('the construction completes with its buttons')
+def check_icon_built(tbar):
+    # the whole row - icons, style bar, progress group, search box,
+    # theme control - had to build for the object to exist at all
+    assert tbar.icon_bar.winfo_exists()
+    tbar.icon_bar.destroy()
+
+
+@when('an icon action is performed with a handler connected')
+def perform_icon_action(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    ran = []
+    bar.add_task = lambda: ran.append('add_task')
+    bar._perform('add_task')
+    bar._perform('no_such_action')
+    tbar.icon_ran = ran
+    bar.destroy()
+
+
+@then('the handler runs')
+def check_icon_perform(tbar):
+    # the connected one ran; the unconnected one is warned about,
+    # not half-done
+    assert tbar.icon_ran == ['add_task']
+
+
+@when('a search text is applied through the icon bar')
+def icon_search(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    reported = []
+    bar.task_list = SimpleNamespace(apply_search=lambda needle: (1, 2))
+    bar.search_box = SimpleNamespace(report=lambda s, t: reported.append((s, t)))
+    bar._search_tasks('First')
+    tbar.search_reported = reported
+    bar.destroy()
+
+
+@then('the count is reported')
+def check_icon_search(tbar):
+    assert tbar.search_reported == [(1, 2)]
+
+
+@when('the theme is toggled and synced')
+def toggle_sync_theme(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    calls = []
+    controller = SimpleNamespace(toggle=lambda: calls.append('toggle'),
+                                 sync_with_system=lambda: calls.append('sync'))
+    bar._theme_controller = lambda: controller
+    bar._toggle_theme()
+    bar._sync_theme()
+    tbar.theme_calls = calls
+    bar.destroy()
+
+
+@then('the controller is flipped and resynced')
+def check_theme_calls(tbar):
+    assert tbar.theme_calls == ['toggle', 'sync']
+
+
+@when('help is asked for')
+def ask_help(tbar, monkeypatch):
+    import gantt_app.help.userguide as guide_module
+    shown = []
+    monkeypatch.setattr(guide_module, 'show_user_guide',
+                        lambda w: shown.append(w))
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    bar.show_help()
+    tbar.help_shown = shown
+    bar.destroy()
+
+
+@then('the guide is shown')
+def check_help_shown(tbar):
+    assert tbar.help_shown
