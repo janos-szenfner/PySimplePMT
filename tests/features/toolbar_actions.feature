@@ -552,3 +552,33 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the log window is asked for
     Then it is shown
+
+  Scenario: The sort dialog's answer reaches the task list and the bar
+    Given a toolbar with a listening task list
+    When sort keys are applied
+    Then the list is sorted and the answer told
+
+  Scenario: Clearing the sort is told as plan order
+    Given a toolbar with a listening task list
+    When empty sort keys are applied
+    Then the answer says the rows are in plan order
+
+  Scenario: Panes report whether they are showing
+    Given a toolbar with a listening task list
+    When a pane is hidden and asked about
+    Then the pane is taken off and reports not showing
+
+  Scenario: Refreshing the highlight repaints against the plan as it stands
+    Given a toolbar with a listening task list
+    When an active highlight is refreshed
+    Then the rows are repainted from the recomputed set
+
+  Scenario: Refreshing a highlight whose filter is gone clears it
+    Given a toolbar with a listening task list
+    When a stale custom highlight is refreshed
+    Then the highlight is taken off
+
+  Scenario: Saving a custom filter puts it into the plan
+    Given a toolbar with a listening task list
+    When a custom filter definition is saved
+    Then the plan's saved filters carry it

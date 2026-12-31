@@ -2385,3 +2385,115 @@ def ask_log_window(tbar, monkeypatch):
 @then('it is shown')
 def check_log_shown(tbar):
     assert tbar.log_shown
+
+
+def _pane_stubs(toolbar):
+    panes = set()
+    toolbar.content_panes = SimpleNamespace(
+        panes=lambda: [str(w) for w in panes],
+        forget=lambda w: panes.discard(w),
+        add=lambda w, weight=1: panes.add(w))
+    return panes
+
+
+@when('sort keys are applied')
+def apply_sort_keys(tbar):
+    toolbar = tbar.toolbar
+    keys_received = []
+    toolbar.task_list.set_sort_keys = lambda keys: keys_received.append(keys)
+    toolbar._apply_sort_keys([('Task Name', 'asc')])
+    tbar.sort_keys = keys_received
+
+
+@then('the list is sorted and the answer told')
+def check_sort_applied(tbar):
+    assert tbar.sort_keys == [[('Task Name', 'asc')]]
+    said = tbar.toolbar.task_list.said
+    assert any('ascending' in line for line in said), said
+
+
+@when('empty sort keys are applied')
+def apply_empty_sort(tbar):
+    toolbar = tbar.toolbar
+    toolbar.task_list.set_sort_keys = lambda keys: None
+    toolbar._apply_sort_keys([])
+
+
+@then('the answer says the rows are in plan order')
+def check_sort_cleared(tbar):
+    said = tbar.toolbar.task_list.said
+    assert any('plan order' in line for line in said), said
+
+
+@when('a pane is hidden and asked about')
+def hide_pane(tbar):
+    toolbar = tbar.toolbar
+    panes = _pane_stubs(toolbar)
+    widget = toolbar.gantt_chart or object()
+    panes.add(widget)
+    tbar.was_showing = toolbar._showing(widget)
+    toolbar._hide_pane(widget)
+    tbar.now_showing = toolbar._showing(widget)
+
+
+@then('the pane is taken off and reports not showing')
+def check_pane_hidden(tbar):
+    assert tbar.was_showing is True
+    assert tbar.now_showing is False
+
+
+@when('an active highlight is refreshed')
+def refresh_active_highlight(tbar):
+    toolbar = tbar.toolbar
+    painted = _highlight_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    key = toolbar.HIGHLIGHT_FILTERS[0][0]
+    toolbar.project.apply_schedule()
+    toolbar.apply_highlight(key)
+    painted.clear()
+    toolbar.refresh_highlight()
+    tbar.repainted = list(painted)
+
+
+@then('the rows are repainted from the recomputed set')
+def check_repainted(tbar):
+    # the repaint happened: show_highlighted_rows ran again after the
+    # list was cleared, with a recomputed set rather than a remembered one
+    assert tbar.repainted and tbar.repainted[0] != 'cleared'
+
+
+@when('a stale custom highlight is refreshed')
+def refresh_stale_highlight(tbar):
+    toolbar = tbar.toolbar
+    painted = _highlight_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    # a highlight whose definition no longer exists: deleted underneath
+    toolbar._active_highlight = f"custom:{'Gone'}"
+    toolbar.project.custom_filters = []
+    toolbar.refresh_highlight()
+    tbar.still_active = toolbar._active_highlight
+    tbar.stale_painted = list(painted)
+
+
+@then('the highlight is taken off')
+def check_stale_cleared(tbar):
+    # nothing to paint is a clearer answer than paint that no longer
+    # means anything - the highlight comes off entirely
+    assert tbar.still_active is None
+    assert 'cleared' in tbar.stale_painted
+
+
+@when('a custom filter definition is saved')
+def save_custom_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._reload_more_filters = lambda: None
+    toolbar.project.custom_filters = []
+    toolbar._save_custom_filter({'name': 'Mine', 'rules': [
+        {'field': 'name', 'op': '~', 'value': 'x'}]})
+
+
+@then('the plan\'s saved filters carry it')
+def check_filter_saved(tbar):
+    names = [d.get('name') for d in tbar.toolbar.project.custom_filters]
+    assert 'Mine' in names
