@@ -2898,3 +2898,58 @@ def alt_keys(tbar, monkeypatch):
 @then('only the period reaches the new-task action')
 def check_alt_keys(tbar):
     assert tbar.alt_ran == ['new']
+
+
+@when('the icon toolbar is connected')
+def connect_icons(tbar):
+    tbar.toolbar._connect_icon_toolbar()
+
+
+@then('every action in the row has a callable behind it')
+def check_icons_connected(tbar):
+    # the drift guard itself: the critical-path icon once sat in the row
+    # drawn and enabled with nothing behind it. Every action the row
+    # offers must land on a real method - this is the pin that used to
+    # be maintained by hand and wasn't.
+    bar = tbar.toolbar.icon_toolbar
+    actions = [action for _i, _t, action in bar.ICON_ACTIONS if action]
+    actions += list(getattr(bar, 'EXTRA_ACTIONS', ()))
+    missing = [a for a in actions if not callable(getattr(bar, a, None))]
+    assert not missing, f'icons with no handler connected: {missing}'
+
+
+@when('a filter is saved under a name already taken')
+def save_duplicate_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._reload_more_filters = lambda: None
+    toolbar.project.custom_filters = [{'name': 'Taken', 'rules': []}]
+    tbar.refusal = toolbar._save_custom_filter(
+        {'name': 'Taken', 'rules': [{'field': 'name'}]})
+
+
+@then('the write is refused with the reason')
+def check_refusal(tbar):
+    # two filters of a name would answer as one - the write is refused
+    # back rather than sneaking a second row under the first (issue #79)
+    assert tbar.refusal and 'already exists' in tbar.refusal
+    count = sum(1 for d in tbar.toolbar.project.custom_filters
+                if d.get('name') == 'Taken')
+    assert count == 1
+
+
+@when('the gantt chart is asked to show')
+def show_gantt(tbar):
+    toolbar = tbar.toolbar
+    panes = _pane_stubs(toolbar)
+    toolbar.gantt_chart = object()
+    toolbar.dashboard_frame = None
+    toolbar.timeline_frame = None
+    toolbar.grid_view_only_var = SimpleNamespace(set=lambda v: None)
+    toolbar.show_gantt_chart()
+    tbar.gantt_added = toolbar.gantt_chart in panes
+
+
+@then('it is added to the panes')
+def check_gantt_shown(tbar):
+    assert tbar.gantt_added

@@ -692,3 +692,18 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the period key and another key arrive with option held
     Then only the period reaches the new-task action
+
+  Scenario: Every icon action connects to a real handler
+    Given a toolbar with a listening task list
+    When the icon toolbar is connected
+    Then every action in the row has a callable behind it
+
+  Scenario: A second filter of the same name is refused
+    Given a toolbar with a listening task list
+    When a filter is saved under a name already taken
+    Then the write is refused with the reason
+
+  Scenario: The gantt chart pane is shown on demand
+    Given a toolbar with a listening task list
+    When the gantt chart is asked to show
+    Then it is added to the panes
