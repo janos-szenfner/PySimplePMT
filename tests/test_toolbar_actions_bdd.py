@@ -3720,3 +3720,37 @@ def load_fails(tbar, monkeypatch):
 @then('the load failure is answered')
 def check_load_failure(tbar):
     assert tbar.load_errors
+
+
+@when('a query filter is edited')
+def edit_query_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [
+        {'name': 'QueryOne', 'query': "name ~ 'x'", 'show_in_menu': True}]
+    opened = []
+    toolbar._open_query_editor = lambda d, old_name=None: opened.append(('query', old_name))
+    toolbar._open_filter_definition = lambda d=None, old_name=None: opened.append(('rules', old_name))
+    toolbar._more_filters_edit('QueryOne')
+    tbar.edit_opened = opened
+
+
+@then('the query editor opens for it')
+def check_query_edited(tbar):
+    assert ('query', 'QueryOne') in tbar.edit_opened
+
+
+@when('a rules filter is edited')
+def edit_rules_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [
+        {'name': 'RulesOne', 'rules': [{'field': 'name'}], 'show_in_menu': True}]
+    opened = []
+    toolbar._open_query_editor = lambda d, old_name=None: opened.append(('query', old_name))
+    toolbar._open_filter_definition = lambda d=None, old_name=None: opened.append(('rules', old_name))
+    toolbar._more_filters_edit('RulesOne')
+    tbar.rules_opened = opened
+
+
+@then('the definition builder opens for it')
+def check_rules_edited(tbar):
+    assert ('rules', 'RulesOne') in tbar.rules_opened

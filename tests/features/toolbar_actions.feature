@@ -882,3 +882,13 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a project file cannot be read
     Then the load failure is answered
+
+  Scenario: Editing a query filter opens the query editor
+    Given a toolbar with a listening task list
+    When a query filter is edited
+    Then the query editor opens for it
+
+  Scenario: Editing a rules filter opens the builder
+    Given a toolbar with a listening task list
+    When a rules filter is edited
+    Then the definition builder opens for it
