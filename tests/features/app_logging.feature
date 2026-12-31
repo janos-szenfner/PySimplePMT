@@ -60,6 +60,13 @@ Feature: The application log keeps a bounded, inspectable record
     Then the log text holds "something broke"
     And the log counts 1 record at ERROR
 
+  Scenario: Startup writes the version into the log
+    # Versions share the one log file; the opening line names which
+    # one wrote what follows (issue #132).
+    Given logging is set up in memory only
+    When the application startup is announced
+    Then the log text holds the application version
+
   Scenario: Repeated setup does not stack handlers
     Given logging is set up in memory only
     When logging is set up in memory only again

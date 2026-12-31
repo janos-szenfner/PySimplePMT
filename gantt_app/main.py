@@ -14,6 +14,7 @@ from tkinter import ttk
 
 import customtkinter as ctk
 
+from gantt_app import __version__
 from gantt_app.views import theme
 from gantt_app.core.baselines import BaselineManager
 from gantt_app.core.models import Project, Task
@@ -1463,6 +1464,17 @@ from gantt_app.views import dialogs as messagebox
 from datetime import timedelta
 
 
+def _announce_startup() -> None:
+    """
+    The first line of every run's log.
+
+    Every version writes to the same log file, so without the number in
+    the opening line there is no telling afterwards which version an
+    error further down came from (issue #132).
+    """
+    logger.info("Starting PySimplePMT %s", __version__)
+
+
 def main():
     """Run the main application."""
     # Set logging up before anything else, so a failure during construction
@@ -1470,7 +1482,7 @@ def main():
     setup_logging()
     install_exception_hook()
 
-    logger.info("Starting PySimplePMT")
+    _announce_startup()
     log_path = get_log_file_path()
     if log_path:
         logger.info("Logging to %s", log_path)

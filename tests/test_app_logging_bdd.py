@@ -90,6 +90,12 @@ def numbered_records_are_emitted(ctx, count):
         ctx.handler.emit(_record(logging.INFO, f"message {index}"))
 
 
+@when('the application startup is announced')
+def the_startup_is_announced(ctx):
+    from gantt_app.main import _announce_startup
+    _announce_startup()
+
+
 @when("a malformed record is emitted")
 def a_malformed_record_is_emitted(ctx):
     record = _record(logging.INFO, "%d items")
@@ -353,6 +359,12 @@ def there_is_no_log_file_path(ctx):
 # ------------------------------------------------------------------
 # THEN - the text and records helpers
 # ------------------------------------------------------------------
+
+@then('the log text holds the application version')
+def the_log_holds_the_version(ctx):
+    from gantt_app import __version__
+    assert __version__ in get_log_text()
+
 
 @then(parsers.parse('the log text holds "{text}"'))
 def the_log_text_holds(ctx, text):
