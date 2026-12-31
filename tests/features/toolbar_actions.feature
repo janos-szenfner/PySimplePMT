@@ -103,3 +103,48 @@ Feature: The toolbar's action handlers
     Given a toolbar with a clipboard
     When copy is pressed with no selection
     Then the clipboard heard nothing
+
+  Scenario: Levelling runs on the live plan and reports
+    Given a toolbar with a listening task list
+    When level all is pressed
+    Then no error is raised in the toolbar
+
+  Scenario: The levelling preview window opens
+    Given a toolbar with a listening task list
+    When the levelling preview is opened
+    Then no error is raised in the toolbar
+
+  Scenario: Update Project reschedules the uncompleted work
+    Given a toolbar with a listening task list
+    When update project is applied
+    Then no error is raised in the toolbar
+
+  Scenario: The baseline dialogs open and close
+    Given a toolbar with a listening task list
+    When the baseline dialogs are opened
+    Then no error is raised in the toolbar
+
+  Scenario: The filter manager opens over the saved filters
+    Given a toolbar with a listening task list
+    When the filter manager is opened
+    Then no error is raised in the toolbar
+
+  Scenario: A built-in filter applies its rows to the grid
+    Given a toolbar with a listening task list
+    When the manager applies a built-in filter
+    Then the task list filtered rows
+
+  Scenario: The query editor opens for a saved query
+    Given a toolbar with a listening task list
+    When the query editor opens for a saved query
+    Then no error is raised in the toolbar
+
+  Scenario: Importing xlsx reads a real export back
+    Given a toolbar with a chart
+    When the xlsx import is answered with a real export
+    Then no error is raised in the toolbar
+
+  Scenario: Delete reaches the task list
+    Given a toolbar with a listening task list
+    When delete is pressed with "001" selected
+    Then the task list deleted "001"

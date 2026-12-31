@@ -439,3 +439,133 @@ def copy_nothing(tbar):
 @then('the clipboard heard nothing')
 def check_clipboard_empty(tbar):
     assert not tbar.toolbar.clipboard_manager.calls
+
+
+# ------------------------------------------------------------------
+# levelling, update project, baselines
+# ------------------------------------------------------------------
+
+@when('level all is pressed')
+def level_all(tbar):
+    tbar.toolbar.update_undo_redo_buttons = lambda: None
+    tbar.toolbar.level_all()
+    tbar.root.update_idletasks()
+
+
+@when('the levelling preview is opened')
+def open_leveling_preview(tbar):
+    tbar.toolbar.preview_leveling()
+    tbar.root.update_idletasks()
+    # the preview is a window of its own; close whatever opened
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@when('update project is applied')
+def apply_update_project(tbar):
+    from datetime import datetime as dt
+    tbar.toolbar.update_undo_redo_buttons = lambda: None
+    tbar.toolbar._apply_update_project(dt(2026, 1, 12))
+    tbar.root.update_idletasks()
+
+
+@when('the baseline dialogs are opened')
+def open_baseline_dialogs(tbar):
+    from gantt_app.core.baselines import BaselineManager
+    if tbar.toolbar.baseline_manager is None:
+        tbar.toolbar.baseline_manager = BaselineManager()
+    tbar.toolbar.set_baseline()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+    tbar.toolbar.clear_baseline()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+# ------------------------------------------------------------------
+# the filter manager, the query editor, xlsx, delete
+# ------------------------------------------------------------------
+
+@when('the filter manager is opened')
+def open_filter_manager(tbar):
+    tbar.toolbar.more_highlight_filters()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@when('the manager applies a built-in filter')
+def apply_builtin_filter(tbar):
+    filtered = []
+    tbar.toolbar.task_list.apply_matching_ids = lambda ids: filtered.append(ids)
+    tbar.filtered = filtered
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    first_key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.toolbar._more_filters_apply(first_key)
+
+
+@then('the task list filtered rows')
+def check_filtered(tbar):
+    assert tbar.filtered, 'the filter never reached the task list'
+
+
+@when('the query editor opens for a saved query')
+def open_query_editor(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'query': 'name contains "x"', 'show_in_menu': True}]
+    tbar.toolbar._open_query_editor({'name': 'Mine', 'query': 'x'},
+                                    'Mine')
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@when('the xlsx import is answered with a real export')
+def import_xlsx_roundtrip(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    exported = os.path.join(folder, 'plan.xlsx')
+    from gantt_app.utils.xlsx_exporter import export_project_to_xlsx \
+        as write_xlsx
+    assert write_xlsx(tbar.toolbar.project, exported)
+    _answer_open_dialog(monkeypatch, exported)
+    tbar.toolbar.import_xlsx()
+    tbar.root.update_idletasks()
+
+
+@when(parsers.parse('delete is pressed with "{task_id}" selected'))
+def delete_selected(tbar, task_id, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'askyesno',
+                        lambda *a, **k: True)
+    deleted = []
+    tbar.toolbar.task_list.delete_tasks = lambda ids: deleted.extend(ids)
+    tbar.deleted = deleted
+    _give_selection(tbar, [task_id])
+    tbar.toolbar._delete_selected_tasks()
+
+
+@then(parsers.parse('the task list deleted "{task_id}"'))
+def check_deleted(tbar, task_id):
+    assert task_id in tbar.deleted, tbar.deleted
