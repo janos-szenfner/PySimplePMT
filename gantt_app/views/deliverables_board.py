@@ -2283,6 +2283,16 @@ class DeliverablesBoard(ctk.CTkFrame):
         def mark(task_id: str) -> str:
             return MARK_SET if task_id in checked else MARK_NONE
 
+        def draw(filter_text: str = '') -> None:
+            tree.delete(*tree.get_children())
+            wanted = filter_text.strip().lower()
+            # A match keeps its ancestors on screen - the same rule the
+            # grid's own filter keeps, so the outline never orphans a row.
+            shown_ids = self._picker_shown_ids(
+                tasks, task_by_id, numbers, wanted, known)
+            self._draw_picker_rows(tree, tasks, shown_ids, parents,
+                                   numbers, mark)
+
         set_marked, add_selected, remove_selected = self._bind_task_picker(
             tree, search, draw, checked, mark, known)
         draw()

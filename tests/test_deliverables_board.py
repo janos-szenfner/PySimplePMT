@@ -286,6 +286,95 @@ class TestTheEditorTasksTab(BoardTestCase):
         window.destroy()
 
 
+class TestTheTaskPicker(BoardTestCase):
+    """The right-click checklist window - issue #100."""
+
+    @staticmethod
+    def _walk(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from TestTheTaskPicker._walk(child)
+
+    def _tasks(self):
+        self.project.tasks = [
+            Task(id='001', name='Dig', start_date=datetime(2026, 1, 5),
+                 end_date=datetime(2026, 1, 6)),
+            Task(id='002', name='Fill', start_date=datetime(2026, 1, 7),
+                 end_date=datetime(2026, 1, 8))]
+
+    def _picker(self, deliverable_id='001'):
+        self.board._open_task_picker(deliverable_id)
+        windows = [w for w in self.root.winfo_children()
+                   if isinstance(w, ctk.CTkToplevel)]
+        self.assertEqual(len(windows), 1)
+        return windows[0]
+
+    def _tree(self, window):
+        from tkinter import ttk
+        trees = [w for w in self._walk(window)
+                 if isinstance(w, ttk.Treeview)]
+        self.assertEqual(len(trees), 1)
+        return trees[0]
+
+    def _button(self, window, text):
+        for widget in self._walk(window):
+            if isinstance(widget, ctk.CTkButton) \
+                    and widget.cget('text') == text:
+                return widget
+        self.fail(f"the picker has no {text} button")
+
+    def test_the_picker_draws_every_task(self):
+        """Rows on screen - the crash left the window empty (issue #100)."""
+        self._tasks()
+        self._add('001', 'First', task_ids=['001'])
+        window = self._picker()
+        tree = self._tree(window)
+        self.assertEqual(set(tree.get_children('')), {'001', '002'})
+        window.destroy()
+
+    def test_assigned_tasks_arrive_ticked(self):
+        """The membership every edited row holds is what opens ticked."""
+        self._tasks()
+        self._add('001', 'First', task_ids=['001'])
+        window = self._picker()
+        tree = self._tree(window)
+        self.assertEqual(tree.item('001', 'values')[0], '[x]')
+        self.assertEqual(tree.item('002', 'values')[0], '[ ]')
+        window.destroy()
+
+    def test_the_filter_narrows_the_rows(self):
+        """Typing in the search redraws the checklist narrowed."""
+        self._tasks()
+        self._add('001', 'First', task_ids=['001'])
+        window = self._picker()
+        tree = self._tree(window)
+        entries = [w for w in self._walk(window)
+                   if isinstance(w, ctk.CTkEntry)]
+        self.assertEqual(len(entries), 1)
+        # Key events only reach a focused widget in a mapped window.
+        self.root.deiconify()
+        self.addCleanup(self.root.withdraw)
+        inner = entries[0]._entry
+        inner.focus_set()
+        self.root.update()
+        inner.insert(0, 'dig')
+        inner.event_generate('<KeyRelease>', keysym='g')
+        self.root.update()
+        self.assertEqual(set(tree.get_children('')), {'001'})
+        window.destroy()
+
+    def test_assign_writes_the_membership(self):
+        """All-then-Assign lands as the row's membership, undoably."""
+        self._tasks()
+        row = self._add('001', 'First', task_ids=['001'])
+        window = self._picker()
+        self._button(window, 'All').invoke()
+        self._button(window, 'Assign').invoke()
+        self.assertEqual(row.task_ids, ['001', '002'])
+        self.assertTrue(self.tracker.manager.undo())
+        self.assertEqual(row.task_ids, ['001'])
+
+
 class TestTheMenu(BoardTestCase):
     """The right-click menu's order, the task list's own - issue #109."""
 
