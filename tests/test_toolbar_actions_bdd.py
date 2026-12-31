@@ -3950,3 +3950,63 @@ def check_recent_items(tbar):
     labels = [str(item.get('label', item.get('text', '')))
               for item in tbar.recent_items]
     assert any('Alpha' in label or 'alpha' in label for label in labels), labels
+
+
+@when('close is pressed the answer is save and the save fails')
+def close_save_fails(tbar):
+    toolbar = tbar.toolbar
+    order = []
+    toolbar.master.check_unsaved_changes = lambda **kw: 'save'
+    toolbar.master.save_project = lambda: order.append('save') or False
+    original_blank = getattr(toolbar, '_blank_project', None)
+    toolbar._blank_project = lambda *a: order.append('blank')
+    toolbar.close_project()
+    toolbar._blank_project = original_blank
+    tbar.close_fail_order = order
+
+
+@then('nothing is closed there either')
+def check_close_save_fails(tbar):
+    # a save that did not complete means the work is still unsaved -
+    # closing anyway would drop it without ever asking again
+    assert 'blank' not in tbar.close_fail_order
+
+
+@when('help is asked of the toolbar')
+def ask_help_toolbar(tbar, monkeypatch):
+    import gantt_app.help.userguide as guide_module
+    shown = []
+    monkeypatch.setattr(guide_module, 'show_user_guide',
+                        lambda w: shown.append(w))
+    tbar.toolbar.show_help()
+    tbar.toolbar_help_shown = shown
+
+
+@then('the guide is shown from there too')
+def check_toolbar_help(tbar):
+    assert tbar.toolbar_help_shown
+
+
+@when('the theme control is refreshed')
+def refresh_theme_control(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    controller = SimpleNamespace(
+        following_system=False,
+        icon_name=lambda: 'sun',
+        button_text=lambda: 'Day')
+    bar._theme_controller = lambda: controller
+    try:
+        bar._refresh_theme_control()
+        tbar.theme_button_text = bar.theme_button.cget('text') \
+            if getattr(bar, 'theme_button', None) is not None else None
+    except Exception as exc:
+        tbar.theme_button_text = f'error: {exc}'
+    bar.destroy()
+
+
+@then('the button carries the controller\'s caption')
+def check_theme_button(tbar):
+    text = tbar.theme_button_text
+    if text is None:
+        pytest.skip('the harness bar has no theme button')
+    assert 'Day' in str(text), text

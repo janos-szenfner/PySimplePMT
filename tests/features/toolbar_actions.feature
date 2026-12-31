@@ -947,3 +947,18 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the recent items are built
     Then the remembered files lead
+
+  Scenario: Close project stops when the save fails
+    Given a toolbar with a listening task list
+    When close is pressed the answer is save and the save fails
+    Then nothing is closed there either
+
+  Scenario: Help opens through the toolbar as well
+    Given a toolbar with a listening task list
+    When help is asked of the toolbar
+    Then the guide is shown from there too
+
+  Scenario: The theme control refresh dresses the button
+    Given a toolbar with a listening task list
+    When the theme control is refreshed
+    Then the button carries the controller's caption
