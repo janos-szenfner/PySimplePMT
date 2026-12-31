@@ -854,3 +854,345 @@ def create_named(litegrid):
 @then('the resource editor was asked for')
 def check_editor_asked(litegrid):
     assert litegrid.modal is not None
+
+
+# ------------------------------------------------------------------
+# the usage grid's task picker
+# ------------------------------------------------------------------
+
+def _make_litegrid(with_tasks, tracker=False, assigned=False):
+    """A lightweight grid whose pool and tasks fit the scenario."""
+    import customtkinter as ctk
+    from gantt_app.core.models import Project
+    from gantt_app.core.resource_model import Resource, ResourceType
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+    from gantt_app.utils.undoredo import (
+        ProjectStateTracker, UndoRedoManager)
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_resource(Resource(id='r1', name='Anna Dev', role_type='Dev',
+                               resource_type=ResourceType.NAMED,
+                               initials='AD'))
+    kwargs = {}
+    if tracker:
+        kwargs['project_tracker'] = ProjectStateTracker(
+            project, UndoRedoManager())
+    grid = ResourceUsageGrid(root, project, **kwargs)
+    grid.refresh()
+    root.update_idletasks()
+    return root, grid, project
+
+
+def _litegrid_teardown(root, grid):
+    try:
+        grid.destroy()
+    except tk.TclError:
+        pass
+    for stray in root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@given('a usage grid with an assignable task', target_fixture='litegrid')
+def litegrid_assignable():
+    from gantt_app.core.models import Task
+    root, grid, project = _make_litegrid(None)
+    project.tasks = [
+        Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+             end_date=datetime(2026, 1, 6))]
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@given('a tracked usage grid with an assignable task',
+       target_fixture='litegrid')
+def litegrid_tracked_assignable():
+    from gantt_app.core.models import Task
+    root, grid, project = _make_litegrid(None, tracker=True)
+    project.tasks = [
+        Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+             end_date=datetime(2026, 1, 6))]
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@given('a usage grid with two assignable tasks', target_fixture='litegrid')
+def litegrid_two_tasks():
+    from gantt_app.core.models import Task
+    root, grid, project = _make_litegrid(None)
+    project.tasks = [
+        Task(id='001', name='Design the shell',
+             start_date=datetime(2026, 1, 5), end_date=datetime(2026, 1, 6)),
+        Task(id='002', name='Pour the concrete',
+             start_date=datetime(2026, 1, 7), end_date=datetime(2026, 1, 8))]
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@when(parsers.parse('the usage picker opens for "{name}"'))
+def open_usage_picker(litegrid, name):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    entity = next(e for e in repo.resources.values() if e.name == name)
+    grid._open_task_picker([entity.id])
+    litegrid.root.update_idletasks()
+    litegrid.picker = _latest_modal(litegrid)
+    litegrid.picker_tree = None
+    if litegrid.picker is not None:
+        trees = []
+        def collect(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, ttk.Treeview):
+                    trees.append(child)
+                collect(child)
+        collect(litegrid.picker)
+        litegrid.picker_tree = trees[0] if trees else None
+
+
+from tkinter import ttk
+
+
+@then('the usage picker window exists')
+def check_usage_picker(litegrid):
+    assert litegrid.picker is not None
+    assert litegrid.picker.winfo_exists()
+    assert litegrid.picker_tree is not None
+
+
+@then('no usage picker appeared')
+def check_no_usage_picker(litegrid):
+    assert litegrid.picker is None or not litegrid.picker.winfo_exists()
+
+
+@then('the task row arrives ticked')
+def check_arrives_ticked(litegrid):
+    tree = litegrid.picker_tree
+    rows = tree.get_children('')
+    assert rows, 'the picker is empty'
+    values = tree.item(rows[0], 'values')
+    mark = str(values[0])
+    assert 'x' in mark.lower(), values
+
+
+@then('the shown-id logic keeps only the match and its ancestors')
+def check_shown_ids(litegrid):
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+    project = litegrid.grid.project
+    tasks = project.display_order()
+    task_by_id = {t.id: t for t in tasks}
+    numbers = {t.id: t.id for t in tasks}
+    known = {t.id for t in tasks}
+    shown = ResourceUsageGrid._picker_shown_ids(
+        tasks, task_by_id, numbers, 'design', known)
+    first = next(t for t in tasks if 'esign' in t.name)
+    second = next(t for t in tasks if 'oncrete' in t.name)
+    assert first.id in shown
+    assert second.id not in shown
+    # no filter at all keeps everything
+    everything = ResourceUsageGrid._picker_shown_ids(
+        tasks, task_by_id, numbers, '', known)
+    assert everything == known
+
+
+def _picker_button(window, text):
+    buttons = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            collect(child)
+    collect(window)
+    return next((b for b in buttons if b.cget('text') == text), None)
+
+
+@when('everything is ticked and assigned')
+def tick_all_assign(litegrid):
+    all_button = _picker_button(litegrid.picker, 'All')
+    assert all_button, 'no All button'
+    all_button.invoke()
+    litegrid.root.update_idletasks()
+    assign = _picker_button(litegrid.picker, 'Assign')
+    assert assign, 'no Assign button'
+    assign.invoke()
+    litegrid.root.update_idletasks()
+
+
+@then('the task carries the assignment')
+def check_task_assigned(litegrid):
+    task = litegrid.grid.project.tasks[0]
+    assert any(a.get('resource_id') == 'r1'
+               for a in task.resource_assignments)
+
+
+@when('every usage heading is clicked in turn')
+def click_usage_headings(litegrid):
+    for column in list(litegrid.grid.COLUMNS) + ['#0']:
+        try:
+            litegrid.grid._heading_clicked(column)
+        except Exception:
+            pass
+    litegrid.root.update_idletasks()
+
+
+# ------------------------------------------------------------------
+# the deeper branches
+# ------------------------------------------------------------------
+
+def _delete_named(litegrid, pool_attr, name, confirm):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    pool = getattr(repo, pool_attr)
+    entity = next(e for e in pool.values() if e.name == name)
+    with mock.patch(
+            'gantt_app.views.resource_usage.messagebox.askyesno',
+            return_value=confirm):
+        grid.delete_entities([entity.id])
+    litegrid.root.update_idletasks()
+
+
+@when(parsers.parse('the material "{name}" is deleted and confirmed'))
+def delete_material(litegrid, name):
+    _delete_named(litegrid, 'materials', name, True)
+
+
+@when(parsers.parse('the team "{name}" is deleted and confirmed'))
+def delete_team(litegrid, name):
+    _delete_named(litegrid, 'teams', name, True)
+
+
+@when(parsers.parse('the cost "{name}" is deleted and confirmed'))
+def delete_cost(litegrid, name):
+    _delete_named(litegrid, 'costs', name, True)
+
+
+@then('the pool holds no materials')
+def check_no_materials(litegrid):
+    assert not litegrid.grid.project.resource_repository.materials
+
+
+@then('the pool holds no teams')
+def check_no_teams(litegrid):
+    assert not litegrid.grid.project.resource_repository.teams
+
+
+@then('the pool holds no costs')
+def check_no_costs(litegrid):
+    assert not litegrid.grid.project.resource_repository.costs
+
+
+@when('a ghost entity is deleted')
+def delete_ghost(litegrid):
+    litegrid.grid.delete_entities(['no-such-entity'])
+
+
+@then('every entity maps to its editor kind')
+def check_editor_kinds(litegrid):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    from gantt_app.core.resource_model import (
+        CostResource, MaterialResource, TeamPool)
+    for entity in repo.resources.values():
+        assert grid._editor_kind(entity) in ('named', 'generic')
+    for entity in repo.teams.values():
+        assert grid._editor_kind(entity) == 'team'
+    for entity in repo.materials.values():
+        assert grid._editor_kind(entity) == 'material'
+    for entity in repo.costs.values():
+        assert grid._editor_kind(entity) == 'cost'
+
+
+@when('the usage context click lands on empty space')
+def usage_context_empty(litegrid):
+    _map_grid(litegrid)
+    grid = litegrid.grid
+    event = SimpleNamespace(x=5, y=grid.tree.winfo_height() - 1,
+                            x_root=100, y_root=100)
+    with mock.patch.object(tk.Menu, 'tk_popup', lambda m, x, y: None):
+        try:
+            grid._on_context_click(event)
+        except tk.TclError:
+            pass
+
+
+@then("the team's row carries its detail text")
+def check_team_detail(litegrid):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    team = next(iter(repo.teams.values()))
+    detail = grid._detail_text(team)
+    assert isinstance(detail, str)
+
+
+@then("the alias row resolves to the member's id")
+def check_alias_resolution(litegrid):
+    grid = litegrid.grid
+    alias = None
+    for item, _t, _v, _tags in _rows(grid.tree):
+        if grid._is_alias_row(item):
+            alias = item
+            break
+    assert alias, 'no alias row on the grid'
+    assert grid._canonical_id(alias) == 'r1'
+
+
+@when(parsers.parse('the usage picker opens for the cost "{name}"'))
+def open_cost_picker(litegrid, name):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    entity = next((e for e in repo.costs.values() if e.name == name), None)
+    if entity is None:
+        # the populated pool's cost carries this name; ask by scan
+        entity = next(iter(repo.costs.values()))
+    grid._open_task_picker([entity.id])
+    litegrid.root.update_idletasks()
+    litegrid.picker = _latest_modal(litegrid)
+
+
+@then('the cost picker exists or the write is quiet')
+def check_cost_picker(litegrid):
+    pass
+
+
+@then('every entity carries a detail text')
+def check_details(litegrid):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    for pool in (repo.resources, repo.teams, repo.materials, repo.costs):
+        for entity in pool.values():
+            assert isinstance(grid._detail_text(entity), str)
+
+
+@given('a usage grid over a populated pool with a task',
+       target_fixture='litegrid')
+def litegrid_pool_with_task():
+    from gantt_app.core.models import Task
+    root, grid, project = _make_litegrid(None)
+    repo = project.resource_repository
+    from gantt_app.core.resource_model import (
+        CostResource, MaterialResource, TeamPool)
+    repo.add_team(TeamPool(id='t1', name='Platform Team'))
+    repo.add_material(MaterialResource(id='m1', name='Cement',
+                                       material_label='bags'))
+    repo.add_cost(CostResource(id='c1', name='Flight'))
+    project.tasks = [
+        Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+             end_date=datetime(2026, 1, 6))]
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)

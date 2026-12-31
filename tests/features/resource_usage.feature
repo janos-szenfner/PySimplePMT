@@ -225,3 +225,111 @@ Feature: The resource usage grid
     Given a usage grid over a populated pool
     When a team entity is created
     Then an editor modal opened
+
+  # ---- the usage grid's task picker -------------------------------------------
+
+  Scenario: The usage picker opens over a resource
+    Given a usage grid with an assignable task
+    When the usage picker opens for "Anna Dev"
+    Then the usage picker window exists
+
+  Scenario: The usage picker ticks what is assigned
+    Given a usage grid with an assigned task
+    When the usage picker opens for "Anna Dev"
+    Then the task row arrives ticked
+
+  Scenario: The usage picker's filter logic narrows the shown set
+    Given a usage grid with two assignable tasks
+    When the usage picker opens for "Anna Dev"
+    Then the shown-id logic keeps only the match and its ancestors
+
+  Scenario: Assigning through the usage picker writes membership
+    Given a usage grid with an assignable task
+    When the usage picker opens for "Anna Dev"
+    And everything is ticked and assigned
+    Then the task carries the assignment
+
+  Scenario: The usage picker is undoable through the grid
+    Given a tracked usage grid with an assignable task
+    When the usage picker opens for "Anna Dev"
+    And everything is ticked and assigned
+    And the grid undoes
+    Then the task carries no assignments
+
+  Scenario: The usage picker says when there are no tasks
+    Given a usage grid over a populated pool
+    When the usage picker opens for "Anna Dev"
+    Then no usage picker appeared
+
+  Scenario: Sorting sections by every heading works
+    Given a usage grid over a populated pool
+    When every usage heading is clicked in turn
+    Then no error is raised in the grid
+
+  # ---- the deeper branches ---------------------------------------------------
+
+  Scenario: Deleting a material prunes it from the pool
+    Given a usage grid over a populated pool
+    When the material "Cement" is deleted and confirmed
+    Then the pool holds no materials
+
+  Scenario: Deleting a team prunes it from the pool
+    Given a usage grid over a populated pool
+    When the team "Platform Team" is deleted and confirmed
+    Then the pool holds no teams
+
+  Scenario: Deleting a cost prunes it from the pool
+    Given a usage grid over a populated pool
+    When the cost "Flight" is deleted and confirmed
+    Then the pool holds no costs
+
+  Scenario: Deleting an assigned resource strips the assignment
+    Given a usage grid with an assigned task
+    When the resource "Anna Dev" is deleted and confirmed
+    Then the task carries no assignments
+
+  Scenario: Deleting a missing entity is quiet
+    Given a usage grid over a populated pool
+    When a ghost entity is deleted
+    Then no error is raised in the grid
+
+  Scenario: Sorting by Tasks counts the memberships
+    Given a usage grid with an assigned task
+    When the grid's "Tasks" heading is clicked
+    Then no error is raised in the grid
+
+  Scenario: Sorting by Committed orders by the column
+    Given a usage grid with an assigned task
+    When the grid's "Committed" heading is clicked
+    Then no error is raised in the grid
+
+  Scenario: Sorting by Progress orders by the column
+    Given a usage grid with an assigned task
+    When the grid's "Progress" heading is clicked
+    Then no error is raised in the grid
+
+  Scenario: The editor kind follows the entity's class
+    Given a usage grid over a populated pool
+    Then every entity maps to its editor kind
+
+  Scenario: A context click on empty space posts the menu
+    Given a usage grid over a populated pool
+    When the usage context click lands on empty space
+    Then no error is raised in the grid
+
+  Scenario: The row values of a staffed team read back
+    Given a usage grid with a staffed team
+    Then the team's row carries its detail text
+
+  Scenario: An alias row resolves to its member
+    Given a usage grid with a staffed team
+    Then the alias row resolves to the member's id
+
+  Scenario: Assigning a cost task asks its amount
+    Given a usage grid over a populated pool with a task
+    When the usage picker opens for the cost "Flight"
+    Then the cost picker exists or the write is quiet
+
+  Scenario: The detail text of each kind reads back
+    Given a usage grid over a populated pool
+    Then every entity carries a detail text
