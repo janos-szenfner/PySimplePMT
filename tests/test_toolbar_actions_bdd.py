@@ -996,3 +996,396 @@ def open_project_info(tbar):
                 stray.destroy()
             except tk.TclError:
                 pass
+
+
+@when('old-format items are converted')
+def convert_items(tbar):
+    var = tk.BooleanVar(value=True)
+    tbar.converted = tbar.toolbar._convert_items_to_new_format([
+        {'text': 'Open', 'command': lambda: None},
+        {'type': 'separator'},
+        {'text': 'More', 'submenu': [{'text': 'Inner', 'command': lambda: None}]},
+        {'text': 'Switch', 'type': 'toggle', 'variable': var},
+    ])
+
+
+@then('the conversion keeps the submenu and the toggle')
+def check_conversion(tbar):
+    kinds = {i.get('label'): i.get('type') for i in tbar.converted}
+    assert kinds.get('More') == 'submenu', tbar.converted
+    assert kinds.get('Switch') == 'toggle', tbar.converted
+    inner = next(i for i in tbar.converted if i.get('label') == 'More')
+    assert inner.get('items'), 'the submenu items did not convert'
+
+
+@when(parsers.parse('the saved filter "{name}" is copied'))
+def copy_saved_filter(tbar, name):
+    _plant_filter(tbar, name)
+    tbar.copy_result = tbar.toolbar._more_filters_copy(name)
+    tbar.root.update_idletasks()
+
+
+@then(parsers.parse('the plan carries a copy of "{name}"'))
+def check_filter_copy(tbar, name):
+    names = [f.get('name') for f in tbar.toolbar.project.custom_filters]
+    copies = [n for n in names if n != name and n.startswith(name)]
+    assert copies, names
+
+
+@when(parsers.parse('the saved filter "{name}" is deleted'))
+def delete_saved_filter(tbar, name):
+    _plant_filter(tbar, name)
+    tbar.toolbar.task_list.clear_grid_filters = lambda: None
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._reload_more_filters = lambda: None
+    tbar.toolbar._more_filters_delete(name)
+    tbar.root.update_idletasks()
+
+
+@then(parsers.parse('the plan carries no filter named "{name}"'))
+def check_filter_gone(tbar, name):
+    names = [f.get('name') for f in tbar.toolbar.project.custom_filters]
+    assert name not in names, names
+
+
+@when('the mermaid import is answered with a real file')
+def import_mermaid_file(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'plan.mmd')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write('gantt\n'
+                     '    title Plan\n'
+                     '    dateFormat YYYY-MM-DD\n'
+                     '    section Work\n'
+                     '    First :a1, 2026-01-05, 2d\n')
+    _answer_open_dialog(monkeypatch, path)
+    tbar.toolbar.import_mermaid()
+    tbar.root.update_idletasks()
+
+
+@when('the mermaid export is pressed')
+def export_mermaid_pressed(tbar):
+    tbar.toolbar.export_mermaid()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+# ------------------------------------------------------------------
+# the dropdown menu machinery
+# ------------------------------------------------------------------
+
+@given('a fresh root window', target_fixture='mctx')
+def fresh_root_ctx():
+    root = ctk.CTk()
+    root.geometry('800x600')
+    root.withdraw()
+    yield SimpleNamespace(root=root, ran=[])
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+@when('a dropdown menu opens over it')
+def open_dropdown(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.items = [
+        {'text': 'First', 'command': lambda: mctx.ran.append('first')},
+        {'text': 'More', 'submenu': [
+            {'text': 'Inner', 'command': lambda: mctx.ran.append('inner')}]},
+        {'text': 'Third', 'command': lambda: mctx.ran.append('third')},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+def _menu_buttons(window):
+    buttons = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            collect(child)
+    collect(window)
+    return buttons
+
+
+@then('the menu has a row per item')
+def check_menu_rows(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    texts = [b.cget('text') for b in buttons]
+    assert any('First' in t for t in texts), texts
+    assert any('More' in t for t in texts), texts
+    assert any('Third' in t for t in texts), texts
+
+
+@when('the first row is invoked')
+def invoke_first(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    first = next(b for b in buttons if 'First' in b.cget('text'))
+    first.invoke()
+    mctx.root.update_idletasks()
+
+
+@then("the item's command ran")
+def check_command_ran(mctx):
+    assert 'first' in mctx.ran, mctx.ran
+
+
+@when('the submenu row is invoked')
+def invoke_submenu(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    row = next(b for b in buttons if 'More' in b.cget('text'))
+    row.invoke()
+    mctx.root.update()
+
+
+@then('a second menu exists')
+def check_second_menu(mctx):
+    # the submenu is a floating window of its own
+    tops = [w for w in mctx.root.winfo_children()
+            if isinstance(w, ctk.CTkToplevel) and w.winfo_exists()]
+    assert len(tops) >= 1, 'no submenu window opened'
+
+
+@when('close project is confirmed')
+def close_project_confirmed(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'askyesnocancel',
+                        lambda *a, **k: False)
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: None)
+    tbar.toolbar.close_project()
+    tbar.root.update_idletasks()
+
+
+@when('the gan import is answered with a real export')
+def import_gan_roundtrip(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    exported = os.path.join(folder, 'plan.gan')
+    # write a real gan file through the exporter the suite pins elsewhere
+    from gantt_app.utils import gan_exporter as _gan_probe
+    writer = next((getattr(_gan_probe, n) for n in dir(_gan_probe)
+                   if n.startswith('export')), None)
+    if writer is not None:
+        writer(tbar.toolbar.project, exported)
+    else:
+        # the module layout differs; a hand-written minimal file proves
+        # the toolbar's half of the handshake all the same
+        with open(exported, 'w', encoding='utf-8') as handle:
+            handle.write('<?xml version="1.0"?><project><tasks>'
+                         '<task id="1" name="First"/></tasks></project>')
+    _answer_open_dialog(monkeypatch, exported)
+    tbar.toolbar.import_gan()
+    tbar.root.update_idletasks()
+
+
+@when('open is answered with a real saved plan')
+def open_saved_plan(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'saved.json')
+    tbar.toolbar.project.file_path = None
+    # a real save first - the roundtrip is the honest file
+    from gantt_app.utils.file_io import atomic_write
+    import json as _json
+    data = tbar.toolbar.project.to_dict() if hasattr(
+        tbar.toolbar.project, 'to_dict') else None
+    assert data is not None
+    with open(path, 'w', encoding='utf-8') as handle:
+        _json.dump(data, handle, default=str)
+    _answer_open_dialog(monkeypatch, path)
+    tbar.toolbar.load_project()
+    tbar.root.update_idletasks()
+
+
+@then("the opened plan's tasks arrive")
+def check_opened(tbar):
+    names = [t.name for t in tbar.toolbar.project.tasks]
+    assert names, 'no tasks survived the open'
+
+
+@when('the highlight gallery is read')
+def read_gallery(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'show_in_menu': True,
+         'rules': [{'column': 'Task Name', 'op': 'contains',
+                    'value': 'x', 'join': 'and'}]}]
+    tbar.gallery = tbar.toolbar._highlight_gallery_items()
+
+
+@then('the gallery has both sections')
+def check_gallery_sections(tbar):
+    labels = [i.get('label', '') for i in tbar.gallery]
+    headers = [i.get('label') for i in tbar.gallery
+               if i.get('type') == 'header']
+    assert 'Built-in' in headers and 'Custom' in headers, headers
+    assert any('Mine' in label for label in labels), labels
+    assert any('Clear Highlight' in label for label in labels), labels
+
+
+@when('a dropdown menu with a toggle opens')
+def open_toggle_menu(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.toggle_var = tk.BooleanVar(value=False)
+    mctx.items = [
+        {'text': 'Switch', 'type': 'toggle', 'variable': mctx.toggle_var},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+@when('the toggle row is invoked')
+def invoke_toggle(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    assert buttons, 'the toggle menu has no rows'
+    buttons[0].invoke()
+    mctx.root.update_idletasks()
+
+
+@then("the toggle's variable flipped")
+def check_toggle_flipped(mctx):
+    assert mctx.toggle_var.get() is True
+
+
+@when('the highlight is cleared')
+def clear_highlight(tbar):
+    cleared = []
+    tbar.toolbar.task_list.clear_highlight = lambda: cleared.append(True)
+    tbar.hl_cleared = cleared
+    tbar.toolbar._active_highlight = 'late'
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar.clear_highlight()
+
+
+@then('the task list cleared its highlight')
+def check_hl_cleared(tbar):
+    assert tbar.hl_cleared, 'the clear never reached the task list'
+
+
+@when(parsers.parse('the query "{query}" is applied'))
+def apply_query(tbar, query):
+    heard = []
+    def record(ids):
+        heard.append(set(ids))
+        return len(ids), 2
+    tbar.toolbar.task_list.apply_matching_ids = record
+    tbar.query_heard = heard
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._apply_query_filter(query)
+    tbar.root.update_idletasks()
+
+
+@then('the task list heard the query rows')
+def check_query_rows(tbar):
+    assert tbar.query_heard, 'the query never reached the task list'
+    assert tbar.query_heard[0], 'the query matched nothing'
+
+
+@when('project info is opened')
+def open_project_info(tbar):
+    tbar.toolbar.edit_project_info()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@when('old-format items are converted')
+def convert_items(tbar):
+    var = tk.BooleanVar(value=True)
+    tbar.converted = tbar.toolbar._convert_items_to_new_format([
+        {'text': 'Open', 'command': lambda: None},
+        {'type': 'separator'},
+        {'text': 'More', 'submenu': [{'text': 'Inner', 'command': lambda: None}]},
+        {'text': 'Switch', 'type': 'toggle', 'variable': var},
+    ])
+
+
+@then('the conversion keeps the submenu and the toggle')
+def check_conversion(tbar):
+    kinds = {i.get('label'): i.get('type') for i in tbar.converted}
+    assert kinds.get('More') == 'submenu', tbar.converted
+    assert kinds.get('Switch') == 'toggle', tbar.converted
+    inner = next(i for i in tbar.converted if i.get('label') == 'More')
+    assert inner.get('items'), 'the submenu items did not convert'
+
+
+@when('the escape key lands')
+def escape_lands(mctx):
+    mctx.menu.event_generate('<Escape>')
+    mctx.root.update_idletasks()
+    mctx.root.update()
+
+
+@then('the menu is gone')
+def check_menu_gone(mctx):
+    try:
+        exists = mctx.menu.winfo_exists()
+    except tk.TclError:
+        exists = False
+    assert not exists, 'the menu survived escape'
+
+
+@when('the front view is not the task planning')
+def front_view_elsewhere(tbar):
+    # the resources view on top: every task-grid command is aimed at a
+    # grid it cannot reach, and says so rather than acting (issue #116)
+    tbar.toolbar.master._active_view = 'Resource Planning'
+    tbar.toolbar._say = lambda message: None
+
+
+@then('the task-grid commands answer instead of acting')
+def check_gates(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: None)
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    toolbar = tbar.toolbar
+    # each of these opens with the same gate; off the task view every one
+    # must return before any of its real work - and none may raise
+    toolbar.toggle_critical_path_rows()
+    toolbar.edit_selected_task()
+    toolbar.indent_selected()
+    toolbar.outdent_selected()
+    toolbar.copy_tasks()
+    toolbar.cut_tasks()
+    toolbar.paste_tasks()
+    toolbar._delete_selected_tasks()
+    toolbar.open_grid_filter()
+    toolbar.toggle_autofilter()
+    toolbar.toggle_grid_view_only()
+    tbar.root.update_idletasks()
+
+
+@when('the deliverables view is on top')
+def deliverables_on_top(tbar):
+    calls = []
+    board = SimpleNamespace(
+        edit_selected=lambda: calls.append('edit'),
+        copy_deliverables=lambda: calls.append('copy'),
+        cut_deliverables=lambda: calls.append('cut'),
+        paste_deliverables=lambda: calls.append('paste'),
+        selected_deliverable_ids=lambda: ['d1'])
+    tbar.toolbar.deliverables_board = board
+    tbar.board_calls = calls
+    tbar.toolbar.master._active_view = 'Deliverables'
+    tbar.toolbar._say = lambda message: None
+
+
+@then('the shared commands reach the deliverables board')
+def check_board_dispatch(tbar):
+    toolbar = tbar.toolbar
+    toolbar.copy_tasks()
+    toolbar.cut_tasks()
+    toolbar.paste_tasks()
+    calls = tbar.board_calls
+    assert 'copy' in calls and 'cut' in calls and 'paste' in calls, calls

@@ -286,3 +286,18 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When project info is opened
     Then no error is raised in the toolbar
+
+  Scenario: The old-format menu items convert to the new
+    Given a toolbar with a listening task list
+    When old-format items are converted
+    Then the conversion keeps the submenu and the toggle
+
+  Scenario: Commands aimed at the task grid are answered off-view
+    Given a toolbar with a listening task list
+    When the front view is not the task planning
+    Then the task-grid commands answer instead of acting
+
+  Scenario: Commands on the deliverables view reach the board
+    Given a toolbar with a listening task list
+    When the deliverables view is on top
+    Then the shared commands reach the deliverables board
