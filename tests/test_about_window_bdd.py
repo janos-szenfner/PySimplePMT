@@ -5,7 +5,7 @@ Run with:
     python3 -m pytest tests/test_about_window_bdd.py -v
 """
 
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 import pytest
 
 from gantt_app import __version__
@@ -103,3 +103,90 @@ def about_has_logo(about_window):
 @then("both handles should be the same window")
 def about_single_instance(about_window, about_window_again):
     assert about_window is about_window_again
+
+
+# ------------------------------------------------------------------
+# what the update check leaves on the window
+# ------------------------------------------------------------------
+
+from types import SimpleNamespace
+
+
+def _info(status, latest=None, with_assets=False):
+    """An update-check outcome, as check_for_updates reports one."""
+    from gantt_app.utils import update_check as uc
+    assets = [SimpleNamespace()] if with_assets else []
+    return uc.UpdateInfo(status, current='1.0.0', latest=latest,
+                         download_url='https://example.test/x',
+                         assets=assets)
+
+
+@when('the update check answers unknown')
+def answer_unknown(about_window):
+    from gantt_app.utils import update_check as uc
+    about_window._apply_update_result(_info(uc.STATUS_UNKNOWN))
+
+
+@when('the update check finds version 9.9.9 with an installer')
+def answer_update_assisted(about_window, monkeypatch):
+    from gantt_app.utils import update_check as uc
+    from gantt_app.utils import update_download as ud
+    monkeypatch.setattr(ud, 'can_assist', lambda info: True)
+    about_window._apply_update_result(
+        _info(uc.STATUS_UPDATE, latest='9.9.9', with_assets=True))
+
+
+@when('the update check finds version 9.9.9 without an installer')
+def answer_update_plain(about_window, monkeypatch):
+    from gantt_app.utils import update_check as uc
+    from gantt_app.utils import update_download as ud
+    monkeypatch.setattr(ud, 'can_assist', lambda info: False)
+    about_window._apply_update_result(
+        _info(uc.STATUS_UPDATE, latest='9.9.9'))
+
+
+@when('the update check finds nothing newer')
+def answer_current(about_window):
+    from gantt_app.utils import update_check as uc
+    about_window._apply_update_result(_info(uc.STATUS_LATEST))
+
+
+@then(parsers.parse('the update line reads "{text}"'))
+def update_line_reads(about_window, text):
+    assert about_window._update_label.cget('text') == text
+
+
+@then(parsers.parse('the update line mentions "{text}"'))
+def update_line_mentions(about_window, text):
+    assert text in about_window._update_label.cget('text')
+
+
+@then('the download button is visible')
+def download_visible(about_window):
+    assert about_window._download_button.winfo_manager()
+
+
+@then('the install button is visible')
+def install_visible(about_window):
+    assert about_window._install_button.winfo_manager()
+
+
+@then('the install button is not visible')
+def install_hidden(about_window):
+    assert not about_window._install_button.winfo_manager()
+
+
+@then('the download button is not visible')
+def download_hidden(about_window):
+    assert not about_window._download_button.winfo_manager()
+
+
+@when('the window is closed')
+def close_window(about_window):
+    about_window._close()
+
+
+@then('the window can be opened afresh')
+def can_open_afresh(tk_root):
+    from gantt_app.views.aboutwindow import AboutWindow
+    assert AboutWindow._open_window is None

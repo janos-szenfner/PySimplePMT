@@ -142,3 +142,46 @@ Feature: Sorting and autofiltering the task grid
     And the "Type" dropdown is opened and only "Task" is kept
     And AutoFilter is switched off
     Then the grid rows are "P,A,B,D,M,E,C"
+
+  # ---- the sort dialog ------------------------------------------------------
+
+  Scenario: The dialog opens on the sort already in force
+    Given a Tk root for the sort dialog
+    When the sort dialog opens with "Duration" descending in force
+    Then the first row reads "Duration"
+    And the first row reads descending
+
+  Scenario: Sort hands the collected keys over
+    Given a Tk root for the sort dialog
+    When the sort dialog opens blank
+    And the first row is set to "Duration" descending
+    And Sort is pressed
+    Then the applied keys are "Duration" descending
+
+  Scenario: Rows left at none collect nothing
+    Given a Tk root for the sort dialog
+    When the sort dialog opens blank
+    And Sort is pressed
+    Then the applied keys are empty
+
+  Scenario: Reset clears the rows and applies the plan order
+    Given a Tk root for the sort dialog
+    When the sort dialog opens with "Duration" descending in force
+    And Reset is pressed
+    Then the first row reads "(none)"
+    And the applied keys are empty
+
+  Scenario: A failing apply is logged rather than fatal
+    Given a Tk root for the sort dialog
+    When the sort dialog opens blank
+    And applying is made to fail
+    And Sort is pressed
+    Then the dialog is still there
+
+  # ---- how values compare ---------------------------------------------------
+
+  Scenario: Dates order by their day, text caselessly
+    Given a Tk root for the sort dialog
+    When the comparable values are worked out
+    Then a later date compares greater
+    And capital and lowercase text compare equal

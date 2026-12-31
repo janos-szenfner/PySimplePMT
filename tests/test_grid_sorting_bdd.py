@@ -337,3 +337,137 @@ def the_grid_rows_are(ctx, order):
 def the_heading_wears(ctx, column, marker):
     text = ctx.task_list.tree.heading(column, 'text')
     assert marker in text
+
+
+# ------------------------------------------------------------------
+# the sort dialog
+# ------------------------------------------------------------------
+
+def _sort_display_available() -> bool:
+    try:
+        import tkinter as tk
+        root = tk.Tk()
+    except Exception:
+        return False
+    root.destroy()
+    return True
+
+
+@given('a Tk root for the sort dialog', target_fixture='ctx')
+def sort_dialog_root():
+    if not _sort_display_available():
+        pytest.skip('needs a display')
+    import customtkinter as ctk
+
+    ctx = SimpleNamespace(applied=[], dialog=None)
+    ctx.root = ctk.CTk()
+    ctx.root.withdraw()
+    return ctx
+
+
+def _open_sort(ctx, current):
+    from gantt_app.views.gridsort import SortDialog
+    ctx.dialog = SortDialog(
+        ctx.root, ['Task Name', 'Duration', 'Start Date'],
+        current=current,
+        on_apply=lambda keys: ctx.applied.append(list(keys)))
+    ctx.root.update_idletasks()
+
+
+@when('the sort dialog opens with "Duration" descending in force')
+def open_sorted(ctx):
+    _open_sort(ctx, [('Duration', 'desc')])
+
+
+@when('the sort dialog opens blank')
+def open_blank(ctx):
+    _open_sort(ctx, None)
+
+
+@then('the first row reads "Duration"')
+def check_first_field(ctx):
+    field, _picker = ctx.dialog._rows[0]
+    assert field.get() == 'Duration'
+
+
+@then('the first row reads descending')
+def check_first_direction(ctx):
+    _field, picker = ctx.dialog._rows[0]
+    assert picker.get() == 'Descending'
+
+
+@when('the first row is set to "Duration" descending')
+def set_first_row(ctx):
+    field, picker = ctx.dialog._rows[0]
+    field.set('Duration')
+    picker.set('Descending')
+
+
+@when('Sort is pressed')
+def press_sort(ctx):
+    ctx.dialog._apply()
+
+
+@then('the applied keys are "Duration" descending')
+def check_applied(ctx):
+    assert ctx.applied == [[('Duration', 'desc')]]
+
+
+@then('the applied keys are empty')
+def check_applied_empty(ctx):
+    assert ctx.applied == [[]]
+
+
+@when('Reset is pressed')
+def press_reset(ctx):
+    ctx.dialog._reset()
+
+
+@then('the first row reads "(none)"')
+def check_reset(ctx):
+    field, _picker = ctx.dialog._rows[0]
+    assert field.get() == '(none)'
+
+
+@when('applying is made to fail')
+def make_apply_fail(ctx):
+    def boom(_keys):
+        raise ValueError('broken callback')
+
+    ctx.dialog._on_apply = boom
+
+
+@then('the dialog is still there')
+def check_alive(ctx):
+    assert ctx.dialog.winfo_exists()
+
+
+# ---- how values compare ------------------------------------------------------
+
+@when('the comparable values are worked out', target_fixture='compared')
+def compare_values():
+    from datetime import date
+    from gantt_app.views.gridsort import _comparable
+    return SimpleNamespace(
+        early=_comparable(date(2026, 1, 1)),
+        late=_comparable(date(2026, 1, 2)),
+        stamped=_comparable(datetime(2026, 1, 1, 12, 0)),
+        upper=_comparable('DESIGN'),
+        lower=_comparable('design'))
+
+
+@then('a later date compares greater')
+def check_date_order(compared):
+    assert compared.late > compared.early
+    # a datetime lands on the same ordinal scale, inside its own day
+    assert compared.stamped > compared.early
+
+
+@then('capital and lowercase text compare equal')
+def check_caseless(compared):
+    assert compared.upper == compared.lower
+
+
+@pytest.fixture(autouse=True)
+def _close_sort_dialogs(ctx=None):
+    yield
