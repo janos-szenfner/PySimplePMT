@@ -372,3 +372,28 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When copies are named where the plain copy name is taken
     Then the counter climbs until the name is free
+
+  Scenario: The critical path rows are painted and cleared again
+    Given a toolbar with a listening task list
+    When the critical path is toggled on and off
+    Then the task list paints and clears its rows
+
+  Scenario: Levelling answers when nothing is overallocated
+    Given a toolbar with a listening task list
+    When resources are levelled on a quiet plan
+    Then the answer says there was nothing to level
+
+  Scenario: A blank project takes on a fresh plan's fields
+    Given a toolbar with a listening task list
+    When the plan is blanked
+    Then the project carries a fresh plan's shape
+
+  Scenario: A highlight paints its rows and a second press clears them
+    Given a toolbar with a listening task list
+    When a highlight is applied twice
+    Then the rows are painted then cleared again
+
+  Scenario: An unknown highlight is ignored
+    Given a toolbar with a listening task list
+    When a highlight that does not exist is applied
+    Then nothing is painted

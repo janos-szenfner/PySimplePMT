@@ -1659,3 +1659,87 @@ def check_copy_names(tbar):
     # a copy of a built-in may not shadow the built-in itself
     assert tbar.copy_names[0] == 'Mine - Copy 1'
     assert tbar.copy_names[1] != 'Incomplete Tasks'
+
+
+@when('the critical path is toggled on and off')
+def toggle_critical(tbar):
+    toolbar = tbar.toolbar
+    toolbar._redraw_critical_chart = lambda: None
+    toolbar.toggle_critical_path_rows()
+    tbar.after_on = toolbar.task_list.critical_path_rows_shown()
+    toolbar.toggle_critical_path_rows()
+    tbar.after_off = toolbar.task_list.critical_path_rows_shown()
+
+
+@then('the task list paints and clears its rows')
+def check_critical_toggle(tbar):
+    assert tbar.after_on is True
+    assert tbar.after_off is False
+
+
+@when('resources are levelled on a quiet plan')
+def level_quiet(tbar):
+    toolbar = tbar.toolbar
+    toolbar._apply_leveling()
+
+
+@then('the answer says there was nothing to level')
+def check_levelling_answer(tbar):
+    # a plan of two unresourced tasks has no overallocation, so the
+    # leveller says so rather than pretending it moved anything
+    said = tbar.toolbar.task_list.said
+    assert any('nothing to level' in line.lower() for line in said), said
+
+
+@when('the plan is blanked')
+def blank_plan(tbar):
+    tbar.toolbar.master.calendar_library = None
+    tbar.toolbar._blank_project('Fresh Start')
+
+
+@then('the project carries a fresh plan\'s shape')
+def check_blank(tbar):
+    project = tbar.toolbar.project
+    assert project.name == 'Fresh Start'
+    assert project.tasks == []
+
+
+def _highlight_stub(task_list):
+    painted = []
+    task_list.show_highlighted_rows = lambda ids: painted.append(list(ids)) or len(list(ids))
+    task_list.clear_highlight = lambda: painted.append('cleared')
+    return painted
+
+
+@when('a highlight is applied twice')
+def apply_highlight_twice(tbar):
+    toolbar = tbar.toolbar
+    tbar.painted = _highlight_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar.project.apply_schedule()
+    key = toolbar.HIGHLIGHT_FILTERS[0][0]
+    toolbar.apply_highlight(key)
+    tbar.was_active = toolbar._active_highlight
+    toolbar.apply_highlight(key)
+    tbar.now_active = toolbar._active_highlight
+
+
+@then('the rows are painted then cleared again')
+def check_highlight_cycle(tbar):
+    # the first press paints and remembers which; pressing the same one
+    # again is the toggle off
+    assert tbar.was_active is not None
+    assert tbar.now_active is None
+
+
+@when('a highlight that does not exist is applied')
+def apply_unknown_highlight(tbar):
+    toolbar = tbar.toolbar
+    tbar.painted = _highlight_stub(toolbar.task_list)
+    toolbar.apply_highlight('no-such-highlight')
+
+
+@then('nothing is painted')
+def check_nothing_painted(tbar):
+    assert tbar.painted == []
+    assert tbar.toolbar._active_highlight is None
