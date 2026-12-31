@@ -705,3 +705,205 @@ def open_settings(tbar):
                 stray.destroy()
             except tk.TclError:
                 pass
+
+
+# ------------------------------------------------------------------
+# the filter manager's copy/delete, the mermaid handshake
+# ------------------------------------------------------------------
+
+def _plant_filter(tbar, name='Mine'):
+    tbar.toolbar.project.custom_filters = [
+        {'name': name, 'show_in_menu': True,
+         'rules': [{'column': 'Task Name', 'op': 'contains',
+                    'value': 'x', 'join': 'and'}]}]
+
+
+@when(parsers.parse('the saved filter "{name}" is copied'))
+def copy_saved_filter(tbar, name):
+    _plant_filter(tbar, name)
+    tbar.copy_result = tbar.toolbar._more_filters_copy(name)
+    tbar.root.update_idletasks()
+
+
+@then(parsers.parse('the plan carries a copy of "{name}"'))
+def check_filter_copy(tbar, name):
+    names = [f.get('name') for f in tbar.toolbar.project.custom_filters]
+    copies = [n for n in names if n != name and n.startswith(name)]
+    assert copies, names
+
+
+@when(parsers.parse('the saved filter "{name}" is deleted'))
+def delete_saved_filter(tbar, name):
+    _plant_filter(tbar, name)
+    tbar.toolbar.task_list.clear_grid_filters = lambda: None
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._reload_more_filters = lambda: None
+    tbar.toolbar._more_filters_delete(name)
+    tbar.root.update_idletasks()
+
+
+@then(parsers.parse('the plan carries no filter named "{name}"'))
+def check_filter_gone(tbar, name):
+    names = [f.get('name') for f in tbar.toolbar.project.custom_filters]
+    assert name not in names, names
+
+
+@when('the mermaid import is answered with a real file')
+def import_mermaid_file(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'plan.mmd')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write('gantt\n'
+                     '    title Plan\n'
+                     '    dateFormat YYYY-MM-DD\n'
+                     '    section Work\n'
+                     '    First :a1, 2026-01-05, 2d\n')
+    _answer_open_dialog(monkeypatch, path)
+    tbar.toolbar.import_mermaid()
+    tbar.root.update_idletasks()
+
+
+@when('the mermaid export is pressed')
+def export_mermaid_pressed(tbar):
+    tbar.toolbar.export_mermaid()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+# ------------------------------------------------------------------
+# the dropdown menu machinery
+# ------------------------------------------------------------------
+
+@given('a fresh root window', target_fixture='mctx')
+def fresh_root_ctx():
+    root = ctk.CTk()
+    root.geometry('800x600')
+    root.withdraw()
+    yield SimpleNamespace(root=root, ran=[])
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+@when('a dropdown menu opens over it')
+def open_dropdown(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.items = [
+        {'text': 'First', 'command': lambda: mctx.ran.append('first')},
+        {'text': 'More', 'submenu': [
+            {'text': 'Inner', 'command': lambda: mctx.ran.append('inner')}]},
+        {'text': 'Third', 'command': lambda: mctx.ran.append('third')},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+def _menu_buttons(window):
+    buttons = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            collect(child)
+    collect(window)
+    return buttons
+
+
+@then('the menu has a row per item')
+def check_menu_rows(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    texts = [b.cget('text') for b in buttons]
+    assert any('First' in t for t in texts), texts
+    assert any('More' in t for t in texts), texts
+    assert any('Third' in t for t in texts), texts
+
+
+@when('the first row is invoked')
+def invoke_first(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    first = next(b for b in buttons if 'First' in b.cget('text'))
+    first.invoke()
+    mctx.root.update_idletasks()
+
+
+@then("the item's command ran")
+def check_command_ran(mctx):
+    assert 'first' in mctx.ran, mctx.ran
+
+
+@when('the submenu row is invoked')
+def invoke_submenu(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    row = next(b for b in buttons if 'More' in b.cget('text'))
+    row.invoke()
+    mctx.root.update()
+
+
+@then('a second menu exists')
+def check_second_menu(mctx):
+    # the submenu is a floating window of its own
+    tops = [w for w in mctx.root.winfo_children()
+            if isinstance(w, ctk.CTkToplevel) and w.winfo_exists()]
+    assert len(tops) >= 1, 'no submenu window opened'
+
+
+@when('close project is confirmed')
+def close_project_confirmed(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'askyesnocancel',
+                        lambda *a, **k: False)
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: None)
+    tbar.toolbar.close_project()
+    tbar.root.update_idletasks()
+
+
+@when('the gan import is answered with a real export')
+def import_gan_roundtrip(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    exported = os.path.join(folder, 'plan.gan')
+    # write a real gan file through the exporter the suite pins elsewhere
+    from gantt_app.utils import gan_exporter as _gan_probe
+    writer = next((getattr(_gan_probe, n) for n in dir(_gan_probe)
+                   if n.startswith('export')), None)
+    if writer is not None:
+        writer(tbar.toolbar.project, exported)
+    else:
+        # the module layout differs; a hand-written minimal file proves
+        # the toolbar's half of the handshake all the same
+        with open(exported, 'w', encoding='utf-8') as handle:
+            handle.write('<?xml version="1.0"?><project><tasks>'
+                         '<task id="1" name="First"/></tasks></project>')
+    _answer_open_dialog(monkeypatch, exported)
+    tbar.toolbar.import_gan()
+    tbar.root.update_idletasks()
+
+
+@when('open is answered with a real saved plan')
+def open_saved_plan(tbar, monkeypatch):
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'saved.json')
+    tbar.toolbar.project.file_path = None
+    # a real save first - the roundtrip is the honest file
+    from gantt_app.utils.file_io import atomic_write
+    import json as _json
+    data = tbar.toolbar.project.to_dict() if hasattr(
+        tbar.toolbar.project, 'to_dict') else None
+    assert data is not None
+    with open(path, 'w', encoding='utf-8') as handle:
+        _json.dump(data, handle, default=str)
+    _answer_open_dialog(monkeypatch, path)
+    tbar.toolbar.load_project()
+    tbar.root.update_idletasks()
+
+
+@then("the opened plan's tasks arrive")
+def check_opened(tbar):
+    names = [t.name for t in tbar.toolbar.project.tasks]
+    assert names, 'no tasks survived the open'

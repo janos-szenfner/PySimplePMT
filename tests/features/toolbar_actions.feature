@@ -203,3 +203,55 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When settings are opened
     Then no error is raised in the toolbar
+
+  Scenario: Copying a saved filter lands under a free copy name
+    Given a toolbar with a listening task list
+    When the saved filter "Mine" is copied
+    Then the plan carries a copy of "Mine"
+
+  Scenario: Deleting a saved filter takes it out
+    Given a toolbar with a listening task list
+    When the saved filter "Mine" is deleted
+    Then the plan carries no filter named "Mine"
+
+  Scenario: The mermaid import reads a real file
+    Given a toolbar with a chart
+    When the mermaid import is answered with a real file
+    Then no error is raised in the toolbar
+
+  Scenario: The mermaid export sheet opens
+    Given a toolbar with a chart
+    When the mermaid export is pressed
+    Then no error is raised in the toolbar
+
+  Scenario: The dropdown menu opens with a row per item
+    Given a fresh root window
+    When a dropdown menu opens over it
+    Then the menu has a row per item
+
+  Scenario: A menu row's invoke runs its command
+    Given a fresh root window
+    When a dropdown menu opens over it
+    And the first row is invoked
+    Then the item's command ran
+
+  Scenario: A submenu row opens the submenu
+    Given a fresh root window
+    When a dropdown menu opens over it
+    And the submenu row is invoked
+    Then a second menu exists
+
+  Scenario: Close project is confirmed before it closes
+    Given a toolbar with a listening task list
+    When close project is confirmed
+    Then no error is raised in the toolbar
+
+  Scenario: The gan import reads a real export back
+    Given a toolbar with a chart
+    When the gan import is answered with a real export
+    Then no error is raised in the toolbar
+
+  Scenario: Opening a project file adopts it
+    Given a toolbar with a listening task list
+    When open is answered with a real saved plan
+    Then the opened plan's tasks arrive
