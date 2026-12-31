@@ -847,3 +847,38 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When two watchers are registered and a click arrives
     Then both hear it and unregistering is safe
+
+  Scenario: Setting the task list wires the selection follower
+    Given a toolbar with a listening task list
+    When the task list is set through the setter
+    Then the icon bar carries it too
+
+  Scenario: The theme wrapper methods reach the controller
+    Given a toolbar with a listening task list
+    When the theme is toggled and set through the toolbar
+    Then the controller hears both
+
+  Scenario: The update project window opens
+    Given a toolbar with a listening task list
+    When update project is asked for
+    Then the dialog is built with the project
+
+  Scenario: The style group hands its change to the connected handler
+    Given a toolbar with a listening task list
+    When the style group fires
+    Then the connected style handler hears it
+
+  Scenario: The board export wrappers all reach the shared helper
+    Given a toolbar with a listening task list
+    When all four board export wrappers are pressed
+    Then the helper runs for each board
+
+  Scenario: A binary mpp is answered with the save-as-xml message
+    Given a toolbar with a listening task list
+    When a binary mpp import is attempted
+    Then the answer explains the xml route
+
+  Scenario: A failed load is answered with the error
+    Given a toolbar with a listening task list
+    When a project file cannot be read
+    Then the load failure is answered

@@ -3597,3 +3597,126 @@ def check_watchers(tbar):
     assert 'second' in tbar.watch_heard
     # registered once despite the double registration
     assert tbar.watch_heard.count('first') == 1
+
+
+@when('the task list is set through the setter')
+def set_task_list(tbar):
+    toolbar = tbar.toolbar
+    heard = []
+    toolbar.icon_toolbar.set_task_list = lambda tl: heard.append(tl)
+    toolbar.refresh_style_bar = lambda: None
+    toolbar.set_task_list(toolbar.task_list)
+    tbar.setter_heard = heard
+
+
+@then('the icon bar carries it too')
+def check_task_list_set(tbar):
+    assert tbar.setter_heard == [tbar.toolbar.task_list]
+
+
+@when('the theme is toggled and set through the toolbar')
+def theme_wrappers(tbar):
+    toolbar = tbar.toolbar
+    calls = []
+    toolbar.theme_controller = SimpleNamespace(
+        toggle=lambda: calls.append('toggle'),
+        set_mode=lambda mode: calls.append(('set', mode)))
+    toolbar.toggle_theme()
+    toolbar._set_theme_mode('dark')
+    tbar.theme_wrapper_calls = calls
+
+
+@then('the controller hears both')
+def check_theme_wrappers(tbar):
+    assert 'toggle' in tbar.theme_wrapper_calls
+    assert ('set', 'dark') in tbar.theme_wrapper_calls
+
+
+@when('update project is asked for')
+def ask_update_project(tbar, monkeypatch):
+    built = []
+
+    class FakeUpdateDialog:
+        def __init__(self, master, project, on_update):
+            built.append(project)
+
+    monkeypatch.setattr('gantt_app.views.updateproject.UpdateProjectDialog',
+                        FakeUpdateDialog)
+    tbar.toolbar.update_project()
+    tbar.update_built = built
+
+
+@then('the dialog is built with the project')
+def check_update_dialog(tbar):
+    assert tbar.update_built and tbar.update_built[0] is tbar.toolbar.project
+
+
+@when('the style group fires')
+def style_group_fires(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    heard = []
+    bar.apply_task_style = lambda kind, value: heard.append((kind, value))
+    bar._style_applied('bold', True)
+    tbar.style_heard = heard
+    bar.destroy()
+
+
+@then('the connected style handler hears it')
+def check_style_group(tbar):
+    assert tbar.style_heard == [('bold', True)]
+
+
+@when('all four board export wrappers are pressed')
+def press_export_wrappers(tbar):
+    toolbar = tbar.toolbar
+    calls = []
+    toolbar._export_board = lambda name, ext, types, exporter, *extra: calls.append((name, ext))
+    toolbar._board_choices = lambda: (['a'], None, 'lanes')
+    toolbar.export_dashboard_png()
+    toolbar.export_dashboard_pdf()
+    toolbar.export_timeline_png()
+    toolbar.export_timeline_pdf()
+    tbar.wrapper_calls = calls
+
+
+@then('the helper runs for each board')
+def check_wrappers(tbar):
+    names = {name for name, _ext in tbar.wrapper_calls}
+    assert 'dashboard' in names and 'timeline' in names
+    exts = {ext for _name, ext in tbar.wrapper_calls}
+    assert '.png' in exts and '.pdf' in exts
+
+
+@when('a binary mpp import is attempted')
+def binary_mpp(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    monkeypatch.setattr(toolbar_module, 'is_binary_mpp', lambda path: True)
+    monkeypatch.setattr(toolbar_module.filedialog, 'askopenfilename',
+                        lambda **kw: '/tmp/plan.mpp')
+    tbar.toolbar.import_mpp()
+    tbar.mpp_infos = infos
+
+
+@then('the answer explains the xml route')
+def check_binary_mpp(tbar):
+    assert tbar.mpp_infos, 'a binary file must be answered, not dropped'
+
+
+@when('a project file cannot be read')
+def load_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    errors = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: errors.append(a))
+    monkeypatch.setattr(toolbar_module, 'load_project',
+                        lambda path: None)
+    tbar.toolbar.load_project_path('/missing/plan.json')
+    tbar.load_errors = errors
+
+
+@then('the load failure is answered')
+def check_load_failure(tbar):
+    assert tbar.load_errors
