@@ -301,3 +301,74 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the deliverables view is on top
     Then the shared commands reach the deliverables board
+
+  Scenario: Marking on track brings the behind rows forward
+    Given a toolbar with a listening task list
+    When the status date is past the work and the rows are marked on track
+    Then the behind rows are brought forward
+
+  Scenario: Rows ahead of the calendar keep their reported figure
+    Given a toolbar with a listening task list
+    When a row ahead of the calendar is marked on track
+    Then its reported figure is left alone
+
+  Scenario: A summary's press reaches the work beneath it
+    Given a toolbar with a listening task list
+    When a summary row is among the progress targets
+    Then its work children are the targets instead
+
+  Scenario: Nothing selected means nothing to mark
+    Given a toolbar with a listening task list
+    When nothing is selected and the rows are marked on track
+    Then the answer says there is no work to mark
+
+  Scenario: The percent buttons set the selected rows in one step
+    Given a toolbar with a listening task list
+    When the selection is set to three quarters done
+    Then every selected row carries that figure
+
+  Scenario: Pressing the same percent twice costs no second step
+    Given a toolbar with a listening task list
+    When the selection is set to three quarters done
+    And the selection is set to three quarters done again
+    Then the figure stays without complaint
+
+  Scenario: Replacing the plan forgets everything the old one left behind
+    Given a toolbar with a listening task list
+    When a new plan replaces the old one
+    Then the old plan's history filters and highlights are gone
+
+  Scenario: Undo and redo follow their manager
+    Given a toolbar with a listening task list
+    When the undo manager is attached and an undoable step exists
+    Then undo and redo both reach it
+
+  Scenario: Copy and cut fill the clipboard with the selection
+    Given a toolbar with a listening task list
+    When rows are selected and copied then cut
+    Then the clipboard carries them both times
+
+  Scenario: Editing with nothing selected is answered
+    Given a toolbar with a listening task list
+    When edit is pressed with an empty selection
+    Then the answer asks for a row first
+
+  Scenario: Indent and outdent reach the task list
+    Given a toolbar with a listening task list
+    When rows are indented and outdented
+    Then the task list is told both times
+
+  Scenario: File names are written the way a file system can bear
+    Given a toolbar with a listening task list
+    When project names are turned into file names
+    Then unsafe characters are underscores and blank is untitled
+
+  Scenario: The compare list states what the chart is compared against
+    Given a toolbar with a listening task list
+    When the compare entries are built around a baseline manager
+    Then the active slot is the bold row
+
+  Scenario: A copied filter never takes a name already in use
+    Given a toolbar with a listening task list
+    When copies are named where the plain copy name is taken
+    Then the counter climbs until the name is free

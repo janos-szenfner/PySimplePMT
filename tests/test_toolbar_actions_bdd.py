@@ -1389,3 +1389,273 @@ def check_board_dispatch(tbar):
     toolbar.paste_tasks()
     calls = tbar.board_calls
     assert 'copy' in calls and 'cut' in calls and 'paste' in calls, calls
+
+
+def _select(toolbar, ids):
+    toolbar.task_list.get_selected_task_ids = lambda: list(ids)
+
+
+@when('the status date is past the work and the rows are marked on track')
+def mark_on_track_behind(tbar):
+    tbar.toolbar.project.status_date = datetime(2026, 1, 20)
+    _select(tbar.toolbar, ['001', '002'])
+    tbar.toolbar.mark_on_track()
+
+
+@then('the behind rows are brought forward')
+def check_behind_forward(tbar):
+    project = tbar.toolbar.project
+    first = project.get_task_by_id('001')
+    second = project.get_task_by_id('002')
+    # the status date is past both rows' ends - the calendar expects them done
+    assert first.progress == 100
+    assert second.progress == 100
+
+
+@when('a row ahead of the calendar is marked on track')
+def mark_ahead(tbar):
+    # only the first half of January has passed: the calendar expects
+    # nothing like the 90% somebody reported on the first row
+    tbar.toolbar.project.status_date = datetime(2026, 1, 5, 12)
+    first = tbar.toolbar.project.get_task_by_id('001')
+    first.progress = 90
+    _select(tbar.toolbar, ['001'])
+    tbar.toolbar.mark_on_track()
+
+
+@then('its reported figure is left alone')
+def check_figure_kept(tbar):
+    first = tbar.toolbar.project.get_task_by_id('001')
+    assert first.progress == 90
+
+
+@when('a summary row is among the progress targets')
+def summary_targets(tbar):
+    from gantt_app.core.models import Task
+    project = tbar.toolbar.project
+    summary = Task(id='003', name='Phase', start_date=datetime(2026, 1, 5),
+                   end_date=datetime(2026, 1, 9), task_type='summary')
+    child = Task(id='004', name='Child', start_date=datetime(2026, 1, 5),
+                 end_date=datetime(2026, 1, 6), parent_task_id='003')
+    project.tasks.append(summary)
+    project.tasks.append(child)
+    tbar.targets = tbar.toolbar._progress_targets(['003'])
+
+
+@then('its work children are the targets instead')
+def check_targets(tbar):
+    # the summary itself is never written to - a rollup would not last -
+    # the work beneath it is what the press means
+    assert '003' not in tbar.targets
+    assert '004' in tbar.targets
+
+
+@when('nothing is selected and the rows are marked on track')
+def mark_nothing(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    tbar.infos = infos
+    _select(tbar.toolbar, [])
+    tbar.toolbar.mark_on_track()
+
+
+@then('the answer says there is no work to mark')
+def check_no_work(tbar):
+    assert tbar.infos, 'the empty selection should have been answered'
+
+
+@when('the selection is set to three quarters done')
+def set_three_quarters(tbar):
+    _select(tbar.toolbar, ['001', '002'])
+    tbar.toolbar.set_task_progress(75)
+
+
+@then('every selected row carries that figure')
+def check_three_quarters(tbar):
+    project = tbar.toolbar.project
+    assert project.get_task_by_id('001').progress == 75
+    assert project.get_task_by_id('002').progress == 75
+
+
+@when('the selection is set to three quarters done again')
+def set_three_quarters_again(tbar):
+    # a second press on rows already there must not cost an undo step -
+    # it simply finds nothing to change
+    tbar.toolbar.set_task_progress(75)
+
+
+@then('the figure stays without complaint')
+def check_figure_stays(tbar):
+    project = tbar.toolbar.project
+    assert project.get_task_by_id('001').progress == 75
+
+
+@when('a new plan replaces the old one')
+def replace_plan(tbar):
+    toolbar = tbar.toolbar
+    # the state a plan leaves behind: undo steps, clipboard contents,
+    # filters, a highlight, all painted onto the toolbar and its list
+    cleared = []
+    toolbar.undo_redo_manager = SimpleNamespace(
+        clear=lambda: cleared.append('undo'),
+        can_undo=lambda: True, can_redo=lambda: False)
+    toolbar.clipboard_manager = SimpleNamespace(
+        clear=lambda: cleared.append('clipboard'),
+        set_project=lambda project: cleared.append('set_project'))
+    toolbar._active_highlight = 'Overdue'
+    toolbar._grid_filters = {'Task Name': 'x'}
+    toolbar._active_named_filter = 'Mine'
+    toolbar._active_query = 'name ~ x'
+    for name in ('clear_highlight', 'clear_critical_path_rows',
+                 'clear_grid_filters', 'clear_sort', 'set_autofilter'):
+        setattr(toolbar.task_list, name,
+                lambda *a, _n=name: cleared.append(_n))
+    toolbar._forget_the_previous_plan()
+    tbar.cleared = cleared
+
+
+@then('the old plan\'s history filters and highlights are gone')
+def check_plan_forgotten(tbar):
+    toolbar = tbar.toolbar
+    cleared = tbar.cleared
+    assert 'undo' in cleared and 'clipboard' in cleared
+    assert 'clear_highlight' in cleared and 'clear_grid_filters' in cleared
+    assert toolbar._active_highlight is None
+    assert toolbar._grid_filters == {}
+    assert toolbar._active_named_filter is None
+    assert toolbar._active_query is None
+
+
+@when('the undo manager is attached and an undoable step exists')
+def attach_undo(tbar):
+    toolbar = tbar.toolbar
+    calls = []
+    toolbar.set_undo_redo_manager(SimpleNamespace(
+        can_undo=lambda: True,
+        can_redo=lambda: True,
+        undo=lambda: calls.append('undo') or True,
+        redo=lambda: calls.append('redo') or True))
+    toolbar.undo()
+    toolbar.redo()
+    tbar.undo_calls = calls
+
+
+@then('undo and redo both reach it')
+def check_undo_redo(tbar):
+    assert tbar.undo_calls == ['undo', 'redo']
+
+
+@when('rows are selected and copied then cut')
+def copy_then_cut(tbar):
+    toolbar = tbar.toolbar
+    copied = []
+    toolbar.clipboard_manager = SimpleNamespace(
+        copy=lambda ids: copied.append(('copy', list(ids))),
+        cut=lambda ids: copied.append(('cut', list(ids))))
+    _select(toolbar, ['001', '002'])
+    toolbar.copy_tasks()
+    toolbar.cut_tasks()
+    tbar.copied = copied
+
+
+@then('the clipboard carries them both times')
+def check_clipboard(tbar):
+    assert ('copy', ['001', '002']) in tbar.copied
+    assert ('cut', ['001', '002']) in tbar.copied
+
+
+@when('edit is pressed with an empty selection')
+def edit_empty(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    tbar.infos = infos
+    _select(tbar.toolbar, [])
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the answer asks for a row first')
+def check_edit_answered(tbar):
+    assert tbar.infos
+
+
+@when('rows are indented and outdented')
+def indent_outdent(tbar):
+    toolbar = tbar.toolbar
+    moves = []
+    toolbar.task_list.indent_task = lambda ids: moves.append(('in', list(ids)))
+    toolbar.task_list.outdent_task = lambda ids: moves.append(('out', list(ids)))
+    _select(toolbar, ['002'])
+    toolbar.indent_selected()
+    toolbar.outdent_selected()
+    tbar.moves = moves
+
+
+@then('the task list is told both times')
+def check_moves(tbar):
+    assert ('in', ['002']) in tbar.moves
+    assert ('out', ['002']) in tbar.moves
+
+
+@when('project names are turned into file names')
+def turn_names(tbar):
+    from gantt_app.views.toolbar import _file_name_for
+    tbar.names = {
+        'plain': _file_name_for('MyPlan'),
+        'spaces': _file_name_for('My Plan'),
+        'unsafe': _file_name_for('My Plan: v2/really?'),
+        'blank': _file_name_for('   '),
+    }
+
+
+@then('unsafe characters are underscores and blank is untitled')
+def check_names(tbar):
+    names = tbar.names
+    assert names['plain'] == 'MyPlan'
+    assert names['spaces'] == 'My_Plan'
+    assert ':' not in names['unsafe'] and '/' not in names['unsafe']
+    assert '?' not in names['unsafe']
+    assert names['blank'] == 'untitled'
+
+
+@when('the compare entries are built around a baseline manager')
+def build_compare_entries(tbar):
+    from gantt_app.views.toolbar import compare_baseline_menu_entries
+    slot = SimpleNamespace(number=2, active=True,
+                           status_label=lambda: 'Baseline 2 (today)')
+    quiet = SimpleNamespace(number=1, active=False,
+                            status_label=lambda: 'Baseline 1')
+    manager = SimpleNamespace(active_slot_number=2, slots=[quiet, slot])
+    tbar.entries = compare_baseline_menu_entries(manager, lambda n: None)
+    tbar.entries_no_manager = compare_baseline_menu_entries(None,
+                                                            lambda n: None)
+
+
+@then('the active slot is the bold row')
+def check_compare_entries(tbar):
+    entries = tbar.entries
+    bold_rows = [e['label'] for e in entries if e.get('bold')]
+    assert 'Baseline 2 (today)' in bold_rows
+    assert 'Baseline 1' not in bold_rows
+    # no manager at all: only the None row, and it is the bold one
+    alone = tbar.entries_no_manager
+    assert len(alone) == 1 and alone[0]['bold']
+
+
+@when('copies are named where the plain copy name is taken')
+def name_copies(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [{'name': 'Mine - Copy'}]
+    tbar.copy_names = [toolbar._unique_filter_name('Mine'),
+                       toolbar._unique_filter_name('Incomplete Tasks')]
+
+
+@then('the counter climbs until the name is free')
+def check_copy_names(tbar):
+    # 'Mine - Copy' is saved already, so the copy of Mine climbs to 1;
+    # a copy of a built-in may not shadow the built-in itself
+    assert tbar.copy_names[0] == 'Mine - Copy 1'
+    assert tbar.copy_names[1] != 'Incomplete Tasks'
