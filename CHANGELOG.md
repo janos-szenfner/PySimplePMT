@@ -2,6 +2,15 @@
 
 ## 1.72.10 - 2026-12-31
 
+- **The usage grid's task-row menu removes the right row.** The
+  right-click menu on an assigned task row misread its own row id, so
+  Remove this assignment lost the row it was asked about and the
+  removal silently never happened. The id is now read the way the row
+  was written, and the scenario that right-clicks the row proves the
+  assignment leaves. The same test batch grew the usage grid's and the
+  deliverables board's pin-down of their pickers, editors, undo, drop
+  targets and status lines toward nine tenths of both widgets.
+
 - **The boards' own filters and edits are pinned.** The deliverables
   board's search, status filter, gutter marks and cell editing, and the
   resource usage grid's search and type filter, answered to clicks and
