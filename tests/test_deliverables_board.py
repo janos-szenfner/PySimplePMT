@@ -351,11 +351,14 @@ class TestTheTaskPicker(BoardTestCase):
         entries = [w for w in self._walk(window)
                    if isinstance(w, ctk.CTkEntry)]
         self.assertEqual(len(entries), 1)
-        # Key events only reach a focused widget in a mapped window.
+        # Key events only reach a focused widget in a mapped window, and
+        # only focus_force takes it without a window manager handing the
+        # X focus over - xvfb never does, so focus_set leaves the entry
+        # unfocused there and the synthesized keypress dies on the floor.
         self.root.deiconify()
         self.addCleanup(self.root.withdraw)
         inner = entries[0]._entry
-        inner.focus_set()
+        inner.focus_force()
         self.root.update()
         inner.insert(0, 'dig')
         inner.event_generate('<KeyRelease>', keysym='g')

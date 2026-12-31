@@ -397,3 +397,111 @@ def the_task_dates_are(ctx, start, end):
                                                   "%Y-%m-%dT%H:%M:%S")
     assert ctx.task.end_date == datetime.strptime(end,
                                                 "%Y-%m-%dT%H:%M:%S")
+
+
+# ------------------------------------------------------------------
+# the atomic write's own edges
+# ------------------------------------------------------------------
+
+from gantt_app.utils.file_io import atomic_write, JSONFileIO, ProjectFileManager
+
+
+@given('a target path in a temporary directory', target_fixture='ctx')
+def target_path(tmp_path):
+    return SimpleNamespace(target=tmp_path / 'plan.json')
+
+
+@when("the atomic write's writer raises")
+def write_raises(ctx):
+    def bad_write(path):
+        path.write_text('partial')
+        raise ValueError('disk full')
+
+    ctx.error = None
+    try:
+        atomic_write(ctx.target, bad_write)
+    except ValueError as error:
+        ctx.error = error
+
+
+@then('the error reaches the caller')
+def error_reaches(ctx):
+    assert ctx.error is not None
+
+
+@then('no temporary file is left behind')
+def no_temp_left(ctx):
+    assert not list(ctx.target.parent.glob('*.tmp'))
+
+
+@given('a target path holding a previous save', target_fixture='ctx')
+def target_with_save(tmp_path):
+    target = tmp_path / 'plan.json'
+    target.write_text('{"old": true}')
+    return SimpleNamespace(target=target)
+
+
+@given('the backup roll is refused')
+def refuse_backup(ctx, monkeypatch):
+    real_replace = os.replace
+
+    def picky_replace(src, dst):
+        if str(dst).endswith('.bak'):
+            raise OSError('read-only filesystem')
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, 'replace', picky_replace)
+
+
+@when('the atomic write lands a new save')
+def write_new(ctx):
+    atomic_write(ctx.target, lambda path: path.write_text('{"new": true}'))
+
+
+@then('the new save is in place')
+def new_in_place(ctx):
+    assert json.loads(ctx.target.read_text()) == {'new': True}
+
+
+@when('the date "not a date" is restored', target_fixture='ctx')
+def restore_bad_date():
+    return SimpleNamespace(
+        restored=JSONFileIO._datetime_or_none('not a date'))
+
+
+@then('the restored date is nothing')
+def restored_is_none(ctx):
+    assert ctx.restored is None
+
+
+@given('a project named "Managed"', target_fixture='ctx')
+def managed_project():
+    return SimpleNamespace(project=Project(name='Managed'))
+
+
+@when('the manager saves it to an explicit path')
+def manager_saves(ctx, tmp_path):
+    ctx.managed_path = tmp_path / 'managed.json'
+    ctx.manager_result = ProjectFileManager().save_project_dialog(
+        ctx.project, str(ctx.managed_path))
+
+
+@then('the save reports success')
+def save_success(ctx):
+    assert ctx.manager_result is True
+
+
+@then('the file exists at that path')
+def file_exists(ctx):
+    assert ctx.managed_path.exists()
+
+
+@when('the manager is asked to load with no path', target_fixture='ctx')
+def manager_loads_nothing():
+    return SimpleNamespace(
+        loaded=ProjectFileManager().load_project_dialog(None))
+
+
+@then('the load comes back empty')
+def load_empty(ctx):
+    assert ctx.loaded is None

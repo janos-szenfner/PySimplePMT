@@ -106,3 +106,31 @@ Feature: Saving and loading a project as JSON
   Scenario: ISO strings deserialize to datetimes
     When a task dictionary is built from ISO dates
     Then the task dates are 2024-01-15T10:30:45 and 2024-02-20T14:20:00
+
+  # ---- the atomic write's own edges ----------------------------------------
+
+  Scenario: A write that raises still drops the temporary file
+    Given a target path in a temporary directory
+    When the atomic write's writer raises
+    Then the error reaches the caller
+    And no temporary file is left behind
+
+  Scenario: A backup that cannot roll does not stop the write
+    Given a target path holding a previous save
+    And the backup roll is refused
+    When the atomic write lands a new save
+    Then the new save is in place
+
+  Scenario: An unreadable date string loads as no date
+    When the date "not a date" is restored
+    Then the restored date is nothing
+
+  Scenario: The file manager saves to the path it is given
+    Given a project named "Managed"
+    When the manager saves it to an explicit path
+    Then the save reports success
+    And the file exists at that path
+
+  Scenario: The file manager loads nothing without a path
+    When the manager is asked to load with no path
+    Then the load comes back empty
