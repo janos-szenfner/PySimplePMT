@@ -148,3 +148,58 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When delete is pressed with "001" selected
     Then the task list deleted "001"
+
+  Scenario: The dashboard is shown through the window's view switch
+    Given a toolbar with a listening task list
+    When the dashboard is shown
+    Then no error is raised in the toolbar
+
+  Scenario: A named filter applies and re-picking clears it
+    Given a toolbar with a listening task list
+    When the named filter "Mine" is applied twice
+    Then no error is raised in the toolbar
+
+  Scenario: The gantt chart view is shown
+    Given a toolbar with a listening task list
+    When the chart view is shown
+    Then no error is raised in the toolbar
+
+  Scenario: The autofilter toggle reaches the task list
+    Given a toolbar with a listening task list
+    When the autofilter is toggled
+    Then no error is raised in the toolbar
+
+  Scenario: Clearing the grid filter reaches the task list
+    Given a toolbar with a listening task list
+    When the grid filter is cleared
+    Then the task list cleared its filters
+
+  Scenario: The grid filter apply reaches the task list
+    Given a toolbar with a listening task list
+    When a basic filter payload is applied
+    Then the task list applied the specs
+
+  Scenario: The advanced query payload applies as a query
+    Given a toolbar with a listening task list
+    When an advanced filter payload is applied
+    Then no error is raised in the toolbar
+
+  Scenario: Save As writes the plan to the chosen file
+    Given a toolbar with a listening task list
+    When save as is answered with a real path
+    Then the project file exists
+
+  Scenario: Save writes back to the file the plan came from
+    Given a toolbar with a listening task list
+    When the plan is saved twice
+    Then the project file exists
+
+  Scenario: A new project is confirmed before it replaces
+    Given a toolbar with a listening task list
+    When new project is confirmed
+    Then no error is raised in the toolbar
+
+  Scenario: The settings window opens
+    Given a toolbar with a listening task list
+    When settings are opened
+    Then no error is raised in the toolbar

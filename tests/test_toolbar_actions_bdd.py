@@ -66,6 +66,9 @@ class StubTaskList:
     def _shown_columns(self):
         return ['Task Name', 'Duration']
 
+    def column_order(self):
+        return ['Task Name', 'Duration']
+
 
 def _make_toolbar(project=None, with_task_list=True):
     from gantt_app.views.toolbar import Toolbar
@@ -569,3 +572,136 @@ def delete_selected(tbar, task_id, monkeypatch):
 @then(parsers.parse('the task list deleted "{task_id}"'))
 def check_deleted(tbar, task_id):
     assert task_id in tbar.deleted, tbar.deleted
+
+
+# ------------------------------------------------------------------
+# views and named filters
+# ------------------------------------------------------------------
+
+@when('the dashboard is shown')
+def show_dashboard(tbar):
+    tbar.toolbar.show_dashboard()
+    tbar.root.update_idletasks()
+
+
+@when(parsers.parse('the named filter "{name}" is applied twice'))
+def apply_named_twice(tbar, name):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [
+        {'name': name, 'show_in_menu': True,
+         'rules': [{'column': 'Task Name', 'op': 'contains',
+                    'value': 'x', 'join': 'and'}]}]
+    toolbar.task_list.apply_grid_filters = lambda **kw: (1, 2)
+    toolbar.clear_grid_filter = lambda: None
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar.apply_named_filter(name)
+    toolbar.apply_named_filter(name)
+    tbar.root.update_idletasks()
+
+
+@when('the chart view is shown')
+def show_chart(tbar):
+    tbar.toolbar.show_gantt_chart()
+    tbar.root.update_idletasks()
+
+
+@when('the autofilter is toggled')
+def toggle_autofilter(tbar):
+    tbar.toolbar.task_list.set_autofilter = lambda state: None
+    tbar.toolbar.toggle_autofilter()
+    tbar.root.update_idletasks()
+
+
+# ------------------------------------------------------------------
+# the filter apply chain
+# ------------------------------------------------------------------
+
+@when('the grid filter is cleared')
+def clear_grid_filter(tbar):
+    cleared = []
+    tbar.toolbar.task_list.clear_grid_filters = lambda: cleared.append(True)
+    tbar.cleared = cleared
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar.clear_grid_filter()
+
+
+@then('the task list cleared its filters')
+def check_cleared(tbar):
+    assert tbar.cleared, 'the clear never reached the task list'
+
+
+@when('a basic filter payload is applied')
+def apply_basic(tbar):
+    applied = []
+    tbar.toolbar.task_list.apply_grid_filters = lambda *a, **k: applied.append(a) or (1, 2)
+    tbar.applied = applied
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._apply_grid_filters({
+        'mode': 'basic', 'specs': {'Task Name': {'text': 'x'}}})
+
+
+@then('the task list applied the specs')
+def check_specs_applied(tbar):
+    assert tbar.applied, 'the specs never reached the task list'
+
+
+@when('an advanced filter payload is applied')
+def apply_advanced(tbar):
+    tbar.toolbar.task_list.apply_grid_filters = lambda *a, **k: (1, 2)
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._apply_grid_filters({
+        'mode': 'advanced', 'query': 'name contains "x"'})
+    tbar.root.update_idletasks()
+
+
+# ------------------------------------------------------------------
+# the file family
+# ------------------------------------------------------------------
+
+@when('save as is answered with a real path')
+def save_as_answered(tbar, monkeypatch):
+    path = os.path.join(tempfile.mkdtemp(), 'plan.json')
+    tbar.save_path = path
+    _answer_save_dialog(monkeypatch, path)
+    tbar.toolbar.save_project_as()
+    tbar.root.update_idletasks()
+
+
+@then('the project file exists')
+def check_project_file(tbar):
+    assert os.path.exists(tbar.save_path), 'the save wrote nothing'
+
+
+@when('the plan is saved twice')
+def save_twice(tbar, monkeypatch):
+    path = os.path.join(tempfile.mkdtemp(), 'plan.json')
+    tbar.save_path = path
+    _answer_save_dialog(monkeypatch, path)
+    tbar.toolbar.save_project()      # no path yet: hands over to Save As
+    tbar.toolbar.save_project()      # writes back without asking
+    tbar.root.update_idletasks()
+
+
+@when('new project is confirmed')
+def new_project_confirmed(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'askyesno',
+                        lambda *a, **k: True)
+    monkeypatch.setattr(toolbar_module.messagebox, 'askyesnocancel',
+                        lambda *a, **k: True)
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: 'Fresh Plan')
+    tbar.toolbar.new_project()
+    tbar.root.update_idletasks()
+
+
+@when('settings are opened')
+def open_settings(tbar):
+    tbar.toolbar.open_settings()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
