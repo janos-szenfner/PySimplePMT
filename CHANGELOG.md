@@ -1,6 +1,35 @@
 # Changelog
 
+## 1.72.10 - 2026-12-31
+
+- **The log's opening line names the version.** Every run writes to
+  the same log file, and nothing in it said which version the lines
+  came from - an error report carried no way to tell an old build's
+  noise from a new build's defect. The startup record now reads the
+  version the run is (issue #132).
+
+- **The deliverables board's Assign Tasks window opens filled again.**
+  The checklist it draws lost its drawing routine to a refactor, so the
+  window came up empty with a NameError and no task could be assigned
+  from it. The routine is restored, and the window's rows, ticking,
+  filtering and Assign now carry tests (issue #129).
+
+- **A finished task is never late.** Late Tasks reads two doors into
+  lateness - a deadline or constraint in trouble, and a finish already
+  past with the work undone - but only the second spared a completed
+  row, so a done task with a missed deadline still painted. Both doors
+  now agree with the function's own word: a done row is never late
+  (issue #130).
+
+- **Filter names are unique in any letter case.** The guards that keep
+  two filters from sharing a name compared exactly as typed, so "late
+  tasks" saved happily beside the built-in "Late Tasks" - two menu rows
+  for one name, only the first answering. The taken-names check now
+  reads caselessly at save time, at copy time, and when old files are
+  loaded (issue #131).
+
 ## 1.72.9 - 2026-12-30
+
 
 - **Dependency refresh.** Plotly moves to 7.3 for the charts, holidays
   to 0.111 behind the EU holiday calendar, and narwhals to 2.31 with
