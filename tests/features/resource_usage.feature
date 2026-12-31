@@ -96,3 +96,132 @@ Feature: The resource usage grid
     And the usage grid's search is cleared
     Then the usage grid shows "Anna Dev"
     And the usage grid shows "Cement"
+
+  # ---- the grid's own commands ---------------------------------------------
+
+  Scenario: A gutter click marks a resource
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is marked
+    Then "Anna Dev" is in the marked set
+
+  Scenario: A second mark click unmarks
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is marked
+    And the resource "Anna Dev" is marked
+    Then the marked set is empty
+
+  Scenario: Deleting a resource prunes it from the pool
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is deleted and confirmed
+    Then the grid pool no longer holds "Anna Dev"
+
+  Scenario: A refused delete keeps the resource
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is deleted and refused
+    Then the grid pool still holds "Anna Dev"
+
+  Scenario: The new menu offers every kind
+    Given a usage grid over a populated pool
+    When the new menu opens
+    Then no error is raised in the grid
+
+  Scenario: Creating a cost entity opens its editor
+    Given a usage grid over a populated pool
+    When a cost entity is created
+    Then an editor modal opened
+
+  Scenario: The grid speaks through its status callback
+    Given a usage grid over a populated pool
+    When the grid says something
+    Then the grid's status callback heard it
+
+  Scenario: The selection status of a resource row is not empty
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is selected
+    Then the grid's selection status is not empty
+
+  Scenario: No selection means no grid status
+    Given a usage grid over a populated pool
+    Then the grid's selection status is empty
+
+  Scenario: Undo and redo with an empty stack are quiet
+    Given a usage grid over a populated pool
+    When the grid undoes
+    And the grid redoes
+    Then no error is raised in the grid
+
+  Scenario: The theme applies to the usage grid
+    Given a usage grid over a populated pool
+    When the grid's theme is applied
+    Then no error is raised in the grid
+
+  Scenario: The grid redraws when shown
+    Given a usage grid over a populated pool
+    When the grid is shown
+    Then no error is raised in the grid
+
+  Scenario: The committed totals of an assigned resource read back
+    Given a usage grid with an assigned task
+    Then the committed text is not empty
+
+  Scenario: A team row lists its members beneath
+    Given a usage grid with a staffed team
+    Then the team row shows its member
+
+  Scenario: The gutter wheel scrolls the usage grid
+    Given a usage grid over a populated pool
+    When the grid's gutter wheel turns
+    Then no error is raised in the grid
+
+  Scenario: A heading click sorts the sections
+    Given a usage grid over a populated pool
+    When the grid's "Name" heading is clicked
+    Then no error is raised in the grid
+
+  Scenario: The context menu opens for a resource row
+    Given a usage grid over a populated pool
+    When the usage context menu opens on "Anna Dev"
+    Then no error is raised in the grid
+
+  # ---- the grid's editing gestures -------------------------------------------
+
+  Scenario: Double-clicking a resource row asks for its editor
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is double-clicked
+    Then the resource editor was asked for
+
+  Scenario: Double-clicking empty space opens nothing
+    Given a usage grid over a populated pool
+    When the grid's empty space is double-clicked
+    Then no editor modal opened
+
+  Scenario: The task row's context menu offers the removal
+    Given a usage grid with an assigned task
+    When the usage task row's menu opens
+    Then no error is raised in the grid
+
+  Scenario: Removing a task through the menu writes the unassignment
+    Given a usage grid with an assigned task
+    When the usage task is unassigned through the grid
+    Then the task carries no assignments
+
+  Scenario: The gutter click toggles the row under it
+    Given a usage grid over a populated pool
+    When the grid's gutter is clicked on "Anna Dev"
+    Then "Anna Dev" is in the marked set
+
+  Scenario: A folded row survives a refresh
+    Given a usage grid over a populated pool
+    When the resource "Anna Dev" is selected
+    And the grid refreshes
+    Then "Anna Dev" is still selected
+
+  Scenario: Creating a material entity opens its editor
+    Given a usage grid over a populated pool
+    When a material entity is created
+    Then an editor modal opened
+
+  Scenario: Creating a team entity opens its editor
+    Given a usage grid over a populated pool
+    When a team entity is created
+    Then an editor modal opened

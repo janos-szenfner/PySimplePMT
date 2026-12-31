@@ -1393,7 +1393,8 @@ class ResourceUsageGrid(ctk.CTkFrame):
 
     def _unassign_task(self, item: str) -> None:
         """Take the one assignment a task row stands for off its entity."""
-        _tag, parent_item, task_id, index = item.rsplit(':', 3)
+        parent_item, task_id, index = \
+            item[len('task:'):].rsplit(':', 2)
         entity = self._entity_for_row(parent_item)
         task = self.project.get_task_by_id(task_id)
         if entity is None or task is None:
@@ -1564,7 +1565,8 @@ class ResourceUsageGrid(ctk.CTkFrame):
         an entity, so all it offers is the one thing it can change -
         coming off the row it hangs under.
         """
-        _tag, parent_item, task_id, _index = item.rsplit(':', 3)
+        parent_item, task_id, _index = \
+            item[len('task:'):].rsplit(':', 2)
         task = self.project.get_task_by_id(task_id)
         entity = self._entity_for_row(parent_item)
         name = getattr(entity, 'name', 'resource')
