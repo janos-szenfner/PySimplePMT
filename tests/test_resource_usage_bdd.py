@@ -56,6 +56,10 @@ def _shared_root():
     if _SHARED_ROOT is None or not _SHARED_ROOT.winfo_exists():
         import customtkinter as ctk
         _SHARED_ROOT = ctk.CTk()
+        # sized before it is ever shown: a window never given a size
+        # lays one row tall, and every row past the first then carries
+        # no geometry for a gesture to land on.
+        _SHARED_ROOT.geometry('1200x800')
         _SHARED_ROOT.withdraw()
     return _SHARED_ROOT
 
@@ -1382,3 +1386,185 @@ def push_status(litegrid):
 def check_footer_heard(litegrid):
     assert litegrid.heard, 'no status line reached the footer'
     assert litegrid.heard[-1], 'the status line was empty'
+
+
+@given('a usage grid with an assigned task and a free hand',
+       target_fixture='litegrid')
+def litegrid_assigned_plus_free():
+    import customtkinter as ctk
+    from gantt_app.core.models import Project, Task
+    from gantt_app.core.resource_model import Resource, ResourceType
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_resource(Resource(id='r1', name='Anna Dev', role_type='Dev',
+                               resource_type=ResourceType.NAMED,
+                               initials='AD'))
+    repo.add_resource(Resource(id='r2', name='Ben Ops', role_type='Ops',
+                               resource_type=ResourceType.NAMED,
+                               initials='BO'))
+    task = Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+                end_date=datetime(2026, 1, 7))
+    task.resource_assignments = [{'resource_id': 'r1',
+                                  'estimated_hours': 8.0,
+                                  'resource_split': 100.0}]
+    project.tasks = [task]
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@when('the free hand is assigned the taken task')
+def assign_free_hand(litegrid):
+    litegrid.grid._assign_tasks(['r2'], {'001'})
+    litegrid.root.update_idletasks()
+
+
+@then('the task carries both assignments')
+def check_both_assignments(litegrid):
+    task = litegrid.grid.project.get_task_by_id('001')
+    assigned = {a.get('resource_id') for a in task.resource_assignments}
+    assert assigned == {'r1', 'r2'}, assigned
+
+
+@given('a usage grid with a labelled material assignment',
+       target_fixture='litegrid')
+def litegrid_material_assignment():
+    import customtkinter as ctk
+    from gantt_app.core.models import Project, Task
+    from gantt_app.core.resource_model import MaterialResource
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_material(MaterialResource(id='m1', name='Cement',
+                                       material_label='bags'))
+    task = Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+                end_date=datetime(2026, 1, 7))
+    task.resource_assignments = [{'resource_id': 'm1', 'kind': 'material',
+                                  'units': '12'}]
+    project.tasks = [task]
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@then('the task row detail names the label')
+def check_material_label(litegrid):
+    grid = litegrid.grid
+    task_row = next(i for i, _t, _v, _tags in _rows(grid.tree)
+                    if grid._is_task_row(i))
+    values = grid.tree.item(task_row, 'values')
+    assert 'bags' in str(values), values
+
+
+@given('a usage grid with a cost resource and a task',
+       target_fixture='litegrid')
+def litegrid_cost_task():
+    from gantt_app.core.models import Project, Task
+    from gantt_app.core.resource_model import CostResource
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_cost(CostResource(id='c1', name='Flight'))
+    project.tasks = [Task(id='001', name='Work',
+                          start_date=datetime(2026, 1, 5),
+                          end_date=datetime(2026, 1, 7))]
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@when('the cost resource is assigned the task')
+def assign_cost(litegrid, monkeypatch):
+    from tkinter import simpledialog
+    answers = iter([250.0])
+    monkeypatch.setattr(simpledialog, 'askfloat',
+                        lambda *a, **k: next(answers))
+    litegrid.grid._assign_tasks(['c1'], {'001'})
+    litegrid.root.update_idletasks()
+
+
+@then('the task carries the cost assignment')
+def check_cost_assignment(litegrid):
+    task = litegrid.grid.project.get_task_by_id('001')
+    cost = [a for a in task.resource_assignments
+            if a.get('kind') == 'cost']
+    assert cost and cost[0].get('cost') == 250.0, task.resource_assignments
+
+
+@given('a usage grid with a material resource and a task',
+       target_fixture='litegrid')
+def litegrid_material_task():
+    from gantt_app.core.models import Project, Task
+    from gantt_app.core.resource_model import MaterialResource
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_material(MaterialResource(id='m1', name='Cement',
+                                       material_label='bags'))
+    project.tasks = [Task(id='001', name='Work',
+                          start_date=datetime(2026, 1, 5),
+                          end_date=datetime(2026, 1, 7))]
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@when('the material resource is assigned the task')
+def assign_material(litegrid):
+    litegrid.grid._assign_tasks(['m1'], {'001'})
+    litegrid.root.update_idletasks()
+
+
+@then('the task carries the material assignment')
+def check_material_assignment(litegrid):
+    task = litegrid.grid.project.get_task_by_id('001')
+    material = [a for a in task.resource_assignments
+                if a.get('kind') == 'material']
+    assert material, task.resource_assignments
+
+
+@when('Anna Dev is unticked from the task')
+def untick_anna(litegrid):
+    # the picker applies the wanted set exactly: an empty set for Anna
+    litegrid.grid._assign_tasks(['r1'], set())
+    litegrid.root.update_idletasks()
+
+
+@then('only the free hand keeps the task')
+def check_unticked(litegrid):
+    task = litegrid.grid.project.get_task_by_id('001')
+    assigned = {a.get('resource_id') for a in task.resource_assignments}
+    assert 'r1' not in assigned, assigned

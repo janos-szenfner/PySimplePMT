@@ -402,3 +402,27 @@ Feature: The resource usage grid
     When the alias row is selected
     And the grid pushes its selection status
     Then the footer heard a status line
+
+  Scenario: Assigning a second person re-plans the effort-managed task
+    Given a usage grid with an assigned task and a free hand
+    When the free hand is assigned the taken task
+    Then the task carries both assignments
+
+  Scenario: A material task row carries the material's label
+    Given a usage grid with a labelled material assignment
+    Then the task row detail names the label
+
+  Scenario: Assigning a cost resource asks the amount once
+    Given a usage grid with a cost resource and a task
+    When the cost resource is assigned the task
+    Then the task carries the cost assignment
+
+  Scenario: Assigning a material resource needs no amount
+    Given a usage grid with a material resource and a task
+    When the material resource is assigned the task
+    Then the task carries the material assignment
+
+  Scenario: Unticking an assigned task removes the assignment
+    Given a usage grid with an assigned task and a free hand
+    When Anna Dev is unticked from the task
+    Then only the free hand keeps the task

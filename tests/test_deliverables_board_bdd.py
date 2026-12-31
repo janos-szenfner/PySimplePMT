@@ -582,6 +582,10 @@ def _event(x, y):
 def _map_board(ctx):
     """Put the board on screen so rows carry real coordinates."""
     if not ctx.board.winfo_ismapped():
+        # a window never given a size lays one row tall - every row past
+        # the first then carries no geometry, and nothing a test drops
+        # on them can land. The size is what makes the rows real.
+        ctx.root.geometry('1200x800')
         ctx.root.deiconify()
         ctx.board.pack(fill=tk.BOTH, expand=True)
     ctx.root.update()
@@ -1961,3 +1965,148 @@ def check_task_row_assignee(ctx):
                     if board._is_task_row(i))
     values = board.tree.item(task_iid, 'values')
     assert 'Anna Dev' in str(values), values
+
+
+@then('the picker row is ticked')
+def check_picker_ticked_now(ctx):
+    tree = ctx.picker_tree
+    first = tree.get_children('')[0]
+    values = tree.item(first, 'values')
+    assert 'x' in str(values[0]).lower(), values
+
+
+@when('the board exports csv to a real file')
+def export_csv_real(ctx):
+    import csv as _csv
+    ctx.csv_path = os.path.join(tempfile.mkdtemp(), 'rows.csv')
+    # the save dialog is a native window no test can answer, so the
+    # export runs with the path a hand would have typed into it
+    import gantt_app.views.deliverables_board as board_module
+    original = board_module.messagebox.asksaveasfilename
+    board_module.messagebox.asksaveasfilename = lambda **_kw: ctx.csv_path
+    try:
+        ctx.board.export_rows(list(ctx.board.tree.get_children()), 'csv')
+    finally:
+        board_module.messagebox.asksaveasfilename = original
+
+
+@then('the csv file holds both names')
+def check_csv(ctx):
+    with open(ctx.csv_path, encoding='utf-8') as handle:
+        content = handle.read()
+    assert 'Alpha' in content and 'Beta' in content, content
+
+
+@when('the board exports csv to a path that cannot be written')
+def export_csv_bad_path(ctx):
+    import gantt_app.views.deliverables_board as board_module
+    bad = os.path.join(tempfile.mkdtemp(), 'missing', 'deep', 'rows.csv')
+    original = board_module.messagebox.asksaveasfilename
+    errors = []
+    original_error = board_module.messagebox.showerror
+    board_module.messagebox.asksaveasfilename = lambda **_kw: bad
+    board_module.messagebox.showerror = lambda *a, **k: errors.append(a)
+    try:
+        ctx.board.export_rows(list(ctx.board.tree.get_children()), 'csv')
+    finally:
+        board_module.messagebox.asksaveasfilename = original
+        board_module.messagebox.showerror = original_error
+    assert errors, 'the failed write was never answered'
+
+
+@given('a board with forty deliverables')
+def board_with_forty(ctx):
+    ctx.project = Project(name='P')
+    ctx.project.deliverables = [
+        _deliverable(f'{i:03d}', f'Row{i}') for i in range(1, 41)]
+    _board(ctx)
+    _refresh(ctx)
+
+
+@when("the last row's cell editor opens")
+def open_last_cell_editor(ctx):
+    _map_board(ctx)
+    board = ctx.board
+    board.tree.update_idletasks()
+    last = board.tree.get_children('')[-1]
+    box = board._cell_box(last, '#3')
+    # a row below the fold forces the see-and-retry path
+    board._open_cell_editor(last, '#3')
+    ctx.root.update_idletasks()
+    board._close_cell_editor()
+
+
+@when(parsers.parse('"{name}" has its Responsible cell typed as "{text}"'))
+def type_responsible_cell(ctx, name, text):
+    _map_board(ctx)
+    board = ctx.board
+    item = _id_of(ctx, name)
+    board._open_cell_editor(item, 'Responsible')
+    editor = board._cell_editor
+    assert editor is not None, 'the cell editor did not open'
+    editor.delete(0, tk.END)
+    editor.insert(0, text)
+    board._commit_cell_editor('Responsible')
+
+
+@then('the deliverable carries both assignees')
+def check_assignees(ctx):
+    deliverable = ctx.project.get_deliverable_by_id('001')
+    assert deliverable.assignees == ['Anna', 'Ben'], deliverable.assignees
+
+
+@when(parsers.parse('"{name}" has its Tags cell typed as "{text}"'))
+def type_tags_cell(ctx, name, text):
+    _map_board(ctx)
+    board = ctx.board
+    item = _id_of(ctx, name)
+    board._open_cell_editor(item, 'Tags')
+    editor = board._cell_editor
+    assert editor is not None, 'the cell editor did not open'
+    editor.delete(0, tk.END)
+    editor.insert(0, text)
+    board._commit_cell_editor('Tags')
+
+
+@then('the deliverable carries both tags')
+def check_tags(ctx):
+    deliverable = ctx.project.get_deliverable_by_id('001')
+    assert deliverable.tags == ['alpha', 'urgent'], deliverable.tags
+
+
+@when('the progress cell editor is asked for the row')
+def ask_progress_editor(ctx):
+    _map_board(ctx)
+    ctx.board._open_cell_editor('001', 'Progress')
+
+
+@then('no cell editor opened')
+def check_no_cell_editor(ctx):
+    assert ctx.board._cell_editor is None
+
+
+@when("the board's gutter wheel turns both ways")
+def board_gutter_wheel(ctx):
+    board = ctx.board
+    for num in (4, 5):
+        event = SimpleNamespace(num=num, delta=0)
+        assert board._gutter_wheel(event) == 'break'
+    for delta in (120, -120):
+        board._gutter_wheel(SimpleNamespace(num=0, delta=delta))
+
+
+@when(parsers.parse('"{name}" is folded on the board'))
+def fold_board_row(ctx, name):
+    _map_board(ctx)
+    ctx.board.tree.item(_id_of(ctx, name), open=False)
+
+
+@when('the board refreshes')
+def refresh_board(ctx):
+    ctx.board.refresh()
+    ctx.root.update_idletasks()
+
+
+@then(parsers.parse('"{name}" is still folded on the board'))
+def check_board_folded(ctx, name):
+    assert not ctx.board.tree.item(_id_of(ctx, name), 'open')

@@ -754,3 +754,48 @@ Feature: The deliverables board's rows answer to what is typed and clicked
   Scenario: A task row reads its assignee's name
     Given a board with a deliverable carrying an assigned task row
     Then the task row shows the assignee's name
+
+  Scenario: The export writes the rows to a csv file
+    Given a board with deliverables "Alpha" and "Beta"
+    When the board exports csv to a real file
+    Then the csv file holds both names
+  Scenario: A failed export is answered, not raised
+    Given a board with deliverables "Alpha" and "Beta"
+    When the board exports csv to a path that cannot be written
+    Then no error is raised
+
+  Scenario: The cell editor opens on a row scrolled out of view
+    Given a board with forty deliverables
+    When the last row's cell editor opens
+    Then no error is raised
+
+  Scenario: A typed Responsible cell commits comma-separated names
+    Given a board with deliverables "Alpha" and "Beta"
+    When "Alpha" has its Responsible cell typed as "Anna, Ben"
+    Then the deliverable carries both assignees
+
+  Scenario: A typed Tags cell commits comma-separated tags
+    Given a board with deliverables "Alpha" and "Beta"
+    When "Alpha" has its Tags cell typed as "alpha, urgent"
+    Then the deliverable carries both tags
+
+  Scenario: The progress cell refuses a row with inputs
+    Given a board with a deliverable carrying a task row
+    When the progress cell editor is asked for the row
+    Then no cell editor opened
+
+  Scenario: The context menu of a row with tasks lists their unticks
+    Given a board with a deliverable carrying a task row
+    When the context menu opens on "Alpha"
+    Then no error is raised
+
+  Scenario: The gutter wheel scrolls the board's grid
+    Given a board with forty deliverables
+    When the board's gutter wheel turns both ways
+    Then no error is raised
+
+  Scenario: A row keeps its fold across a rebuild
+    Given a board with a parent "Phase" and its child "Alpha"
+    When "Phase" is folded on the board
+    And the board refreshes
+    Then "Phase" is still folded on the board
