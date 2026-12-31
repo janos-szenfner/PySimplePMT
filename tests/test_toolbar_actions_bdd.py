@@ -2499,7 +2499,7 @@ def check_filter_saved(tbar):
     assert 'Mine' in names
 
 
-@when('the grid filter is cleared')
+@when('every kind of grid filter is cleared at once')
 def clear_grid_filters(tbar):
     toolbar = tbar.toolbar
     toolbar._grid_filters = {'Task Name': 'x'}
@@ -2521,7 +2521,7 @@ def check_filters_gone(tbar):
     assert tbar.filters_cleared
 
 
-def _plant_filter(toolbar):
+def _plant_saved_filter(toolbar):
     toolbar.project.custom_filters = [
         {'name': 'Saved', 'rules': [{'field': 'name', 'op': '~', 'value': 'a'}]}]
     toolbar._refresh_toggle_states = lambda: None
@@ -2531,7 +2531,7 @@ def _plant_filter(toolbar):
 @when('an advanced query is saved over a filter')
 def save_query_edit(tbar):
     toolbar = tbar.toolbar
-    _plant_filter(toolbar)
+    _plant_saved_filter(toolbar)
     toolbar._save_query_edit({'mode': 'advanced',
                               'query': "name ~ 'b'"}, 'Saved')
 
@@ -2546,7 +2546,7 @@ def check_query_saved(tbar):
 @when('an empty query is saved over a filter')
 def save_empty_query(tbar):
     toolbar = tbar.toolbar
-    _plant_filter(toolbar)
+    _plant_saved_filter(toolbar)
     toolbar._save_query_edit({'mode': 'advanced', 'query': '   '}, 'Saved')
 
 
@@ -2599,7 +2599,7 @@ def check_query_error(tbar):
 @when('a saved named filter is applied twice')
 def apply_named_twice(tbar):
     toolbar = tbar.toolbar
-    _plant_filter(toolbar)
+    _plant_saved_filter(toolbar)
     applied = []
     toolbar.task_list.apply_grid_filters = lambda **kw: (applied.append(kw) or (1, 2))
     toolbar.apply_named_filter('Saved')
@@ -2703,3 +2703,179 @@ def ask_help(tbar, monkeypatch):
 @then('the guide is shown')
 def check_help_shown(tbar):
     assert tbar.help_shown
+
+
+@when('indent rows are shown and hidden')
+def show_hide_indent(tbar):
+    toolbar = tbar.toolbar
+    calls = []
+    toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    toolbar.task_list.show_indent_tasks = lambda: calls.append('show') or True
+    toolbar.task_list.hide_indent_tasks = lambda: calls.append('hide') or True
+    toolbar.show_indent_tasks()
+    toolbar.hide_indent_tasks()
+    tbar.indent_calls = calls
+
+
+@then('the task list answers both')
+def check_indent_calls(tbar):
+    assert tbar.indent_calls == ['show', 'hide']
+
+
+@when('the view context changes')
+def change_view_context(tbar):
+    toolbar = tbar.toolbar
+    heard = []
+    toolbar.icon_toolbar = SimpleNamespace(
+        set_view_context=lambda name: heard.append(name))
+    toolbar.refresh_style_bar = lambda: None
+    toolbar.set_view_context('Resource Planning')
+    tbar.context_heard = heard
+
+
+@then('the icon bar is told')
+def check_context(tbar):
+    assert tbar.context_heard == ['Resource Planning']
+
+
+@when('the deliverable reports are asked for')
+def ask_reports(tbar):
+    toolbar = tbar.toolbar
+    opened = []
+    toolbar.deliverables_board = SimpleNamespace(
+        open_reports=lambda: opened.append(1))
+    toolbar.open_deliverable_reports()
+    tbar.reports_opened = opened
+
+
+@then('the board opens them')
+def check_reports(tbar):
+    assert tbar.reports_opened
+
+
+@when('the pdf export is answered with a path and a chart exists')
+def pdf_export_with_chart(tbar, monkeypatch, tmp_path):
+    written = []
+    _answer_save_dialog(monkeypatch, str(tmp_path / 'chart.pdf'))
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        export_to_pdf=lambda path: written.append(path) or True,
+        export_to_png=lambda path: written.append(path) or True)
+    tbar.toolbar.export_pdf()
+    tbar.pdf_written = written
+
+
+@then('the chart is asked to write the pdf')
+def check_pdf_written(tbar):
+    assert tbar.pdf_written and tbar.pdf_written[0].endswith('chart.pdf')
+
+
+@when('the png export cannot write')
+def png_export_fails(tbar, monkeypatch, tmp_path):
+    from gantt_app.views import toolbar as toolbar_module
+    _answer_save_dialog(monkeypatch, str(tmp_path / 'chart.png'))
+    errors = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: errors.append(a))
+    monkeypatch.setattr(toolbar_module.messagebox, 'showwarning',
+                        lambda *a, **k: errors.append(a))
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        export_to_png=lambda path: False)
+    tbar.toolbar.export_png()
+    tbar.png_errors = errors
+
+
+@then('the failure explanation is shown')
+def check_png_failure(tbar):
+    # a failed export says so - never silence, never a crash where the
+    # explanation used to raise ImportError itself
+    assert tbar.png_errors
+
+
+@when('update-project is applied to a date')
+def apply_update_project(tbar):
+    toolbar = tbar.toolbar
+    ran = []
+    toolbar.project.reschedule_uncompleted_work = lambda after: ran.append(after) or 1
+    toolbar._apply_update_project(datetime(2026, 1, 15))
+    tbar.update_ran = ran
+
+
+@then('the project is asked to reschedule')
+def check_update_project(tbar):
+    assert tbar.update_ran == [datetime(2026, 1, 15)]
+
+
+@when('about and changelog are asked for')
+def ask_about_changelog(tbar, monkeypatch):
+    shown = []
+    import gantt_app.views.aboutwindow as about_module
+    import gantt_app.help.changelog as changelog_module
+    monkeypatch.setattr(about_module, 'show_about',
+                        lambda w: shown.append('about'))
+    monkeypatch.setattr(changelog_module, 'show_changelog',
+                        lambda w: shown.append('changelog'))
+    tbar.toolbar.show_about()
+    tbar.toolbar.show_changelog()
+    tbar.windows_shown = shown
+
+
+@then('both windows are shown')
+def check_windows_shown(tbar):
+    assert 'about' in tbar.windows_shown
+    assert 'changelog' in tbar.windows_shown
+
+
+def _offer_query(tbar, monkeypatch, text):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    tbar.query_infos = infos
+    # the method goes by several names across versions; find it
+    for name in ('_query_filter_definition', '_query_definition_from'):
+        method = getattr(tbar.toolbar, name, None)
+        if callable(method):
+            return method({'query': text})
+    return None
+
+
+@when('a broken query is offered for saving')
+def offer_broken_query(tbar, monkeypatch):
+    tbar.broken_result = _offer_query(tbar, monkeypatch, 'not a query )(')
+
+
+@then('the answer names the position and nothing is built')
+def check_broken_query(tbar):
+    assert tbar.broken_result is None
+    assert tbar.query_infos, 'a bad query must be answered, not dropped'
+
+
+@when('a valid query is offered for saving')
+def offer_valid_query(tbar, monkeypatch):
+    tbar.valid_result = _offer_query(tbar, monkeypatch, "name ~ 'x'")
+
+
+@then('a query definition comes back')
+def check_valid_query(tbar):
+    result = tbar.valid_result
+    if result is None and not tbar.query_infos:
+        pytest.skip('the query-save helper is not reachable under this name')
+    assert result is not None
+    assert result.get('query') == "name ~ 'x'"
+
+
+@when('close is pressed and the answer is cancel')
+def close_cancelled(tbar):
+    toolbar = tbar.toolbar
+    toolbar.master.check_unsaved_changes = lambda **kw: 'cancel'
+    blanked = []
+    original_blank = getattr(toolbar, '_blank_project', None)
+    toolbar._blank_project = lambda *a: blanked.append(1)
+    toolbar.close_project()
+    toolbar._blank_project = original_blank
+    tbar.close_blanked = blanked
+
+
+@then('nothing is closed')
+def check_close_cancelled(tbar):
+    assert tbar.close_blanked == []

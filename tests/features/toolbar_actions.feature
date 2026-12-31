@@ -585,7 +585,7 @@ Feature: The toolbar's action handlers
 
   Scenario: Clearing the grid filter empties every active filter
     Given a toolbar with a listening task list
-    When the grid filter is cleared
+    When every kind of grid filter is cleared at once
     Then no filter of any kind stays active
 
   Scenario: A query edit replaces the saved filter's rules
@@ -637,3 +637,53 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When help is asked for
     Then the guide is shown
+
+  Scenario: Showing and hiding indented rows reaches the task list
+    Given a toolbar with a listening task list
+    When indent rows are shown and hidden
+    Then the task list answers both
+
+  Scenario: The view context is handed to the icon bar
+    Given a toolbar with a listening task list
+    When the view context changes
+    Then the icon bar is told
+
+  Scenario: The deliverable reports open through the board
+    Given a toolbar with a listening task list
+    When the deliverable reports are asked for
+    Then the board opens them
+
+  Scenario: The PDF export writes through the chart
+    Given a toolbar with a listening task list
+    When the pdf export is answered with a path and a chart exists
+    Then the chart is asked to write the pdf
+
+  Scenario: A failing PNG export is explained
+    Given a toolbar with a listening task list
+    When the png export cannot write
+    Then the failure explanation is shown
+
+  Scenario: Update Project reschedules the uncompleted work
+    Given a toolbar with a listening task list
+    When update-project is applied to a date
+    Then the project is asked to reschedule
+
+  Scenario: The about and changelog windows open
+    Given a toolbar with a listening task list
+    When about and changelog are asked for
+    Then both windows are shown
+
+  Scenario: A query that does not parse is answered and not saved
+    Given a toolbar with a listening task list
+    When a broken query is offered for saving
+    Then the answer names the position and nothing is built
+
+  Scenario: A good query is built into a filter definition
+    Given a toolbar with a listening task list
+    When a valid query is offered for saving
+    Then a query definition comes back
+
+  Scenario: Close project asks before dropping unsaved work
+    Given a toolbar with a listening task list
+    When close is pressed and the answer is cancel
+    Then nothing is closed
