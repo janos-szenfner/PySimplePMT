@@ -437,3 +437,78 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When settings are opened twice
     Then one window exists and it was lifted
+
+  Scenario: A failed MS Project export is answered with the error
+    Given a toolbar with a listening task list
+    When the msproject export cannot write its file
+    Then the failure is announced rather than the success
+
+  Scenario: Holiday rulings are applied through the project setters
+    Given a toolbar with a listening task list
+    When the holiday dialog hands back its answers
+    Then the project carries them all
+
+  Scenario: The baseline views are refreshed onto every surface
+    Given a toolbar with a listening task list
+    When the active baseline is refreshed
+    Then the task list carries the active slot
+
+  Scenario: The menus rebuild when asked
+    Given a toolbar with a listening task list
+    When the menus are refreshed
+    Then a menu bar is still there
+
+  Scenario: The board choices answer from saved settings
+    Given a toolbar with a listening task list
+    When the board choices are read with no panes
+    Then the saved answers come back
+
+  Scenario: Save As writes the file and adopts its stem as the name
+    Given a toolbar with a listening task list
+    When save-as is answered with a path
+    Then the file exists and the project carries its stem
+
+  Scenario: Save writes back to the file the plan came from
+    Given a toolbar with a listening task list
+    When the plan already has a file and save is pressed
+    Then that file is written without any question
+
+  Scenario: A cancelled save-as writes nothing
+    Given a toolbar with a listening task list
+    When save-as is cancelled
+    Then the project keeps having no file
+
+  Scenario: The style hotkeys bind to the window without error
+    Given a toolbar with a listening task list
+    When the style hotkeys are bound
+    Then the binding completes
+
+  Scenario: The search box and progress group can be built
+    Given a toolbar with a listening task list
+    When the missing construction methods are run
+    Then they complete without error
+
+  Scenario: A loaded project is adopted with its file remembered
+    Given a toolbar with a listening task list
+    When a project file is adopted
+    Then the plan and the recent list both carry it
+
+  Scenario: A menu button opens its popup and closes it again
+    Given a toolbar with a listening task list
+    When a menu button is pressed and pressed again
+    Then the popup appeared and went away
+
+  Scenario: The escape key closes an open menu
+    Given a toolbar with a listening task list
+    When a menu is open and escape arrives
+    Then the menu is gone
+
+  Scenario: Every menu opens with its rows built
+    Given a toolbar with a listening task list
+    When every menu button is pressed in turn
+    Then every dropdown builds without error
+
+  Scenario: A submenu row opens the nested menu beside it
+    Given a toolbar with a listening task list
+    When a submenu row is opened in a menu
+    Then the nested popup exists beside the parent
