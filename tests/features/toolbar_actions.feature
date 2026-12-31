@@ -757,3 +757,68 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When add task is pressed without a cursor-capable list
     Then the create dialog path is taken
+
+  Scenario: New project blank the plan when the naming is answered
+    Given a toolbar with a listening task list
+    When new project is pressed and a name is given
+    Then the plan is blanked under that name
+
+  Scenario: A failed project write is answered with the error
+    Given a toolbar with a listening task list
+    When the write cannot complete
+    Then the failure is answered
+
+  Scenario: The sort dialog opens with the list's columns
+    Given a toolbar with a listening task list
+    When sorting is asked for
+    Then the dialog is offered the sortable columns
+
+  Scenario: Baselines saved in the file come back with it
+    Given a toolbar with a listening task list
+    When a file carrying baselines is restored
+    Then the manager holds the slots again
+
+  Scenario: The merge takes the file's own calendars into the library
+    Given a toolbar with a listening task list
+    When a file with its own calendars is merged
+    Then the library adopts them
+
+  Scenario: The filter gallery lists customs then the window entries
+    Given a toolbar with a listening task list
+    When the gallery items are built with a saved filter
+    Then the custom leads and the windows follow
+
+  Scenario: The progress group hands its percent to the connected handler
+    Given a toolbar with a listening task list
+    When the progress group fires
+    Then the connected handler hears the percent
+
+  Scenario: The grid filter dialog is closed with the plan
+    Given a toolbar with a listening task list
+    When the filter dialog is closed
+    Then the toolbar forgets it
+
+  Scenario: An accent dropdown opens and closes its popup
+    Given a toolbar with a listening task list
+    When an accent dropdown button is built and pressed
+    Then its popup opens and its close works
+
+  Scenario: An edited calendar set settles onto the plan and the library
+    Given a toolbar with a listening task list
+    When a changed calendar set is applied
+    Then the plan holds it and the change is marked
+
+  Scenario: The status line prefers the window's own bar
+    Given a toolbar with a listening task list
+    When a message is said with the window listening
+    Then the window's bar hears it rather than the list
+
+  Scenario: Every action copes with a toolbar that has no task list
+    Given a toolbar with a listening task list
+    When the task list is taken away and the actions are pressed
+    Then nothing raises and nothing acts
+
+  Scenario: Every action copes with missing boards and panes
+    Given a toolbar with a listening task list
+    When the boards are taken away and the view actions are pressed
+    Then nothing raises there either

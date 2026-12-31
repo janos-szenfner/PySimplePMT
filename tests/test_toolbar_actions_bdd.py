@@ -3155,3 +3155,315 @@ def add_task_fallback(tbar):
 @then('the create dialog path is taken')
 def check_add_fallback(tbar):
     assert tbar.add_dialogs == ['Task']
+
+
+@when('new project is pressed and a name is given')
+def new_project_named(tbar, monkeypatch):
+    import tkinter.simpledialog as simpledialog_module
+    monkeypatch.setattr(simpledialog_module, 'askstring',
+                        lambda *a, **k: 'Brand New')
+    toolbar = tbar.toolbar
+    toolbar.master.check_unsaved_changes = lambda **kw: 'discard'
+    toolbar.master.calendar_library = None
+    toolbar.new_project()
+    tbar.new_name = toolbar.project.name
+
+
+@then('the plan is blanked under that name')
+def check_new_project(tbar):
+    assert tbar.new_name == 'Brand New'
+    assert tbar.toolbar.project.tasks == []
+
+
+@when('the write cannot complete')
+def write_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    errors = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: errors.append(a))
+    monkeypatch.setattr(toolbar_module, 'save_project',
+                        lambda *a, **k: False)
+    tbar.toolbar._write_project('/nowhere/should/write.json')
+    tbar.write_errors = errors
+
+
+@then('the failure is answered')
+def check_write_failure(tbar):
+    assert tbar.write_errors
+
+
+@when('sorting is asked for')
+def ask_sorting(tbar, monkeypatch):
+    import gantt_app.views.gridsort as sort_module
+    offered = []
+
+    class FakeSortDialog:
+        def __init__(self, master, columns, current, on_apply):
+            offered.append((list(columns), list(current)))
+
+    monkeypatch.setattr(sort_module, 'SortDialog', FakeSortDialog)
+    toolbar = tbar.toolbar
+    toolbar.task_list.set_sort_keys = lambda keys: None
+    toolbar.task_list._sortable_columns = lambda: ['Task Name', 'Duration']
+    toolbar.task_list._sort_keys = []
+    toolbar.open_sort_dialog()
+    tbar.sort_offered = offered
+
+
+@then('the dialog is offered the sortable columns')
+def check_sort_dialog(tbar):
+    assert tbar.sort_offered
+    assert 'Task Name' in tbar.sort_offered[0][0]
+
+
+@when('a file carrying baselines is restored')
+def restore_baselines(tbar, tmp_path, monkeypatch):
+    import json as json_module
+    path = str(tmp_path / 'withbase.json')
+    with open(path, 'w') as handle:
+        json_module.dump({'baselines': {'slots': []}}, handle)
+    toolbar = tbar.toolbar
+    restored = []
+    toolbar.baseline_manager = SimpleNamespace(
+        active_slot_number=None,
+        from_dict=lambda data: restored.append(data))
+    toolbar.task_list.set_active_baseline = lambda m, n: None
+    monkeypatch.setattr('gantt_app.views.preferences.apply_baseline_slot_preferences',
+                        lambda m: None)
+    toolbar.refresh_menus = lambda: None
+    toolbar._restore_saved_baselines(path)
+    tbar.baselines_restored = restored
+
+
+@then('the manager holds the slots again')
+def check_baselines_restored(tbar):
+    assert tbar.baselines_restored == [{'slots': []}]
+
+
+@when('a file with its own calendars is merged')
+def merge_calendars(tbar):
+    from gantt_app.core.calendarregistry import CalendarRegistry
+    toolbar = tbar.toolbar
+    library = CalendarRegistry()
+    toolbar.master.calendar_library = library
+    project = SimpleNamespace(calendars=CalendarRegistry())
+    # a named calendar the library does not carry
+    from gantt_app.core.calendarregistry import NamedCalendar
+    from gantt_app.core.workdaycalendar import WorkingCalendar
+    own = NamedCalendar('mine', 'Mine', WorkingCalendar())
+    project.calendars.add(own)
+    toolbar._merge_loaded_calendars(project)
+
+
+@then('the library adopts them')
+def check_calendars_merged(tbar):
+    library = tbar.toolbar.master.calendar_library
+    assert any(getattr(c, 'name', '') == 'Mine' or getattr(c, 'id', '') == 'mine'
+               for c in library)
+
+
+@when('the gallery items are built with a saved filter')
+def build_gallery_items(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [{'name': 'Mine', 'rules': [], 'show_in_menu': True}]
+    toolbar._active_named_filter = None
+    tbar.gallery = toolbar._grid_filter_gallery_items()
+
+
+@then('the custom leads and the windows follow')
+def check_gallery(tbar):
+    labels = [item.get('label', '') for item in tbar.gallery]
+    assert 'Mine' in labels
+    assert 'Filter by Columns...' in labels
+    assert 'More Filters...' in labels
+    assert labels.index('Mine') < labels.index('Filter by Columns...')
+
+
+@when('the progress group fires')
+def progress_group_fires(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    heard = []
+    bar.set_task_progress = lambda percent: heard.append(percent)
+    bar._progress_applied(50)
+    tbar.progress_heard = heard
+    bar.destroy()
+
+
+@then('the connected handler hears the percent')
+def check_progress_heard(tbar):
+    assert tbar.progress_heard == [50]
+
+
+@when('the filter dialog is closed')
+def close_filter_dialog(tbar):
+    toolbar = tbar.toolbar
+    destroyed = []
+    dialog = SimpleNamespace(winfo_exists=lambda: True,
+                             destroy=lambda: destroyed.append(1))
+    toolbar._grid_filter_dialog = dialog
+    toolbar._close_grid_filter_dialog()
+    tbar.dialog_destroyed = destroyed
+
+
+@then('the toolbar forgets it')
+def check_dialog_closed(tbar):
+    assert tbar.dialog_destroyed
+    assert tbar.toolbar._grid_filter_dialog is None
+
+
+@when('an accent dropdown button is built and pressed')
+def accent_dropdown(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    from gantt_app.views.toolbar import DropdownButton
+    ran = []
+    button = DropdownButton(
+        tbar.toolbar, text='Create',
+        menu_items=[{'text': 'Task', 'command': lambda: ran.append('task')}])
+    tbar.root.update_idletasks()
+    button._show_menu()
+    tbar.root.update_idletasks()
+    tbar.accent_was_open = bool(button._popups)
+    # a click outside closes the menu through its own watcher
+    event = SimpleNamespace(widget=tbar.toolbar)
+    button._on_click_elsewhere(event)
+    tbar.root.update_idletasks()
+    tbar.accent_now_open = bool(button._popups)
+    try:
+        button.destroy()
+    except Exception:
+        pass
+
+
+@then('its popup opens and its close works')
+def check_accent_dropdown(tbar):
+    assert tbar.accent_was_open
+    assert not tbar.accent_now_open
+
+
+@when('a changed calendar set is applied')
+def apply_calendar_edit(tbar, monkeypatch):
+    saved = []
+    monkeypatch.setattr('gantt_app.views.preferences.save_calendar_library',
+                        lambda lib: saved.append(lib))
+    toolbar = tbar.toolbar
+    toolbar.master.calendar_library = object()
+    from gantt_app.core.calendarregistry import NamedCalendar
+    from gantt_app.core.workdaycalendar import WorkingCalendar
+    changed = []
+    new_set = list(toolbar.project.calendars) + [
+        NamedCalendar('extra', 'Extra', WorkingCalendar())]
+    toolbar._apply_calendar_edit(new_set, changed)
+    tbar.cal_changed = changed
+    tbar.cal_saved = saved
+
+
+@then('the plan holds it and the change is marked')
+def check_calendar_edit(tbar):
+    assert tbar.cal_changed == [True]
+    assert tbar.cal_saved, 'the shared library should have been written'
+
+
+@when('a message is said with the window listening')
+def say_with_window(tbar):
+    heard = []
+    toolbar = tbar.toolbar
+    toolbar.master._show_status = lambda message: heard.append(('window', message))
+    toolbar._say('hello')
+    tbar.say_heard = heard
+
+
+@then('the window\'s bar hears it rather than the list')
+def check_say(tbar):
+    # a "not here" note for a command aimed at the view showing has to
+    # go to the window's own bar - the task list holds status lines back
+    # while another view is on top
+    assert tbar.say_heard == [('window', 'hello')]
+
+
+@when('the task list is taken away and the actions are pressed')
+def press_without_task_list(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: None)
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    toolbar = tbar.toolbar
+    toolbar.task_list = None
+    # the creation dialog and the sort dialog would really open, and the
+    # creation one waits on its window - answer both with a stand-in
+    import gantt_app.views.taskdialogs as dialogs_module
+    import gantt_app.views.gridsort as sort_module
+    monkeypatch.setattr(dialogs_module, 'CreateTaskDialog',
+                        lambda *a, **k: SimpleNamespace(wait_window=lambda: None))
+    monkeypatch.setattr(sort_module, 'SortDialog',
+                        lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr('gantt_app.views.criticalpath.show_critical_path',
+                        lambda *a, **k: None)
+    # every one of these opens with a guard for exactly this state;
+    # pressing them all is the pin that the guards hold
+    toolbar.toggle_critical_path_rows()
+    toolbar.edit_selected_task()
+    toolbar.indent_selected()
+    toolbar.outdent_selected()
+    toolbar.copy_tasks()
+    toolbar.cut_tasks()
+    toolbar.paste_tasks()
+    toolbar._delete_selected_tasks()
+    toolbar.link_selected()
+    toolbar.unlink_selected()
+    toolbar.set_task_progress(50)
+    toolbar.mark_on_track()
+    toolbar.apply_named_filter('Anything')
+    toolbar.clear_grid_filter()
+    toolbar.refresh_highlight()
+    toolbar.clear_highlight()
+    toolbar.open_grid_filter()
+    toolbar.open_sort_dialog()
+    toolbar.add_task()
+    toolbar.show_indent_tasks()
+    toolbar.hide_indent_tasks()
+    toolbar._apply_sort_keys([('Task Name', 'asc')])
+    toolbar._apply_query_filter("name ~ 'x'")
+    toolbar._refresh_baseline_views()
+    toolbar.show_critical_path()
+    tbar.root.update_idletasks()
+
+
+@then('nothing raises and nothing acts')
+def check_bare_toolbar(tbar):
+    # reaching the end of the press list is the pin
+    assert True
+
+
+@when('the boards are taken away and the view actions are pressed')
+def press_without_boards(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: None)
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    monkeypatch.setattr(toolbar_module.filedialog, 'asksaveasfilename',
+                        lambda **kw: '')
+    toolbar = tbar.toolbar
+    toolbar.resource_board = None
+    toolbar.deliverables_board = None
+    toolbar.gantt_chart = None
+    toolbar.content_panes = None
+    toolbar.dashboard_frame = None
+    toolbar.timeline_frame = None
+    toolbar.toggle_resource_grid()
+    toolbar.open_deliverable_reports()
+    toolbar.show_timeline()
+    toolbar.toggle_grid_view_only()
+    toolbar.export_png()
+    toolbar.export_pdf()
+    toolbar.export_html()
+    toolbar.export_svg()
+    tbar.root.update_idletasks()
+
+
+@then('nothing raises there either')
+def check_boardless(tbar):
+    assert True
