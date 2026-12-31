@@ -1098,7 +1098,7 @@ def _unique_filter_names(filters, built_in_labels=None):
     the same convention Project._read_custom_filters applies between
     customs in the file itself.
     """
-    taken = {label for _k, label, _s in
+    taken = {label.casefold() for _k, label, _s in
              (built_in_labels if built_in_labels is not None
               else Toolbar.HIGHLIGHT_FILTERS)}
     unique = []
@@ -1109,14 +1109,14 @@ def _unique_filter_names(filters, built_in_labels=None):
             continue
         candidate = name
         suffix = 2
-        while candidate in taken:
+        while candidate.casefold() in taken:
             candidate = f"{name} ({suffix})"
             suffix += 1
         if candidate != name:
             logger.info("Renaming filter %r to %r: the name was taken",
                         name, candidate)
             definition = dict(definition, name=candidate)
-        taken.add(candidate)
+        taken.add(candidate.casefold())
         unique.append(definition)
     return unique
 
@@ -2331,10 +2331,12 @@ class Toolbar(ctk.CTkFrame):
         if filters is None:
             self.project.custom_filters = filters = []
         name = definition.get('name')
-        taken = ({d.get('name') for d in filters
-                  if d.get('name') != old_name}
-                 | {label for _k, label, _s in self.HIGHLIGHT_FILTERS})
-        if name in taken:
+        taken = ({d.get('name').casefold() for d in filters
+                  if isinstance(d.get('name'), str)
+                  and d.get('name') != old_name}
+                 | {label.casefold() for _k, label, _s in
+                    self.HIGHLIGHT_FILTERS})
+        if isinstance(name, str) and name.casefold() in taken:
             # Two filters of a name would show up as one row in the menu -
             # the first found would answer for both - so the write is
             # refused back to whoever asked for it (issue #79).
@@ -2364,12 +2366,14 @@ class Toolbar(ctk.CTkFrame):
         copy named 'Incomplete Tasks' would sit in the menu beside the
         real one, two rows one name, answering differently.
         """
-        taken = ({d.get('name') for d in
-                  getattr(self.project, 'custom_filters', [])}
-                 | {label for _k, label, _s in self.HIGHLIGHT_FILTERS})
+        taken = ({d.get('name').casefold() for d in
+                  getattr(self.project, 'custom_filters', [])
+                  if isinstance(d.get('name'), str)}
+                 | {label.casefold() for _k, label, _s in
+                    self.HIGHLIGHT_FILTERS})
         candidate = f"{base} - Copy"
         counter = 1
-        while candidate in taken:
+        while candidate.casefold() in taken:
             candidate = f"{base} - Copy {counter}"
             counter += 1
         return candidate

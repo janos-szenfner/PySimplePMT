@@ -5275,7 +5275,8 @@ class Project:
         never late no matter how old its finish is; a summary is late when
         its rolled-up finish has passed, the children carrying it.
         """
-        late = self.tasks_in_conflict()
+        done = {t.id for t in self.tasks if t.progress >= 100}
+        late = self.tasks_in_conflict() - done
         horizon = (as_date(self.status_date) if self.status_date
                    else date.today())
         for task in self.tasks:

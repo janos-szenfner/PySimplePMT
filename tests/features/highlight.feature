@@ -59,6 +59,13 @@ Feature: The View tab's highlight filters
     When the status date moves to "2026-01-12"
     Then "late" does not pick "B"
 
+  Scenario: Late leaves a done deadline-misser alone
+    # Issue #130: G's finish is past its deadline, which is the conflict
+    # half of lateness - and a done row is never late through either door.
+    Given the nine-row plan
+    When "G" is given progress 100
+    Then "late" does not pick "G"
+
   Scenario: Late reads today when the plan names no status date
     # The plan's 2026 finishes are all behind any real today, so the
     # unfinished rows are late without a status date being set.
@@ -215,6 +222,27 @@ Feature: The View tab's highlight filters
     When a filter is saved as "Late Tasks" matching "Progress" lt "50"
     Then the save is refused
     And there are no custom filters
+
+  Scenario: A built-in's name is taken in any letter case
+    # Issue #131: "late tasks" beside "Late Tasks" is one menu row twice.
+    Given the nine-row plan behind a toolbar shell
+    When a filter is saved as "late tasks" matching "Progress" lt "50"
+    Then the save is refused
+    And there are no custom filters
+
+  Scenario: A custom filter's name is taken in any letter case
+    Given the nine-row plan behind a toolbar shell
+    And a filter "Mine" matching "Progress" lt "50"
+    When a filter is saved as "MINE" matching "Progress" gt "50"
+    Then the save is refused
+    And the custom filters still number 1
+
+  Scenario: A copy name taken in other letters is still taken
+    Given the nine-row plan behind a toolbar shell
+    And a menu filter "Mine" matching "Progress" lt "50"
+    When a filter is saved as "mine - copy" matching "Progress" gt "50"
+    And "Mine" is copied
+    Then the copy is named "Mine - Copy 1"
 
   Scenario: Keeping its own name on edit is not a collision
     Given the nine-row plan behind a toolbar shell
