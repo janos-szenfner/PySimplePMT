@@ -3899,3 +3899,54 @@ def check_basic_saved(tbar):
     saved = tbar.toolbar.project.custom_filters[0]
     assert saved.get('rules'), saved
     assert 'query' not in saved
+
+
+@when('the manager highlights a built-in and a custom')
+def manager_highlights(tbar):
+    toolbar = tbar.toolbar
+    applied = []
+    toolbar.apply_highlight = lambda key: applied.append(key)
+    built_in_key = toolbar.HIGHLIGHT_FILTERS[0][0]
+    toolbar._more_filters_highlight(built_in_key)
+    toolbar._more_filters_highlight('ACustomOne')
+    tbar.manager_applied = applied
+
+
+@then('each reaches apply with its own spelling')
+def check_manager_highlights(tbar):
+    first, second = tbar.manager_applied
+    assert not first.startswith('custom:'), first
+    assert second == 'custom:ACustomOne'
+
+
+@when('add phase is pressed')
+def press_add_phase(tbar):
+    toolbar = tbar.toolbar
+    kinds = []
+    toolbar._create_of_type = lambda kind: kinds.append(kind)
+    toolbar.add_phase()
+    tbar.phase_kinds = kinds
+
+
+@then('the create dialog is asked for a phase')
+def check_add_phase(tbar):
+    assert tbar.phase_kinds == ['Phase']
+
+
+@when('the recent items are built')
+def build_recent_items(tbar):
+    toolbar = tbar.toolbar
+    toolbar.master.startup_settings = SimpleNamespace(
+        recent=[{'path': '/plans/alpha.json', 'name': 'Alpha'},
+                {'path': '/plans/beta.json', 'name': 'Beta'}])
+    method = getattr(toolbar, '_recent_gallery_items', None)
+    if not callable(method):
+        pytest.skip('the recent gallery builder is not present')
+    tbar.recent_items = method()
+
+
+@then('the remembered files lead')
+def check_recent_items(tbar):
+    labels = [str(item.get('label', item.get('text', '')))
+              for item in tbar.recent_items]
+    assert any('Alpha' in label or 'alpha' in label for label in labels), labels

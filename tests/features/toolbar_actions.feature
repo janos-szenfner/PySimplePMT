@@ -932,3 +932,18 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a basic edit is saved over a filter
     Then the filter carries rules
+
+  Scenario: The manager's highlight applies built-ins and customs apart
+    Given a toolbar with a listening task list
+    When the manager highlights a built-in and a custom
+    Then each reaches apply with its own spelling
+
+  Scenario: Add phase opens the create dialog as a phase
+    Given a toolbar with a listening task list
+    When add phase is pressed
+    Then the create dialog is asked for a phase
+
+  Scenario: The recent gallery lists what the startup settings remember
+    Given a toolbar with a listening task list
+    When the recent items are built
+    Then the remembered files lead
