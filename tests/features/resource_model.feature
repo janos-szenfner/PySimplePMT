@@ -336,3 +336,30 @@ Feature: Resource model functionality
     Given a phase whose child carries a cost assignment
     When the rolled-up costs are computed
     Then the phase cost should be 650.0
+
+  # ---- the team workload and the material and cost stores -------------------
+
+  Scenario: Team workload status marks the overcommitted day
+    Given a team with one member at full allocation
+    When the team's workload status is worked out for an overloaded day
+    Then that day reads overallocated
+
+  Scenario: A member's contribution follows the membership ratio
+    Given a team with one member at half allocation
+    When the member's contribution is asked for
+    Then the daily hours are halved
+
+  Scenario: Materials are added and removed from the store
+    Given a bare resource repository
+    When a material is added and then removed
+    Then the material store is empty
+
+  Scenario: Cost resources are added and removed from the store
+    Given a bare resource repository
+    When a cost resource is added and then removed
+    Then the cost store is empty
+
+  Scenario: A team allocation for an unknown resource is refused
+    Given a bare resource repository
+    When an allocation is set for a resource that is not there
+    Then a KeyError is raised

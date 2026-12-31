@@ -216,3 +216,59 @@ def _find_task_row(tree, text):
         if item.startswith("task:") and tree.item(item, "text") == text:
             return item
     raise AssertionError(f"task row {text!r} not in grid")
+
+
+# ------------------------------------------------------------------
+# the line's own wording
+# ------------------------------------------------------------------
+
+@when('the status line of a milestone is asked for', target_fixture='line')
+def milestone_line():
+    from datetime import datetime
+    from gantt_app.core.models import Task
+    from gantt_app.views.statusline import task_status_line
+    milestone = Task(id='m', name='Ship it',
+                     start_date=datetime(2026, 3, 1),
+                     end_date=datetime(2026, 3, 1))
+    milestone.is_milestone = True
+    milestone.__post_init__()
+    return task_status_line(milestone)
+
+
+@then('it reads as a milestone with its date')
+def check_milestone_line(line):
+    assert line.startswith('Milestone: Ship it')
+    assert '2026-03-01' in line
+
+
+@when('the status line of a material resource is asked for',
+      target_fixture='line')
+def material_line(app):
+    from gantt_app.core.resource_model import MaterialResource
+    from gantt_app.views.statusline import entity_status_line
+    material = MaterialResource(id='m1', name='Cement',
+                                material_label='bags')
+    material.cost_per_unit = 12.5
+    return entity_status_line(material, app.project)
+
+
+@then('it reads as material with its unit')
+def check_material_line(line):
+    assert line.startswith('Material: Cement')
+    assert 'bags' in line
+    assert '$12.5' in line
+
+
+@when('the status line of a cost resource is asked for',
+      target_fixture='line')
+def cost_line(app):
+    from gantt_app.core.resource_model import CostResource
+    from gantt_app.views.statusline import entity_status_line
+    return entity_status_line(CostResource(id='c1', name='Flight'),
+                              app.project)
+
+
+@then('it reads as a cost resource')
+def check_cost_line(line):
+    assert line.startswith('Cost: Flight')
+    assert 'Accrues:' in line

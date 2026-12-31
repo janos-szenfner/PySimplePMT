@@ -1448,3 +1448,102 @@ def check_phase_cost(rolled_costs, cost):
 def save_read_cost_project(cost_project):
     from gantt_app.core.models import Project
     return Project.from_dict(cost_project.to_dict())
+
+
+# ------------------------------------------------------------------
+# team workload, material and cost stores
+# ------------------------------------------------------------------
+
+@given('a team with one member at full allocation', target_fixture='teamctx')
+def team_full():
+    from types import SimpleNamespace
+    from gantt_app.core.resource_model import (
+        Resource, ResourceType, TeamPool)
+    member = Resource(id='r1', name='Anna', role_type='Dev',
+                      resource_type=ResourceType.NAMED)
+    member.team_memberships['team1'] = 1.0
+    team = TeamPool(id='team1', name='Platform')
+    return SimpleNamespace(team=team, member=member, ratio=1.0)
+
+
+@given('a team with one member at half allocation', target_fixture='teamctx')
+def team_half():
+    from types import SimpleNamespace
+    from gantt_app.core.resource_model import (
+        Resource, ResourceType, TeamPool)
+    member = Resource(id='r1', name='Anna', role_type='Dev',
+                      resource_type=ResourceType.NAMED)
+    member.team_memberships['team1'] = 0.5
+    team = TeamPool(id='team1', name='Platform')
+    return SimpleNamespace(team=team, member=member, ratio=0.5)
+
+
+@when("the team's workload status is worked out for an overloaded day")
+def workload_status(teamctx):
+    capacities = teamctx.team.calculate_daily_capacity([teamctx.member])
+    day = next(iter(capacities), '2026-01-05')
+    teamctx.status = teamctx.team.workload_status(
+        [teamctx.member], {day: capacities.get(day, 0.0) + 10.0})
+    teamctx.day = day
+
+
+@then('that day reads overallocated')
+def check_overallocated(teamctx):
+    assert teamctx.status[teamctx.day]['overallocated'] is True
+
+
+@when("the member's contribution is asked for")
+def contribution(teamctx):
+    teamctx.contribution = teamctx.team.member_contribution(teamctx.member)
+
+
+@then('the daily hours are halved')
+def check_halved(teamctx):
+    full = teamctx.member.daily_capacity_hours
+    for day, hours in teamctx.contribution.items():
+        assert hours == full.get(day, 0.0) * 0.5
+
+
+@given('a bare resource repository', target_fixture='repox')
+def repository():
+    from types import SimpleNamespace
+    from gantt_app.core.resource_model import ResourceRepository
+    return SimpleNamespace(repo=ResourceRepository())
+
+
+@when('a material is added and then removed')
+def material_roundtrip(repox):
+    from gantt_app.core.resource_model import MaterialResource
+    repox.repo.add_material(MaterialResource(id='m1', name='Cement'))
+    repox.repo.remove_material('m1')
+
+
+@then('the material store is empty')
+def materials_empty(repox):
+    assert repox.repo.materials == {}
+
+
+@when('a cost resource is added and then removed')
+def cost_roundtrip(repox):
+    from gantt_app.core.resource_model import CostResource
+    repox.repo.add_cost(CostResource(id='c1', name='Flight'))
+    repox.repo.remove_cost('c1')
+
+
+@then('the cost store is empty')
+def costs_empty(repox):
+    assert repox.repo.costs == {}
+
+
+@when('an allocation is set for a resource that is not there')
+def bad_allocation(repox):
+    try:
+        repox.repo.set_team_allocation('nobody', 'noteam', 50.0)
+        repox.error = None
+    except KeyError as error:
+        repox.error = error
+
+
+@then('a KeyError is raised')
+def keyerror(repox):
+    assert repox.error is not None

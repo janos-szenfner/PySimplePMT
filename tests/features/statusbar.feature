@@ -49,3 +49,17 @@ Feature: The status bar follows the active view's selection
     And the task "Lay Foundations" is picked in the task list
     Then the status bar mentions "Resource: Anna Dev"
     And the status bar does not mention "Task: Lay Foundations"
+
+  # ---- the line's own wording ---------------------------------------------
+
+  Scenario: A milestone's line is terse
+    When the status line of a milestone is asked for
+    Then it reads as a milestone with its date
+
+  Scenario: A material resource names its unit and rate
+    When the status line of a material resource is asked for
+    Then it reads as material with its unit
+
+  Scenario: A cost resource names how it accrues
+    When the status line of a cost resource is asked for
+    Then it reads as a cost resource
