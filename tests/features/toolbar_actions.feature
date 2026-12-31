@@ -822,3 +822,28 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the boards are taken away and the view actions are pressed
     Then nothing raises there either
+
+  Scenario: The dropdown dismisses itself for a click truly outside
+    Given a toolbar with a listening task list
+    When the dropdown's own watcher sees a foreign click
+    Then the dropdown destroys itself
+
+  Scenario: Focus leaving the menu closes it
+    Given a toolbar with a listening task list
+    When focus leaves the open menu
+    Then the menu closes itself
+
+  Scenario: Selecting a menu entry runs it and closes the menu
+    Given a toolbar with a listening task list
+    When a dropdown entry is selected
+    Then its command runs and the popup closes
+
+  Scenario: The escape key closes the whole dropdown stack
+    Given a toolbar with a listening task list
+    When the dropdown's close is invoked directly
+    Then every popup level is destroyed
+
+  Scenario: A watched window hands the click to every watcher
+    Given a toolbar with a listening task list
+    When two watchers are registered and a click arrives
+    Then both hear it and unregistering is safe

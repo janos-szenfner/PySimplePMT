@@ -3467,3 +3467,133 @@ def press_without_boards(tbar, monkeypatch):
 @then('nothing raises there either')
 def check_boardless(tbar):
     assert True
+
+
+@when('the dropdown\'s own watcher sees a foreign click')
+def dropdown_watcher(tbar):
+    bar, menu = _open_menu(tbar)
+    existed = menu.winfo_exists()
+    event = SimpleNamespace(widget=tbar.toolbar)
+    menu._dismiss_if_outside(event)
+    tbar.root.update_idletasks()
+    try:
+        tbar.menu_alive = bool(menu.winfo_exists())
+    except Exception:
+        tbar.menu_alive = False
+    tbar.menu_existed = existed
+    bar._close_all_dropdowns()
+
+
+@then('the dropdown destroys itself')
+def check_dropdown_dismissed(tbar):
+    assert tbar.menu_existed
+    assert not tbar.menu_alive
+
+
+@when('focus leaves the open menu')
+def focus_leaves(tbar):
+    bar, menu = _open_menu(tbar)
+    menu._on_focus_out()
+    tbar.root.update_idletasks()
+    try:
+        tbar.focus_alive = bool(menu.winfo_exists())
+    except Exception:
+        tbar.focus_alive = False
+    bar._close_all_dropdowns()
+
+
+@then('the menu closes itself')
+def check_focus_close(tbar):
+    assert not tbar.focus_alive
+
+
+def _accent_button(tbar):
+    from gantt_app.views.toolbar import DropdownButton
+    return DropdownButton(
+        tbar.toolbar, text='Create',
+        menu_items=[{'text': 'Task', 'command': lambda: None}])
+
+
+@when('a dropdown entry is selected')
+def select_entry(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    button = _accent_button(tbar)
+    tbar.root.update_idletasks()
+    button._show_menu()
+    tbar.root.update_idletasks()
+    ran = []
+    button._on_menu_select(lambda: ran.append(1))
+    tbar.root.update_idletasks()
+    tbar.select_ran = ran
+    tbar.select_open = bool(button._popups)
+    try:
+        button.destroy()
+    except Exception:
+        pass
+
+
+@then('its command runs and the popup closes')
+def check_select(tbar):
+    assert tbar.select_ran
+    assert not tbar.select_open
+
+
+@when('the dropdown\'s close is invoked directly')
+def close_directly(tbar):
+    button = _accent_button(tbar)
+    tbar.root.update_idletasks()
+    button._show_menu()
+    tbar.root.update_idletasks()
+    tbar.close_was_open = bool(button._popups)
+    button.close_menu()
+    tbar.root.update_idletasks()
+    tbar.close_now_open = bool(button._popups)
+    try:
+        button.destroy()
+    except Exception:
+        pass
+
+
+@then('every popup level is destroyed')
+def check_close_all(tbar):
+    assert tbar.close_was_open
+    assert not tbar.close_now_open
+
+
+@when('two watchers are registered and a click arrives')
+def register_watchers(tbar):
+    from gantt_app.views.toolbar import (watch_for_click_elsewhere,
+                                         stop_watching_for_click_elsewhere)
+    window = tbar.toolbar.winfo_toplevel()
+    # a withdrawn window never sees a button event - the click has to
+    # land on a window that is really there
+    window.deiconify()
+    tbar.root.update()
+    heard = []
+    first = lambda event: heard.append('first')
+    second = lambda event: heard.append('second')
+    watch_for_click_elsewhere(window, first)
+    watch_for_click_elsewhere(window, second)
+    # registering the same one twice must not duplicate it
+    watch_for_click_elsewhere(window, first)
+    # a real synthetic click through the window's binding - the dispatch
+    # closure is what this pins, not the registration list
+    window.event_generate('<Button-1>', x=5, y=5)
+    tbar.root.update_idletasks()
+    tbar.root.update()
+    stop_watching_for_click_elsewhere(window, first)
+    stop_watching_for_click_elsewhere(window, second)
+    # stopping one never registered is safe, and stopping twice is safe
+    stop_watching_for_click_elsewhere(window, first)
+    stop_watching_for_click_elsewhere(window, lambda e: None)
+    tbar.watch_heard = heard
+
+
+@then('both hear it and unregistering is safe')
+def check_watchers(tbar):
+    assert 'first' in tbar.watch_heard
+    assert 'second' in tbar.watch_heard
+    # registered once despite the double registration
+    assert tbar.watch_heard.count('first') == 1
