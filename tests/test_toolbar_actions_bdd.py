@@ -2239,3 +2239,149 @@ def open_submenu_row(tbar):
 @then('the nested popup exists beside the parent')
 def check_nested(tbar):
     assert tbar.nested_exists
+
+
+@when('rows are linked and unlinked')
+def link_unlink(tbar):
+    toolbar = tbar.toolbar
+    calls = []
+    toolbar.task_list.link_tasks = lambda ids: calls.append(('link', list(ids)))
+    toolbar.task_list.unlink_tasks = lambda ids: calls.append(('unlink', list(ids)))
+    _select(toolbar, ['001', '002'])
+    toolbar.link_selected()
+    toolbar.unlink_selected()
+    tbar.link_calls = calls
+
+
+@then('the task list receives both with the selection')
+def check_link_unlink(tbar):
+    assert ('link', ['001', '002']) in tbar.link_calls
+    assert ('unlink', ['001', '002']) in tbar.link_calls
+
+
+@when('delete is pressed with rows selected')
+def press_delete(tbar):
+    toolbar = tbar.toolbar
+    deleted = []
+    toolbar.task_list.delete_tasks = lambda ids: deleted.append(list(ids))
+    _select(toolbar, ['002'])
+    toolbar._delete_selected_tasks()
+    tbar.deleted = deleted
+
+
+@then('the task list is asked to delete them')
+def check_delete(tbar):
+    assert ['002'] in tbar.deleted
+
+
+@when('a baseline slot is chosen for comparison')
+def choose_compare(tbar):
+    toolbar = tbar.toolbar
+    chosen = []
+    toolbar.baseline_manager = SimpleNamespace(
+        set_active=lambda n: chosen.append(n))
+    toolbar.task_list.set_active_baseline = lambda m, n: chosen.append(('list', n))
+    toolbar.refresh_menus = lambda: None
+    toolbar._compare_baseline_selected(2)
+    tbar.compare_chosen = chosen
+
+
+@then('the manager and the task list carry the slot')
+def check_compare(tbar):
+    assert 2 in tbar.compare_chosen
+    assert ('list', 2) in tbar.compare_chosen
+
+
+@when('a board export is answered with a path')
+def board_export(tbar, monkeypatch, tmp_path):
+    calls = []
+    _answer_save_dialog(monkeypatch, str(tmp_path / 'board.xlsx'))
+
+    def fake_exporter(project, path, *extra, palette=None):
+        calls.append((project, path, palette is not None))
+        return True
+
+    tbar.toolbar._export_board('Usage', '.xlsx', [], fake_exporter)
+    tbar.export_calls = calls
+
+
+@then('the exporter runs with the project and palette')
+def check_board_export(tbar):
+    assert tbar.export_calls
+    project, path, had_palette = tbar.export_calls[0]
+    assert project is tbar.toolbar.project
+    assert had_palette
+
+
+@when('grid-only is toggled on and off')
+def toggle_grid_only(tbar):
+    toolbar = tbar.toolbar
+    hidden = []
+    added = []
+    toolbar.content_panes = SimpleNamespace(
+        add=lambda pane, weight=1: added.append(pane),
+        forget=lambda pane: hidden.append(pane))
+    toolbar.gantt_chart = object()
+    toolbar._hide_pane = lambda pane: hidden.append(pane)
+    toolbar._showing = lambda pane: True
+    toolbar.show_gantt_chart = lambda: added.append('gantt-back')
+    toolbar.grid_view_only_var = SimpleNamespace(set=lambda v: None)
+    toolbar.toggle_grid_view_only(True)
+    tbar.after_hide = list(hidden)
+    toolbar.toggle_grid_view_only(False)
+    tbar.after_restore = list(added)
+
+
+@then('the panes hide and the gantt chart returns')
+def check_grid_only(tbar):
+    assert tbar.after_hide, 'enabling grid-only should hide the panes'
+    assert 'gantt-back' in tbar.after_restore
+
+
+def _new_task():
+    from gantt_app.core.models import Task
+    return Task(id='009', name='Fresh', start_date=datetime(2026, 1, 12),
+                end_date=datetime(2026, 1, 14))
+
+
+@when('a new task is saved with undo available')
+def save_new_task_undo(tbar):
+    from gantt_app.utils.undoredo import UndoRedoManager
+    toolbar = tbar.toolbar
+    toolbar.undo_redo_manager = UndoRedoManager()
+    toolbar._save_new_task(_new_task())
+
+
+@then('the plan carries it as one step')
+def check_new_task_undo(tbar):
+    toolbar = tbar.toolbar
+    assert toolbar.project.get_task_by_id('009') is not None
+    assert toolbar.undo_redo_manager.can_undo()
+
+
+@when('a new task is saved with no undo manager')
+def save_new_task_plain(tbar):
+    toolbar = tbar.toolbar
+    toolbar.undo_redo_manager = None
+    toolbar._save_new_task(_new_task())
+
+
+@then('the plan carries it all the same')
+def check_new_task_plain(tbar):
+    assert tbar.toolbar.project.get_task_by_id('009') is not None
+
+
+@when('the log window is asked for')
+def ask_log_window(tbar, monkeypatch):
+    shown = []
+    import gantt_app.views.log_window as log_module
+    monkeypatch.setattr(log_module.LogWindow, 'show',
+                        staticmethod(lambda w: shown.append(w)))
+    # the import inside the method is what must see the patch
+    tbar.toolbar.show_log()
+    tbar.log_shown = shown
+
+
+@then('it is shown')
+def check_log_shown(tbar):
+    assert tbar.log_shown

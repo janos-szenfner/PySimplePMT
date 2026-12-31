@@ -512,3 +512,43 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a submenu row is opened in a menu
     Then the nested popup exists beside the parent
+
+  Scenario: Link and unlink hand the selection to the task list
+    Given a toolbar with a listening task list
+    When rows are linked and unlinked
+    Then the task list receives both with the selection
+
+  Scenario: Delete hands the selection to the front grid
+    Given a toolbar with a listening task list
+    When delete is pressed with rows selected
+    Then the task list is asked to delete them
+
+  Scenario: Choosing a baseline to compare refreshes the views
+    Given a toolbar with a listening task list
+    When a baseline slot is chosen for comparison
+    Then the manager and the task list carry the slot
+
+  Scenario: The board export writes through the shared helper
+    Given a toolbar with a listening task list
+    When a board export is answered with a path
+    Then the exporter runs with the project and palette
+
+  Scenario: The grid-only view hides and restores the panes
+    Given a toolbar with a listening task list
+    When grid-only is toggled on and off
+    Then the panes hide and the gantt chart returns
+
+  Scenario: A new task is saved as one undoable step
+    Given a toolbar with a listening task list
+    When a new task is saved with undo available
+    Then the plan carries it as one step
+
+  Scenario: A new task is added directly without an undo manager
+    Given a toolbar with a listening task list
+    When a new task is saved with no undo manager
+    Then the plan carries it all the same
+
+  Scenario: The log window opens over the toolbar's window
+    Given a toolbar with a listening task list
+    When the log window is asked for
+    Then it is shown
