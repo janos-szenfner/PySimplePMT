@@ -2,6 +2,17 @@
 
 ## 1.72.10 - 2026-12-31
 
+- **The test suite reached the panels and menus it had not pinned.**
+  The deliverable reports panel, the task list's right-click menu and
+  the dashboard's arithmetic - weighted progress, the donut's slices,
+  the summary box, lane packing, label clipping - carried no test at
+  all, and a module nobody imports in a test run could ship broken, as
+  the export pipeline once did. Forty-six BDD scenarios now pin them,
+  and a smoke walk imports every production module by name. CI's
+  coverage upload, silent since it was added because hidden files are
+  not artifacts, now publishes a readable HTML report per Python
+  version.
+
 - **The log's opening line names the version.** Every run writes to
   the same log file, and nothing in it said which version the lines
   came from - an error report carried no way to tell an old build's
