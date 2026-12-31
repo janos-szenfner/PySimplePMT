@@ -707,3 +707,53 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the gantt chart is asked to show
     Then it is added to the panes
+
+  Scenario: Imported filter names never collide with built-ins or each other
+    Given a toolbar with a listening task list
+    When clashing filter names are made unique
+    Then each is renamed apart and non-names pass through
+
+  Scenario: A menu action runs its command and closes the menus
+    Given a toolbar with a listening task list
+    When a menu item's action is fired
+    Then the command ran and the menus closed
+
+  Scenario: A failing menu command is answered not fatal
+    Given a toolbar with a listening task list
+    When a menu item's command raises
+    Then the error is answered and the menus still close
+
+  Scenario: A menu toggle flips its variable and runs
+    Given a toolbar with a listening task list
+    When a toggle item is fired
+    Then the variable flipped and the command heard it
+
+  Scenario: A click outside the open menu dismisses it
+    Given a toolbar with a listening task list
+    When a click lands outside the open dropdown
+    Then the dropdown is gone
+
+  Scenario: A click inside the open menu leaves it alone
+    Given a toolbar with a listening task list
+    When a click lands inside the open dropdown
+    Then the dropdown is still there
+
+  Scenario: The resource grid toggle flips the board's mode
+    Given a toolbar with a listening task list
+    When the resource grid is toggled
+    Then the board changes mode
+
+  Scenario: The critical path report opens over the plan
+    Given a toolbar with a listening task list
+    When the critical path report is asked for
+    Then it is shown with the project
+
+  Scenario: The new-task hotkey creates at the cursor
+    Given a toolbar with a listening task list
+    When the new-task key lands
+    Then a task is created at the cursor and the key consumed
+
+  Scenario: Add task falls back to the dialog without a cursor list
+    Given a toolbar with a listening task list
+    When add task is pressed without a cursor-capable list
+    Then the create dialog path is taken

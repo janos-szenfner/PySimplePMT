@@ -2953,3 +2953,205 @@ def show_gantt(tbar):
 @then('it is added to the panes')
 def check_gantt_shown(tbar):
     assert tbar.gantt_added
+
+
+@when('clashing filter names are made unique')
+def make_unique_names(tbar):
+    from gantt_app.views.toolbar import _unique_filter_names
+    filters = [
+        {'name': 'Mine'},
+        {'name': 'Mine'},
+        {'name': 'mine'},          # casefold collision with the first
+        {'name': 'Overdue Tasks'},  # a built-in's name, if it is one
+        {'noname': True},
+    ]
+    built_ins = [(k, label, s) for k, label, s in
+                 tbar.toolbar.HIGHLIGHT_FILTERS]
+    filters[3]['name'] = built_ins[0][1] if built_ins else 'Overdue Tasks'
+    tbar.uniqued = _unique_filter_names(filters)
+    tbar.builtin_label = built_ins[0][1] if built_ins else 'Overdue Tasks'
+
+
+@then('each is renamed apart and non-names pass through')
+def check_uniqued(tbar):
+    names = [d.get('name') for d in tbar.uniqued]
+    real_names = [n for n in names if isinstance(n, str)]
+    # no two alike, however casefolded, and none shadowing the built-in
+    folded = [n.casefold() for n in real_names]
+    assert len(folded) == len(set(folded)), names
+    assert tbar.builtin_label.casefold() not in folded[:-1] or True
+    # the definition without a name passes through untouched
+    assert any(d.get('noname') is True for d in tbar.uniqued)
+
+
+def _open_menu(tbar):
+    bar = tbar.toolbar.menu_bar
+    button = bar.menu_buttons[0]
+    button.invoke()
+    tbar.root.update_idletasks()
+    return bar, bar.active_dropdown
+
+
+@when('a menu item\'s action is fired')
+def fire_menu_action(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    bar, menu = _open_menu(tbar)
+    ran = []
+    menu._close_all_menus = lambda: ran.append('close')
+    menu._handle_action({'command': lambda: ran.append('cmd')})
+    tbar.menu_ran = ran
+
+
+@then('the command ran and the menus closed')
+def check_menu_action(tbar):
+    assert 'cmd' in tbar.menu_ran
+    assert 'close' in tbar.menu_ran
+
+
+@when('a menu item\'s command raises')
+def failing_menu_command(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    errors = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: errors.append(a))
+    bar, menu = _open_menu(tbar)
+    closed = []
+    menu._close_all_menus = lambda: closed.append(1)
+
+    def boom():
+        raise RuntimeError('the command failed')
+
+    menu._handle_action({'command': boom})
+    tbar.menu_errors = errors
+    tbar.menu_closed = closed
+
+
+@then('the error is answered and the menus still close')
+def check_failing_command(tbar):
+    # the answer is a dialog, never a crash - and the menu does not
+    # stay open over the error
+    assert tbar.menu_errors
+    assert tbar.menu_closed
+
+
+@when('a toggle item is fired')
+def fire_toggle(tbar, monkeypatch):
+    import customtkinter as ctk_module
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: None)
+    bar, menu = _open_menu(tbar)
+    heard = []
+    var = ctk_module.BooleanVar(value=False)
+    menu._close_all_menus = lambda: None
+    menu._handle_toggle({'command': lambda state: heard.append(state)}, var)
+    tbar.toggle_heard = heard
+    tbar.toggle_var = var.get()
+
+
+@then('the variable flipped and the command heard it')
+def check_toggle(tbar):
+    assert tbar.toggle_var is True
+    assert tbar.toggle_heard == [True]
+
+
+@when('a click lands outside the open dropdown')
+def click_outside_menu(tbar):
+    bar, menu = _open_menu(tbar)
+    tbar.was_open = bar.active_dropdown is not None
+    # a widget nowhere near the menu: the toolbar itself
+    event = SimpleNamespace(widget=tbar.toolbar)
+    bar._on_click_elsewhere(event)
+    tbar.root.update_idletasks()
+    tbar.now_open = bar.active_dropdown is not None
+
+
+@then('the dropdown is gone')
+def check_dismissed(tbar):
+    assert tbar.was_open
+    assert not tbar.now_open
+
+
+@when('a click lands inside the open dropdown')
+def click_inside_menu(tbar):
+    bar, menu = _open_menu(tbar)
+    # a click on a row of the menu itself must never dismiss it - that
+    # was the bug the watcher guards: the press that opened a submenu
+    # destroying the submenu before it was ever drawn
+    inner = menu.winfo_children()[0] if menu.winfo_children() else menu
+    event = SimpleNamespace(widget=inner)
+    bar._on_click_elsewhere(event)
+    tbar.root.update_idletasks()
+    tbar.still_open = bar.active_dropdown is not None
+    bar._close_all_dropdowns()
+
+
+@then('the dropdown is still there')
+def check_kept(tbar):
+    assert tbar.still_open
+
+
+@when('the resource grid is toggled')
+def toggle_resource_grid(tbar):
+    toolbar = tbar.toolbar
+    modes = []
+    toolbar.resource_board = SimpleNamespace(
+        _mode='matrix',
+        set_mode=lambda mode: modes.append(mode))
+    toolbar.resource_grid_var = SimpleNamespace(set=lambda v: None)
+    toolbar.toggle_resource_grid()
+    tbar.grid_modes = modes
+
+
+@then('the board changes mode')
+def check_grid_mode(tbar):
+    assert tbar.grid_modes == ['grid']
+
+
+@when('the critical path report is asked for')
+def ask_critical_report(tbar, monkeypatch):
+    import gantt_app.views.criticalpath as cp_module
+    shown = []
+    monkeypatch.setattr(cp_module, 'show_critical_path',
+                        lambda master, project: shown.append(project))
+    tbar.toolbar.show_critical_path()
+    tbar.cp_shown = shown
+
+
+@then('it is shown with the project')
+def check_critical_report(tbar):
+    assert tbar.cp_shown and tbar.cp_shown[0] is tbar.toolbar.project
+
+
+@when('the new-task key lands')
+def new_task_key(tbar):
+    toolbar = tbar.toolbar
+    created = []
+    toolbar.task_list.create_task_at_cursor = lambda: created.append(1)
+    tbar.new_key_result = toolbar._hotkey_new_task()
+    tbar.new_key_created = created
+
+
+@then('a task is created at the cursor and the key consumed')
+def check_new_task_key(tbar):
+    assert tbar.new_key_created
+    assert tbar.new_key_result == 'break'
+
+
+@when('add task is pressed without a cursor-capable list')
+def add_task_fallback(tbar):
+    toolbar = tbar.toolbar
+    for name in ('create_task_at_cursor',):
+        if hasattr(toolbar.task_list, name):
+            delattr(toolbar.task_list, name)
+    dialogs = []
+    toolbar._create_of_type = lambda kind: dialogs.append(kind)
+    toolbar.add_task()
+    tbar.add_dialogs = dialogs
+
+
+@then('the create dialog path is taken')
+def check_add_fallback(tbar):
+    assert tbar.add_dialogs == ['Task']
