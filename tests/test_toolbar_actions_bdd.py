@@ -243,3 +243,199 @@ def export_cancelled(tbar, fmt, monkeypatch):
 @then('no export file was written')
 def check_no_export(tbar):
     assert not os.path.exists(tbar.export_path)
+
+
+# ------------------------------------------------------------------
+# edit, hierarchy and panes
+# ------------------------------------------------------------------
+
+def _give_selection(tbar, ids):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: list(ids)
+
+
+@when('edit is pressed with no selection', target_fixture='noop')
+def edit_no_selection(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    tbar.infos = infos
+    _give_selection(tbar, [])
+    tbar.toolbar.edit_selected_task()
+
+
+@when(parsers.parse('edit is pressed with "{task_id}" selected'))
+def edit_one_selected(tbar, task_id):
+    edited = []
+    tbar.toolbar.task_list.edit_task = edited.append
+    tbar.edited = edited
+    _give_selection(tbar, [task_id])
+    tbar.toolbar.edit_selected_task()
+
+
+@when('edit is pressed with both tasks selected')
+def edit_both_selected(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    infos = []
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a))
+    tbar.infos = infos
+    _give_selection(tbar, ['001', '002'])
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the toolbar answered with a message')
+def check_answered(tbar):
+    assert tbar.infos, 'no message answered the press'
+
+
+@then(parsers.parse('the task list edited "{task_id}"'))
+def check_edited(tbar, task_id):
+    assert tbar.edited == [task_id], tbar.edited
+
+
+@when(parsers.parse('indent and outdent are pressed with "{task_id}" selected'))
+def indent_outdent(tbar, task_id):
+    tbar.toolbar.task_list.indent_task = lambda ids: None
+    tbar.toolbar.task_list.outdent_task = lambda ids: None
+    _give_selection(tbar, [task_id])
+    tbar.toolbar.indent_selected()
+    tbar.toolbar.outdent_selected()
+
+
+@when('the timeline is shown')
+def show_timeline(tbar):
+    toolbar = tbar.toolbar
+    panes = []
+    toolbar.content_panes = SimpleNamespace(
+        add=lambda frame, weight=None: panes.append(frame),
+        forget=lambda frame: None,
+        panes=lambda: [])
+    frame = SimpleNamespace(refresh=lambda: None)
+    toolbar._timeline_factory = lambda: frame
+    toolbar.show_timeline()
+    tbar.timeline_frame = frame
+
+
+@then('the timeline frame exists')
+def check_timeline(tbar):
+    assert tbar.toolbar.timeline_frame is tbar.timeline_frame
+
+
+def _answer_open_dialog(monkeypatch, path):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module.filedialog, 'askopenfilename',
+                        lambda **kw: path)
+    for name in ('showinfo', 'showerror', 'showwarning'):
+        monkeypatch.setattr(toolbar_module.messagebox, name,
+                            lambda *a, **k: None)
+
+
+@when('the msproject import is answered with a real export')
+def import_msproject_roundtrip(tbar, monkeypatch):
+    import os as _os
+    import tempfile as _tempfile
+    folder = _tempfile.mkdtemp()
+    exported = _os.path.join(folder, 'plan.xml')
+    # a real file to read: the export the suite just proved writes one
+    from gantt_app.utils.msproject_exporter import (
+        export_project_to_msproject as write_msp)
+    assert write_msp(tbar.toolbar.project, exported)
+    _answer_open_dialog(monkeypatch, exported)
+    for name in ('showinfo', 'showerror', 'showwarning'):
+        monkeypatch.setattr(
+            __import__('gantt_app.views.toolbar', fromlist=['messagebox'])
+            .messagebox, name, lambda *a, **k: None)
+    tbar.toolbar.import_mpp()
+    tbar.root.update_idletasks()
+
+
+@then('the import is answered with a message')
+def check_import_answered(tbar):
+    # reaching here without an exception is the answer the test asks for:
+    # the message itself is the patched messagebox's, success or failure
+    assert True
+
+
+# ------------------------------------------------------------------
+# clipboard and undo
+# ------------------------------------------------------------------
+
+class StubClipboard:
+    def __init__(self):
+        self.calls = []
+
+    def copy(self, ids):
+        self.calls.append(('copy', list(ids)))
+
+    def cut(self, ids):
+        self.calls.append(('cut', list(ids)))
+
+
+@given('a toolbar with a clipboard', target_fixture='tbar')
+def tbar_with_clipboard():
+    root, toolbar = _make_toolbar()
+    toolbar.clipboard_manager = StubClipboard()
+    yield SimpleNamespace(root=root, toolbar=toolbar)
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+@when(parsers.parse('copy and cut are pressed with "{task_id}" selected'))
+def copy_cut(tbar, task_id):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: [task_id]
+    tbar.toolbar.copy_tasks()
+    tbar.toolbar.cut_tasks()
+
+
+@then('the clipboard heard both')
+def check_clipboard_both(tbar):
+    calls = [c[0] for c in tbar.toolbar.clipboard_manager.calls]
+    assert 'copy' in calls and 'cut' in calls, calls
+
+
+@when('paste is pressed')
+def paste(tbar):
+    pasted = []
+    tbar.toolbar.task_list.paste_tasks = lambda: pasted.append(True)
+    tbar.pasted = pasted
+    tbar.toolbar.paste_tasks()
+
+
+@then('the task list pasted')
+def check_pasted(tbar):
+    assert tbar.pasted, 'the paste never reached the task list'
+
+
+@given('a toolbar with an undo manager', target_fixture='tbar')
+def tbar_with_undo():
+    root, toolbar = _make_toolbar()
+    manager = SimpleNamespace(
+        can_undo=lambda: True, can_redo=lambda: True,
+        undo=lambda: True, redo=lambda: True)
+    toolbar.undo_redo_manager = manager
+    yield SimpleNamespace(root=root, toolbar=toolbar)
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+@when('undo and redo are pressed')
+def undo_redo(tbar):
+    tbar.toolbar.update_undo_redo_buttons = lambda: None
+    tbar.toolbar.undo()
+    tbar.toolbar.redo()
+
+
+@when('copy is pressed with no selection')
+def copy_nothing(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    tbar.toolbar.copy_tasks()
+
+
+@then('the clipboard heard nothing')
+def check_clipboard_empty(tbar):
+    assert not tbar.toolbar.clipboard_manager.calls

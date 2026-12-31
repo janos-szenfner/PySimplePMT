@@ -799,3 +799,15 @@ Feature: The deliverables board's rows answer to what is typed and clicked
     When "Phase" is folded on the board
     And the board refreshes
     Then "Phase" is still folded on the board
+
+  Scenario: The editor's status follows a changed progress
+    Given a board with deliverables "Alpha" and "Beta"
+    Then the editor pair for a progress of 100 reads done
+
+  Scenario: The editor's progress follows a changed status
+    Given a board with deliverables "Alpha" and "Beta"
+    Then the editor pair for a done status reads full progress
+
+  Scenario: The editor reads back a derived row verbatim
+    Given a board with deliverables "Alpha" and "Beta"
+    Then the editor pair for a derived row is the row's own

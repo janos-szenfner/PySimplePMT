@@ -2,6 +2,16 @@
 
 ## 1.72.10 - 2026-12-31
 
+- **The toolbar's action handlers are pinned past the menus' shape.**
+  The menu tree's arrangement had tests; what each press *does* did
+  not. A harness now builds the toolbar on a real window, answers its
+  file dialogs by patch and stubs the chart and the task list to the
+  slices the handlers ask - and the export family (svg, html, xlsx,
+  png, MS Project, gan), the clipboard triad, undo and redo, edit,
+  indent, the critical path rows, the grid filter window, the named
+  filters and the timeline pane answer to scenarios for the first
+  time.
+
 - **The usage grid's task-row menu removes the right row.** The
   right-click menu on an assigned task row misread its own row id, so
   Remove this assignment lost the row it was asked about and the

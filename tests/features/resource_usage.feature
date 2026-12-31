@@ -436,3 +436,17 @@ Feature: The resource usage grid
     Given a usage grid with an assigned task
     When the usage rows scroll
     Then no error is raised in the grid
+
+  Scenario: The search hides a team alias that matches nothing
+    Given a usage grid with a staffed team
+    When the usage search reads "zzznomatch"
+    Then the alias row is not shown
+
+  Scenario: The usage grid re-themes itself
+    Given a usage grid with an assigned task
+    When the usage grid applies the theme
+    Then no error is raised in the grid
+
+  Scenario: The cost total reads back in the committed text
+    Given a usage grid with a cost resource assigned to a task
+    Then the committed text mentions the cost

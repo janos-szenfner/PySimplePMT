@@ -43,3 +43,63 @@ Feature: The toolbar's action handlers
     Given a toolbar with a chart
     When the svg export is cancelled
     Then no export file was written
+
+  Scenario: Edit with nothing selected is answered, not raised
+    Given a toolbar with a listening task list
+    When edit is pressed with no selection
+    Then the toolbar answered with a message
+
+  Scenario: Edit with one selection opens the task's editor
+    Given a toolbar with a listening task list
+    When edit is pressed with "001" selected
+    Then the task list edited "001"
+
+  Scenario: Edit with several selected is answered, not raised
+    Given a toolbar with a listening task list
+    When edit is pressed with both tasks selected
+    Then the toolbar answered with a message
+
+  Scenario: Indent and outdent reach the task list
+    Given a toolbar with a listening task list
+    When indent and outdent are pressed with "002" selected
+    Then no error is raised in the toolbar
+
+  Scenario: The timeline view is built and shown
+    Given a toolbar with a listening task list
+    When the timeline is shown
+    Then the timeline frame exists
+
+  Scenario: The MS Project export writes the file it is asked for
+    Given a toolbar with a chart
+    When the msproject export is answered with a real path
+    Then the exported file exists
+
+  Scenario: The GAN export writes the file it is asked for
+    Given a toolbar with a chart
+    When the gan export is answered with a real path
+    Then the exported file exists
+
+  Scenario: The MS Project import reads a real file back
+    Given a toolbar with a chart
+    When the msproject import is answered with a real export
+    Then the import is answered with a message
+
+  Scenario: Copy and cut reach the clipboard manager
+    Given a toolbar with a clipboard
+    When copy and cut are pressed with "001" selected
+    Then the clipboard heard both
+
+  Scenario: Paste reaches the task list
+    Given a toolbar with a clipboard
+    When paste is pressed
+    Then the task list pasted
+
+  Scenario: Undo and redo reach their manager
+    Given a toolbar with an undo manager
+    When undo and redo are pressed
+    Then no error is raised in the toolbar
+
+  Scenario: Copy with nothing selected copies nothing
+    Given a toolbar with a clipboard
+    When copy is pressed with no selection
+    Then the clipboard heard nothing

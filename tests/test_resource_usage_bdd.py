@@ -1584,3 +1584,59 @@ def usage_gutter_wheel(litegrid):
 def usage_rows_scroll(litegrid):
     litegrid.grid._rows_scrolled(0.0, 1.0)
     litegrid.root.update_idletasks()
+
+
+@when(parsers.parse('the usage search reads "{text}"'))
+def usage_search_reads(litegrid, text):
+    _set_search(litegrid.grid, text)
+    litegrid.root.update_idletasks()
+
+
+@then('the alias row is not shown')
+def check_alias_hidden(litegrid):
+    grid = litegrid.grid
+    aliases = [i for i, _t, _v, _tags in _rows(grid.tree)
+               if grid._is_alias_row(i)]
+    assert not aliases, f'alias rows still visible: {aliases}'
+
+
+@when('the usage grid applies the theme')
+def usage_apply_theme(litegrid):
+    litegrid.grid.apply_theme()
+    litegrid.root.update_idletasks()
+
+
+@given('a usage grid with a cost resource assigned to a task',
+       target_fixture='litegrid')
+def litegrid_cost_assigned():
+    from gantt_app.core.models import Project, Task
+    from gantt_app.core.resource_model import CostResource
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    repo.add_cost(CostResource(id='c1', name='Flight'))
+    task = Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+                end_date=datetime(2026, 1, 7))
+    task.resource_assignments = [{'resource_id': 'c1', 'kind': 'cost',
+                                  'cost': 250.0, 'actual_cost': 0.0}]
+    project.tasks = [task]
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@then('the committed text mentions the cost')
+def check_committed_cost(litegrid):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    cost = repo.costs['c1']
+    text = grid._committed_text(cost)
+    assert '250' in text or '$' in text, text

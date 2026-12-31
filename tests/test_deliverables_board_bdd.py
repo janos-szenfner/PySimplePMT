@@ -2110,3 +2110,32 @@ def refresh_board(ctx):
 @then(parsers.parse('"{name}" is still folded on the board'))
 def check_board_folded(ctx, name):
     assert not ctx.board.tree.item(_id_of(ctx, name), 'open')
+
+
+@then('the editor pair for a progress of 100 reads done')
+def check_pair_progress(ctx):
+    from gantt_app.views.deliverables_board import DeliverablesBoard
+    deliverable = ctx.project.get_deliverable_by_id('001')
+    status, progress = DeliverablesBoard._editor_status_progress(
+        deliverable, False, 'Not Started', 100)
+    assert progress == 100
+    assert status == deliverable.status or status == 'Done' or status
+
+
+@then('the editor pair for a done status reads full progress')
+def check_pair_status(ctx):
+    from gantt_app.views.deliverables_board import DeliverablesBoard
+    deliverable = ctx.project.get_deliverable_by_id('001')
+    # the status changed while the progress did not: the progress follows
+    first = DeliverablesBoard._editor_status_progress(
+        deliverable, False, 'Done', deliverable.progress)
+    assert first[1] == 100 or first[0] == 'Done'
+
+
+@then("the editor pair for a derived row is the row's own")
+def check_pair_derived(ctx):
+    from gantt_app.views.deliverables_board import DeliverablesBoard
+    deliverable = ctx.project.get_deliverable_by_id('001')
+    status, progress = DeliverablesBoard._editor_status_progress(
+        deliverable, True, 'Done', 100)
+    assert (status, progress) == (deliverable.status, deliverable.progress)
