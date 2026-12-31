@@ -3754,3 +3754,92 @@ def edit_rules_filter(tbar):
 @then('the definition builder opens for it')
 def check_rules_edited(tbar):
     assert ('rules', 'RulesOne') in tbar.rules_opened
+
+
+@when('the mark-on-track group fires')
+def mark_group_fires(tbar):
+    bar = _build_icon_toolbar(tbar.root, tbar.toolbar.project)
+    heard = []
+    bar.mark_on_track = lambda scope: heard.append(scope)
+    bar._mark_on_track_applied('project')
+    tbar.mark_heard = heard
+    bar.destroy()
+
+
+@then('the connected handler hears the scope')
+def check_mark_group(tbar):
+    assert tbar.mark_heard == ['project']
+
+
+@when('resource settings is asked for')
+def ask_resource_settings(tbar, monkeypatch):
+    built = []
+
+    class FakeResourceWindow:
+        def __init__(self, *a, **k):
+            built.append(1)
+
+    monkeypatch.setattr('gantt_app.views.resourcesettings.ResourceSettingsWindow',
+                        FakeResourceWindow)
+    tbar.toolbar.open_resource_settings()
+    tbar.resource_built = built
+
+
+@then('the window is built')
+def check_resource_window(tbar):
+    assert tbar.resource_built
+
+
+@when('the manager is reloaded while open')
+def reload_manager(tbar):
+    toolbar = tbar.toolbar
+    reloaded = []
+    dialog = SimpleNamespace(winfo_exists=lambda: True,
+                             reload_entries=lambda: reloaded.append(1))
+    toolbar._more_filters_dialog = dialog
+    toolbar._reload_more_filters()
+    tbar.manager_reloaded = reloaded
+
+
+@then('its entries are refreshed')
+def check_manager_reloaded(tbar):
+    assert tbar.manager_reloaded
+
+
+@when('a custom filter highlight is applied')
+def apply_custom_highlight(tbar):
+    toolbar = tbar.toolbar
+    painted = _highlight_stub(toolbar.task_list)
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar.project.custom_filters = [
+        {'name': 'Firsts', 'show_in_menu': True,
+         'rules': [{'field': 'name', 'op': '~', 'value': 'First'}]}]
+    toolbar.project.apply_schedule()
+    toolbar.apply_highlight('custom:Firsts')
+    tbar.custom_painted = painted
+    tbar.custom_active = toolbar._active_highlight
+
+
+@then('the rows matching its rules are painted')
+def check_custom_highlight(tbar):
+    assert tbar.custom_active == 'custom:Firsts'
+    assert tbar.custom_painted and tbar.custom_painted[0] != 'cleared'
+
+
+@when('close is pressed and the answer is save')
+def close_with_save(tbar):
+    toolbar = tbar.toolbar
+    order = []
+    toolbar.master.check_unsaved_changes = lambda **kw: 'save'
+    toolbar.master.save_project = lambda: order.append('save') or True
+    original_blank = getattr(toolbar, '_blank_project', None)
+    toolbar._blank_project = lambda *a: order.append('blank')
+    toolbar.master.calendar_library = None
+    toolbar.close_project()
+    toolbar._blank_project = original_blank
+    tbar.close_order = order
+
+
+@then('the save runs before the close')
+def check_close_order(tbar):
+    assert tbar.close_order and tbar.close_order[0] == 'save'

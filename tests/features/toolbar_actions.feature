@@ -892,3 +892,28 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a rules filter is edited
     Then the definition builder opens for it
+
+  Scenario: The mark-on-track group hands its scope to the handler
+    Given a toolbar with a listening task list
+    When the mark-on-track group fires
+    Then the connected handler hears the scope
+
+  Scenario: Resource settings opens over the project
+    Given a toolbar with a listening task list
+    When resource settings is asked for
+    Then the window is built
+
+  Scenario: The filter manager reloads when it is open
+    Given a toolbar with a listening task list
+    When the manager is reloaded while open
+    Then its entries are refreshed
+
+  Scenario: A custom highlight paints through its definition
+    Given a toolbar with a listening task list
+    When a custom filter highlight is applied
+    Then the rows matching its rules are painted
+
+  Scenario: Close project saves first when asked to
+    Given a toolbar with a listening task list
+    When close is pressed and the answer is save
+    Then the save runs before the close
