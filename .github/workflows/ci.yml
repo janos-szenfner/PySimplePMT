@@ -54,13 +54,27 @@ jobs:
         # read, not gated on.
         run: xvfb-run -a python run_tests.py -v --cov
 
-      - name: Upload the coverage data
+      # .coverage is a hidden file, and upload-artifact v4 skips hidden
+      # files unless told otherwise - without include-hidden-files this
+      # upload silently never happens. The matrix means three jobs share
+      # a run, so the name carries the Python version.
+      - name: Render the coverage report
+        if: always()
+        run: |
+          if [ -f .coverage ]; then
+            python -m coverage html -d coverage-html
+          fi
+
+      - name: Upload the coverage report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coverage-data
-          path: .coverage
-          if-no-files-found: ignore
+          name: coverage-report-py${{ matrix.python-version }}
+          path: |
+            .coverage
+            coverage-html/
+          include-hidden-files: true
+          if-no-files-found: warn
 
   build-check:
     name: Package build check
