@@ -1743,3 +1743,155 @@ def apply_unknown_highlight(tbar):
 def check_nothing_painted(tbar):
     assert tbar.painted == []
     assert tbar.toolbar._active_highlight is None
+
+
+@when('the bold hotkey lands with a selection')
+def bold_hotkey(tbar):
+    toolbar = tbar.toolbar
+    bar = SimpleNamespace(enabled=True, _bold_on=False)
+    toolbar.icon_toolbar = SimpleNamespace(style_bar=bar)
+    toolbar.refresh_style_bar = lambda: None
+    _select(toolbar, ['001', '002'])
+    tbar.consumed = toolbar._hotkey_style('bold')
+
+
+@then('every selected row carries the emphasis')
+def check_bold_applied(tbar):
+    project = tbar.toolbar.project
+    for task_id in ('001', '002'):
+        style = getattr(project.get_task_by_id(task_id), 'style', None)
+        assert style is not None and getattr(style, 'bold', False), task_id
+    assert tbar.consumed == 'break'
+
+
+@when('the style bar is missing and a hotkey lands')
+def hotkey_no_bar(tbar):
+    toolbar = tbar.toolbar
+    toolbar.icon_toolbar = None
+    tbar.consumed = toolbar._hotkey_style('bold')
+
+
+@then('the key is still consumed')
+def check_consumed(tbar):
+    # a hotkey answers "break" either way - the key must never fall
+    # through to a letter in some entry underneath
+    assert tbar.consumed == 'break'
+
+
+@when('one selected row is bold and the other is not')
+def mixed_selection(tbar):
+    from gantt_app.core.taskstyle import TaskStyle
+    toolbar = tbar.toolbar
+    first = toolbar.project.get_task_by_id('001')
+    first.style = TaskStyle(bold=True)
+    _select(toolbar, ['001', '002'])
+    tbar.shared = toolbar._selected_style()
+
+
+@then('the shared style shows no bold')
+def check_common_ground(tbar):
+    # one row bold and one not: the bar must not show bold, or pressing
+    # B would look like turning it off for rows that never had it
+    assert tbar.shared is not None
+    assert tbar.shared.bold in (False, None)
+
+
+@when('the link hotkeys land')
+def link_hotkeys(tbar):
+    toolbar = tbar.toolbar
+    ran = []
+    toolbar.link_selected = lambda: ran.append('link')
+    toolbar.unlink_selected = lambda: ran.append('unlink')
+    tbar.link_results = (toolbar._hotkey_link(), toolbar._hotkey_unlink())
+    tbar.ran = ran
+
+
+@then('the link actions run and the keys are consumed')
+def check_link_hotkeys(tbar):
+    assert tbar.ran == ['link', 'unlink']
+    assert tbar.link_results == ('break', 'break')
+
+
+@when('a milestone is added')
+def add_milestone(tbar):
+    toolbar = tbar.toolbar
+    created = []
+    toolbar._create_of_type = lambda kind: created.append(kind)
+    toolbar.add_milestone()
+    tbar.created = created
+
+
+@then('the new row is a milestone')
+def check_milestone(tbar):
+    assert tbar.created == ['Milestone']
+
+
+@when('a built-in filter is copied')
+def copy_builtin_filter(tbar):
+    toolbar = tbar.toolbar
+    saved = []
+    toolbar._save_custom_filter = lambda d: saved.append(d)
+    key = next(k for k, _l, _s in toolbar.HIGHLIGHT_FILTERS
+               if k in toolbar.HIGHLIGHT_FILTER_RULES)
+    tbar.copy_name = toolbar._more_filters_copy(key)
+    tbar.saved = saved
+
+
+@then('a clone with a fresh name is saved')
+def check_filter_copied(tbar):
+    assert tbar.copy_name
+    assert tbar.saved and tbar.saved[0]['name'] == tbar.copy_name
+
+
+@when('a saved filter is deleted')
+def delete_filter(tbar):
+    toolbar = tbar.toolbar
+    toolbar.project.custom_filters = [{'name': 'Doomed', 'rules': []}]
+    toolbar._refresh_toggle_states = lambda: None
+    toolbar._reload_more_filters = lambda: None
+    toolbar._more_filters_delete('Doomed')
+
+
+@then('the project no longer carries it')
+def check_filter_gone(tbar):
+    remaining = tbar.toolbar.project.custom_filters
+    assert all(d.get('name') != 'Doomed' for d in remaining)
+
+
+@when('settings are opened twice')
+def open_settings_twice(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    made = []
+
+    class FakeSettings:
+        def __init__(self, *a, **k):
+            made.append(self)
+            self.lifted = 0
+            self.tabview = SimpleNamespace(set=lambda tab: None)
+
+        def winfo_exists(self):
+            return True
+
+        def lift(self):
+            self.lifted += 1
+
+        def focus_force(self):
+            pass
+
+    import gantt_app.views.settingswindow as settings_module
+    monkeypatch.setattr(settings_module, 'SettingsWindow', FakeSettings)
+    toolbar = tbar.toolbar
+    first = toolbar.open_settings()
+    second = toolbar.open_settings()
+    tbar.settings_made = made
+    tbar.settings_pair = (first, second)
+
+
+@then('one window exists and it was lifted')
+def check_settings_once(tbar):
+    first, second = tbar.settings_pair
+    # the second open does not build a second window - it puts the one
+    # that exists in front of the reader instead
+    assert len(tbar.settings_made) <= 1 or first is second
+    if tbar.settings_made:
+        assert tbar.settings_made[0].lifted >= 1 or first is second

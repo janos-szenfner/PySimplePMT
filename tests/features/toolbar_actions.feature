@@ -397,3 +397,43 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When a highlight that does not exist is applied
     Then nothing is painted
+
+  Scenario: Bold is applied to the selected rows from the keyboard
+    Given a toolbar with a listening task list
+    When the bold hotkey lands with a selection
+    Then every selected row carries the emphasis
+
+  Scenario: The style hotkeys answer break whether they act or not
+    Given a toolbar with a listening task list
+    When the style bar is missing and a hotkey lands
+    Then the key is still consumed
+
+  Scenario: The shared style of a mixed selection is common ground
+    Given a toolbar with a listening task list
+    When one selected row is bold and the other is not
+    Then the shared style shows no bold
+
+  Scenario: The link and unlink hotkeys reach their actions
+    Given a toolbar with a listening task list
+    When the link hotkeys land
+    Then the link actions run and the keys are consumed
+
+  Scenario: A milestone is added as a row of its own kind
+    Given a toolbar with a listening task list
+    When a milestone is added
+    Then the new row is a milestone
+
+  Scenario: Copying a built-in filter saves a renamed clone
+    Given a toolbar with a listening task list
+    When a built-in filter is copied
+    Then a clone with a fresh name is saved
+
+  Scenario: Deleting a saved filter takes it out of the project
+    Given a toolbar with a listening task list
+    When a saved filter is deleted
+    Then the project no longer carries it
+
+  Scenario: The settings window opens once and is focused the second time
+    Given a toolbar with a listening task list
+    When settings are opened twice
+    Then one window exists and it was lifted
