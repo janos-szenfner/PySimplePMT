@@ -907,3 +907,92 @@ def open_saved_plan(tbar, monkeypatch):
 def check_opened(tbar):
     names = [t.name for t in tbar.toolbar.project.tasks]
     assert names, 'no tasks survived the open'
+
+
+@when('the highlight gallery is read')
+def read_gallery(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'show_in_menu': True,
+         'rules': [{'column': 'Task Name', 'op': 'contains',
+                    'value': 'x', 'join': 'and'}]}]
+    tbar.gallery = tbar.toolbar._highlight_gallery_items()
+
+
+@then('the gallery has both sections')
+def check_gallery_sections(tbar):
+    labels = [i.get('label', '') for i in tbar.gallery]
+    headers = [i.get('label') for i in tbar.gallery
+               if i.get('type') == 'header']
+    assert 'Built-in' in headers and 'Custom' in headers, headers
+    assert any('Mine' in label for label in labels), labels
+    assert any('Clear Highlight' in label for label in labels), labels
+
+
+@when('a dropdown menu with a toggle opens')
+def open_toggle_menu(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.toggle_var = tk.BooleanVar(value=False)
+    mctx.items = [
+        {'text': 'Switch', 'type': 'toggle', 'variable': mctx.toggle_var},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+@when('the toggle row is invoked')
+def invoke_toggle(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    assert buttons, 'the toggle menu has no rows'
+    buttons[0].invoke()
+    mctx.root.update_idletasks()
+
+
+@then("the toggle's variable flipped")
+def check_toggle_flipped(mctx):
+    assert mctx.toggle_var.get() is True
+
+
+@when('the highlight is cleared')
+def clear_highlight(tbar):
+    cleared = []
+    tbar.toolbar.task_list.clear_highlight = lambda: cleared.append(True)
+    tbar.hl_cleared = cleared
+    tbar.toolbar._active_highlight = 'late'
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar.clear_highlight()
+
+
+@then('the task list cleared its highlight')
+def check_hl_cleared(tbar):
+    assert tbar.hl_cleared, 'the clear never reached the task list'
+
+
+@when(parsers.parse('the query "{query}" is applied'))
+def apply_query(tbar, query):
+    heard = []
+    def record(ids):
+        heard.append(set(ids))
+        return len(ids), 2
+    tbar.toolbar.task_list.apply_matching_ids = record
+    tbar.query_heard = heard
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar._apply_query_filter(query)
+    tbar.root.update_idletasks()
+
+
+@then('the task list heard the query rows')
+def check_query_rows(tbar):
+    assert tbar.query_heard, 'the query never reached the task list'
+    assert tbar.query_heard[0], 'the query matched nothing'
+
+
+@when('project info is opened')
+def open_project_info(tbar):
+    tbar.toolbar.edit_project_info()
+    tbar.root.update_idletasks()
+    for stray in tbar.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass

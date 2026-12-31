@@ -255,3 +255,34 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When open is answered with a real saved plan
     Then the opened plan's tasks arrive
+
+  Scenario: The highlight gallery lists built-ins and customs apart
+    Given a toolbar with a listening task list
+    When the highlight gallery is read
+    Then the gallery has both sections
+
+  Scenario: A toggle row ticks and unticks
+    Given a fresh root window
+    When a dropdown menu with a toggle opens
+    And the toggle row is invoked
+    Then the toggle's variable flipped
+
+  Scenario: Clearing the highlight reaches the task list
+    Given a toolbar with a listening task list
+    When the highlight is cleared
+    Then the task list cleared its highlight
+
+  Scenario: A valid query filter narrows the grid
+    Given a toolbar with a listening task list
+    When the query "name ~ 'First'" is applied
+    Then the task list heard the query rows
+
+  Scenario: A broken query is answered, not raised
+    Given a toolbar with a listening task list
+    When the query "(((" is applied
+    Then no error is raised in the toolbar
+
+  Scenario: The project info panel opens
+    Given a toolbar with a listening task list
+    When project info is opened
+    Then no error is raised in the toolbar
