@@ -710,3 +710,47 @@ Feature: The deliverables board's rows answer to what is typed and clicked
     When the board undoes
     And the board redoes
     Then no error is raised
+
+  # ---- the last branches -----------------------------------------------------
+
+  Scenario: Dragging onto a row's edge shows the drop line
+    Given a board with deliverables "Alpha" and "Beta"
+    When the mouse presses "Alpha"
+    And the mouse drags onto the top edge of "Beta"
+    Then the drop line is showing
+
+  Scenario: Dragging onto a row's middle marks it as parent
+    Given a board with deliverables "Alpha" and "Beta"
+    When the mouse presses "Alpha"
+    And the mouse drags onto the middle of "Beta"
+    Then the parent drop target is marked
+
+  Scenario: The gutter wheel scrolls the grid
+    Given a board with deliverables "Alpha" and "Beta"
+    When the gutter wheel turns both ways
+    Then no error is raised
+
+  Scenario: The selection status of a deliverable reads back
+    Given a board with deliverables "Alpha" and "Beta"
+    When "Alpha" is selected on the board
+    Then the board's selection status is not empty
+
+  Scenario: The selection status of a task row reads the task
+    Given a board with a deliverable carrying a task row
+    When the board's task row is selected
+    Then the board's selection status is not empty
+
+  Scenario: The board pushes its selection status
+    Given a board with deliverables "Alpha" and "Beta"
+    When "Alpha" is selected on the board
+    And the board pushes its selection status
+    Then no error is raised
+
+  Scenario: The reports panel opens from the board
+    Given a board with deliverables "Alpha" and "Beta"
+    When the board opens its reports
+    Then no error is raised
+
+  Scenario: A task row reads its assignee's name
+    Given a board with a deliverable carrying an assigned task row
+    Then the task row shows the assignee's name

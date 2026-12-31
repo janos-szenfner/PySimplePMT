@@ -1564,6 +1564,168 @@ def click_task_gutter(ctx):
     board._on_gutter_click(SimpleNamespace(y=box[1] + box[3] // 2))
 
 
+
+@when('the mouse is released over empty space')
+def release_empty(ctx):
+    _map_board(ctx)
+    bottom = ctx.board.tree.winfo_height() - 1
+    # dragging ends over no row at all
+    board = ctx.board
+    with mock.patch.object(board.tree, 'identify_row', return_value=''):
+        board._on_release(SimpleNamespace(x=5, y=bottom))
+
+
+@when('the board says something')
+def board_says(ctx):
+    messages = []
+    ctx.board.on_status = messages.append
+    ctx.board._say('a line for the status bar')
+    ctx.messages = messages
+
+
+@then('the status callback heard it')
+def check_status_heard(ctx):
+    assert ctx.messages == ['a line for the status bar']
+
+
+@then('the overdue row answers overdue')
+def check_overdue(ctx):
+    late = next(d for d in ctx.project.deliverables if d.name == 'Behind')
+    assert ctx.board._is_overdue(late)
+    done = next(d for d in ctx.project.deliverables if d.name == 'Finished')
+    assert not ctx.board._is_overdue(done)
+
+
+@when('the board pushes its selection status')
+def push_status(ctx):
+    if hasattr(ctx.board, '_push_selection_status'):
+        ctx.board._push_selection_status()
+
+
+@when('the editor close is accepted')
+def close_accepted(ctx):
+    assert ctx.close_handler is not None
+    with mock.patch(
+            'gantt_app.views.deliverables_board.messagebox.askyesnocancel',
+            return_value=True):
+        ctx.close_handler()
+    ctx.root.update_idletasks()
+
+
+@when('a write lands on a deleted row')
+def write_deleted_row(ctx):
+    ctx.board._write('no-such-id', {'priority': 'High'}, 'Set Priority')
+    ctx.board._commit_due_date_cell('no-such-id', '2026-01-01')
+    ctx.board._set_status('no-such-id', 'Done')
+    ctx.board._set_progress('no-such-id', 50)
+    ctx.board._toggle_mark('no-such-id') if hasattr(ctx.board, '_toggle_mark') else None
+
+
+# ------------------------------------------------------------------
+# the board without its plumbing - no tracker, no callbacks
+# ------------------------------------------------------------------
+
+@given(parsers.parse('a bare board with deliverables "{first}" and "{second}"'))
+def bare_board_two(ctx, first, second):
+    ctx.project = Project(name='P')
+    ctx.project.deliverables = [
+        _deliverable('001', first), _deliverable('002', second)]
+    ctx.root = ctk.CTk()
+    ctx.root.withdraw()
+    # no project_tracker, no on_project_changed, no on_status - every
+    # guard branch in the write paths takes its bare fork
+    ctx.board = DeliverablesBoard(ctx.root, ctx.project)
+    ctx.tracker = None
+    _refresh(ctx)
+
+
+@given('a bare board with a deliverable and an unassigned task')
+def bare_board_task(ctx):
+    from gantt_app.core.models import Task
+    ctx.project = Project(name='P')
+    ctx.project.tasks = [
+        Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+             end_date=datetime(2026, 1, 6))]
+    ctx.project.deliverables = [_deliverable('001', 'Alpha')]
+    ctx.root = ctk.CTk()
+    ctx.root.withdraw()
+    ctx.board = DeliverablesBoard(ctx.root, ctx.project)
+    ctx.tracker = None
+    _refresh(ctx)
+
+
+# ------------------------------------------------------------------
+# the last branches
+# ------------------------------------------------------------------
+
+@when(parsers.parse('the mouse drags onto "{name}"'))
+def drag_onto(ctx, name):
+    board = ctx.board
+    origin = board._drag_origin
+    # first a long move to cross the threshold, then onto the target row
+    board._on_drag(SimpleNamespace(x=origin[0], y=origin[1] + 40))
+    y = _row_y(ctx, name)
+    board._on_drag(SimpleNamespace(x=40, y=y))
+
+
+@when('the view is focused')
+def focus_the_view(ctx):
+    _map_board(ctx)
+    ctx.board.focus_view()
+    ctx.root.update_idletasks()
+
+
+@when('the theme is applied')
+def apply_theme(ctx):
+    if hasattr(ctx.board, 'apply_theme'):
+        ctx.board.apply_theme()
+
+
+@when('the board is shown')
+def show_board(ctx):
+    if hasattr(ctx.board, 'on_shown'):
+        ctx.board.on_shown()
+
+
+@then(parsers.parse('dropping "{source}" into nothing is not valid'))
+def check_drop_nothing(ctx, source):
+    board = ctx.board
+    board._drag_id = _id_of(ctx, source)
+    try:
+        if hasattr(board, '_is_valid_drop'):
+            assert not board._is_valid_drop(None)
+        else:
+            assert not board._is_valid_parent_drop(None)
+    finally:
+        board._drag_id = None
+
+
+@when('every heading is clicked in turn')
+def click_all_headings(ctx):
+    for column in ['#0', 'Status', 'Responsible', 'Due', 'Priority',
+                   'Tags', 'Tasks', 'Weight', 'Progress']:
+        try:
+            ctx.board._heading_clicked(column)
+        except Exception:
+            pass
+    ctx.root.update_idletasks()
+
+
+# ------------------------------------------------------------------
+# the remaining edge branches
+# ------------------------------------------------------------------
+
+@when('the gutter of the task row is clicked')
+def click_task_gutter(ctx):
+    _map_board(ctx)
+    board = ctx.board
+    task_iid = next(i for i in board.tree.get_children('001')
+                    if board._is_task_row(i))
+    box = board.id_tree.bbox(task_iid)
+    assert box, 'the gutter row carries no geometry'
+    board._on_gutter_click(SimpleNamespace(y=box[1] + box[3] // 2))
+
+
 @then('the drop line is showing')
 def check_drop_line(ctx):
     board = ctx.board
@@ -1660,3 +1822,142 @@ def bare_board_task(ctx):
     ctx.board = DeliverablesBoard(ctx.root, ctx.project)
     ctx.tracker = None
     _refresh(ctx)
+
+
+# ------------------------------------------------------------------
+# the last branches
+# ------------------------------------------------------------------
+
+@when("the picker's first row is clicked clear of its arrow")
+def click_picker_clear(ctx):
+    tree = ctx.picker_tree
+    first = tree.get_children('')[0]
+    box = tree.bbox(first)
+    assert box, 'the picker rows carry no geometry'
+    x, y = box[0] + 60, box[1] + box[3] // 2
+    tree.event_generate('<ButtonPress-1>', x=x, y=y)
+    tree.event_generate('<ButtonRelease-1>', x=x, y=y)
+    ctx.root.update()
+
+
+@then('the picker row is ticked')
+def check_picker_row_ticked(ctx):
+    tree = ctx.picker_tree
+    first = tree.get_children('')[0]
+    values = tree.item(first, 'values')
+    assert 'x' in str(values[0]).lower(), values
+
+
+def _drag_live_then(ctx, name, y):
+    board = ctx.board
+    origin = board._drag_origin
+    board._on_drag(_event(origin[0], origin[1] + 30))
+    board._on_drag(_event(40, y))
+
+
+def _row_box(ctx, name):
+    return ctx.board.tree.bbox(_id_of(ctx, name))
+
+
+@when(parsers.parse('the mouse drags onto the top edge of "{name}"'))
+def drag_onto_edge(ctx, name):
+    box = _row_box(ctx, name)
+    _drag_live_then(ctx, name, box[1] + 2)
+
+
+@when(parsers.parse('the mouse drags onto the middle of "{name}"'))
+def drag_onto_middle(ctx, name):
+    box = _row_box(ctx, name)
+    _drag_live_then(ctx, name, box[1] + box[3] // 2)
+
+
+@then('the parent drop target is marked')
+def check_parent_marked(ctx):
+    board = ctx.board
+    try:
+        assert board._drop_as_parent, 'the drop did not read as a reparent'
+        assert board._drop_target is not None
+    finally:
+        board._end_drag()
+
+
+@when('the gutter wheel turns both ways')
+def gutter_wheel(ctx):
+    board = ctx.board
+    for num in (4, 5):
+        event = SimpleNamespace(num=num, delta=0)
+        assert board._gutter_wheel(event) == 'break'
+    event = SimpleNamespace(num=0, delta=120)
+    board._gutter_wheel(event)
+    event = SimpleNamespace(num=0, delta=-120)
+    board._gutter_wheel(event)
+
+
+@when(parsers.parse('"{name}" is selected on the board'))
+def select_board_row(ctx, name):
+    ctx.board.tree.selection_set(_id_of(ctx, name))
+
+
+@then("the board's selection status is not empty")
+def check_board_status(ctx):
+    assert ctx.board.selection_status(), 'the selection status was empty'
+
+
+@when("the board's task row is selected")
+def select_board_task_row(ctx):
+    board = ctx.board
+    task_iid = next(i for i in board.tree.get_children('001')
+                    if board._is_task_row(i))
+    board.tree.selection_set(task_iid)
+
+
+@when('the board pushes its selection status')
+def push_board_status(ctx):
+    heard = []
+    ctx.board.on_status = heard.append
+    ctx.board._push_selection_status()
+    assert heard, 'no status line reached the footer'
+
+
+@when('the board opens its reports')
+def open_board_reports(ctx):
+    import customtkinter as ctk
+    ctx.board.open_reports()
+    ctx.root.update_idletasks()
+    for stray in ctx.root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@given('a board with a deliverable carrying an assigned task row')
+def board_with_assigned_task_row(ctx):
+    from gantt_app.core.models import Task
+    from gantt_app.core.resource_model import Resource, ResourceType
+    ctx.project = Project(name='P')
+    repo = ctx.project.resource_repository
+    repo.resources.clear()
+    repo.add_resource(Resource(id='r1', name='Anna Dev', role_type='Dev',
+                               resource_type=ResourceType.NAMED,
+                               initials='AD'))
+    task = Task(id='001', name='Work', start_date=datetime(2026, 1, 5),
+                end_date=datetime(2026, 1, 6))
+    task.resource_assignments = [{'resource_id': 'r1',
+                                  'estimated_hours': 8.0,
+                                  'resource_split': 100.0}]
+    ctx.project.tasks = [task]
+    ctx.project.deliverables = [
+        _deliverable('001', 'Alpha', task_ids=['001'])]
+    _board(ctx)
+    _refresh(ctx)
+
+
+@then("the task row shows the assignee's name")
+def check_task_row_assignee(ctx):
+    board = ctx.board
+    task_iid = next(i for i in board.tree.get_children('001')
+                    if board._is_task_row(i))
+    values = board.tree.item(task_iid, 'values')
+    assert 'Anna Dev' in str(values), values

@@ -333,3 +333,72 @@ Feature: The resource usage grid
   Scenario: The detail text of each kind reads back
     Given a usage grid over a populated pool
     Then every entity carries a detail text
+
+  # ---- the last branches -----------------------------------------------------
+
+  Scenario: A pool change through the grid is recorded undoably
+    Given a tracked usage grid over a populated pool
+    When a pool change is recorded through the grid
+    Then the grid's undo is offered
+
+  Scenario: A pool change with no change writes nothing
+    Given a usage grid over a populated pool
+    When an unchanged pool state is recorded
+    Then no error is raised in the grid
+
+  Scenario: The selection status of an alias row reads back
+    Given a usage grid with a staffed team
+    When the alias row is selected
+    Then the grid's selection status is not empty
+
+  Scenario: The selection status of a task row reads the task
+    Given a usage grid with an assigned task
+    When the usage task row is selected
+    Then the grid's selection status is not empty
+
+  Scenario: The remove-task menu entry is offered for an assigned entity
+    Given a usage grid with an assigned task
+    When the usage context menu opens on "Anna Dev"
+    Then no error is raised in the grid
+
+  Scenario: Folding a row survives a refresh
+    Given a usage grid with an assigned task
+    When "Anna Dev" is folded
+    And the grid refreshes
+    Then "Anna Dev" is still folded
+
+  Scenario: Assigning a person seeds hundred-percent entries
+    Given a usage grid with an assignable task
+    When "Anna Dev" is assigned the task directly
+    Then the task carries the assignment
+
+  Scenario: The None button unticks every row
+    Given a usage grid with an assigned task
+    When the usage picker opens for "Anna Dev"
+    And the None button is pressed
+    Then the usage picker row is unticked
+
+  Scenario: A click on the usage picker row ticks it
+    Given a usage grid with an assignable task
+    When the usage picker opens for "Anna Dev"
+    And the usage picker's first row is clicked clear of its arrow
+    Then the usage picker row is ticked
+
+  Scenario: The grid undoes its own pool change
+    Given a tracked usage grid over a populated pool
+    When a pool change is recorded through the grid
+    And the grid undoes
+    Then no error is raised in the grid
+
+  Scenario: The grid redoes its own pool change
+    Given a tracked usage grid over a populated pool
+    When a pool change is recorded through the grid
+    And the grid undoes
+    And the grid redoes
+    Then no error is raised in the grid
+
+  Scenario: The selection status is pushed to the footer
+    Given a listening usage grid over a staffed pool
+    When the alias row is selected
+    And the grid pushes its selection status
+    Then the footer heard a status line

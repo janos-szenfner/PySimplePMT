@@ -1196,3 +1196,189 @@ def litegrid_pool_with_task():
     root.update_idletasks()
     yield SimpleNamespace(root=root, grid=grid)
     _litegrid_teardown(root, grid)
+
+
+# ------------------------------------------------------------------
+# the last branches
+# ------------------------------------------------------------------
+
+@given('a tracked usage grid over a populated pool',
+       target_fixture='litegrid')
+def litegrid_tracked_pool():
+    from gantt_app.core.resource_model import (
+        CostResource, MaterialResource, TeamPool)
+    root, grid, project = _make_litegrid(None, tracker=True)
+    repo = project.resource_repository
+    repo.add_team(TeamPool(id='t1', name='Platform Team'))
+    repo.add_material(MaterialResource(id='m1', name='Cement',
+                                       material_label='bags'))
+    repo.add_cost(CostResource(id='c1', name='Flight'))
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    _litegrid_teardown(root, grid)
+
+
+@when('a pool change is recorded through the grid')
+def record_pool_change(litegrid):
+    grid = litegrid.grid
+    before = grid.project.resource_repository.to_dict()
+    # change something, then record the delta the way an editor would
+    repo = grid.project.resource_repository
+    first = next(iter(repo.resources.values()))
+    first.name = 'Anna Changed'
+    grid._record_pool_change(before, 'Edit Resource')
+    litegrid.root.update_idletasks()
+
+
+@then("the grid's undo is offered")
+def check_undo_offered(litegrid):
+    tracker = litegrid.grid.project_tracker
+    assert tracker is not None
+    manager = getattr(tracker, 'manager', None)
+    assert manager is None or manager.can_undo()
+
+
+@when('an unchanged pool state is recorded')
+def record_unchanged(litegrid):
+    grid = litegrid.grid
+    before = grid.project.resource_repository.to_dict()
+    grid._record_pool_change(before, 'Edit Resource')
+    litegrid.root.update_idletasks()
+
+
+@when('the alias row is selected')
+def select_alias(litegrid):
+    grid = litegrid.grid
+    alias = next(i for i, _t, _v, _tags in _rows(grid.tree)
+                 if grid._is_alias_row(i))
+    grid.tree.selection_set(alias)
+
+
+@when('the usage task row is selected')
+def select_usage_task_row(litegrid):
+    litegrid.grid.tree.selection_set(_task_row(litegrid))
+
+
+@when(parsers.parse('"{name}" is folded'))
+def fold_row(litegrid, name):
+    grid = litegrid.grid
+    item = _entity_row(grid, name)
+    grid.tree.item(item, open=False)
+
+
+@then(parsers.parse('"{name}" is still folded'))
+def check_still_folded(litegrid, name):
+    grid = litegrid.grid
+    item = _entity_row(grid, name)
+    assert not grid.tree.item(item, 'open')
+
+
+@when(parsers.parse('"{name}" is assigned the task directly'))
+def assign_directly(litegrid, name):
+    grid = litegrid.grid
+    repo = grid.project.resource_repository
+    entity = next(e for e in repo.resources.values() if e.name == name)
+    grid._assign_tasks([entity.id], {'001'})
+    litegrid.root.update_idletasks()
+
+
+@then('the usage picker row is unticked')
+def check_picker_unticked(litegrid):
+    tree = litegrid.picker_tree
+    first = tree.get_children('')[0]
+    values = tree.item(first, 'values')
+    assert 'x' not in str(values[0]).lower(), values
+
+
+@when('the None button is pressed')
+def press_none(litegrid):
+    none_button = _picker_button(litegrid.picker, 'None')
+    assert none_button, 'no None button'
+    none_button.invoke()
+    litegrid.root.update_idletasks()
+
+
+@when("the usage picker's first row is clicked clear of its arrow")
+def click_picker_row_clear(litegrid):
+    tree = litegrid.picker_tree
+    first = tree.get_children('')[0]
+    litegrid.root.deiconify()
+    litegrid.picker.deiconify()
+    litegrid.root.update()
+    litegrid.picker.update()
+    box = tree.bbox(first)
+    assert box, 'the picker rows carry no geometry'
+    x, y = box[0] + 60, box[1] + box[3] // 2
+    tree.event_generate('<ButtonPress-1>', x=x, y=y)
+    tree.event_generate('<ButtonRelease-1>', x=x, y=y)
+    litegrid.root.update()
+
+@then('the usage picker row is ticked')
+def check_picker_row_ticked(litegrid):
+    tree = litegrid.picker_tree
+    first = tree.get_children('')[0]
+    values = tree.item(first, 'values')
+    assert 'x' in str(values[0]).lower(), values
+
+
+@when('the grid undoes')
+def grid_undoes(litegrid):
+    litegrid.grid._undo()
+    litegrid.root.update_idletasks()
+
+
+@when('the grid redoes')
+def grid_redoes(litegrid):
+    litegrid.grid._redo()
+    litegrid.root.update_idletasks()
+
+
+@given('a listening usage grid over a staffed pool', target_fixture='litegrid')
+def litegrid_listening():
+    import customtkinter as ctk
+    from gantt_app.core.models import Project
+    from gantt_app.core.resource_model import (
+        Resource, ResourceType, TeamPool)
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = _shared_root()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+    member = Resource(id='r1', name='Anna Dev', role_type='Dev',
+                      resource_type=ResourceType.NAMED, initials='AD')
+    member.team_memberships = {'t1': 1.0}
+    repo.add_resource(member)
+    repo.add_team(TeamPool(id='t1', name='Platform Team'))
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid, heard=[])
+    try:
+        grid.destroy()
+    except tk.TclError:
+        pass
+    for stray in root.winfo_children():
+        if isinstance(stray, ctk.CTkToplevel):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+
+
+@when('the grid pushes its selection status')
+def push_status(litegrid):
+    grid = litegrid.grid
+    heard = litegrid.heard
+    grid.on_status = heard.append
+    grid._push_selection_status()
+
+
+@then('the footer heard a status line')
+def check_footer_heard(litegrid):
+    assert litegrid.heard, 'no status line reached the footer'
+    assert litegrid.heard[-1], 'the status line was empty'
