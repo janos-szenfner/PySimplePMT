@@ -1568,3 +1568,19 @@ def check_unticked(litegrid):
     task = litegrid.grid.project.get_task_by_id('001')
     assigned = {a.get('resource_id') for a in task.resource_assignments}
     assert 'r1' not in assigned, assigned
+
+
+@when('the usage gutter wheel turns both ways')
+def usage_gutter_wheel(litegrid):
+    grid = litegrid.grid
+    for num in (4, 5):
+        event = SimpleNamespace(num=num, delta=0)
+        assert grid._gutter_wheel(event) == 'break'
+    for delta in (120, -120):
+        grid._gutter_wheel(SimpleNamespace(num=0, delta=delta))
+
+
+@when('the usage rows scroll')
+def usage_rows_scroll(litegrid):
+    litegrid.grid._rows_scrolled(0.0, 1.0)
+    litegrid.root.update_idletasks()

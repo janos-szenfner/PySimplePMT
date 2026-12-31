@@ -426,3 +426,13 @@ Feature: The resource usage grid
     Given a usage grid with an assigned task and a free hand
     When Anna Dev is unticked from the task
     Then only the free hand keeps the task
+
+  Scenario: The usage gutter wheel scrolls the grid
+    Given a usage grid with an assigned task
+    When the usage gutter wheel turns both ways
+    Then no error is raised in the grid
+
+  Scenario: The usage grid scrolls its rows
+    Given a usage grid with an assigned task
+    When the usage rows scroll
+    Then no error is raised in the grid
