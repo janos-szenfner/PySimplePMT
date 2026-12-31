@@ -70,3 +70,29 @@ Feature: The resource usage grid
     Then the pool no longer holds "Anna Dev"
     And "Build API" no longer carries the deleted entity
     And undo restores the resource and the assignment
+
+  # ---- the grid's own filters --------------------------------------------
+
+  Scenario: The search narrows the grid to matching entities
+    Given a usage grid over a populated pool
+    When the usage grid's search is set to "anna"
+    Then the usage grid shows "Anna Dev"
+    And the usage grid does not show "Cement"
+
+  Scenario: The search matches a resource's role
+    Given a usage grid over a populated pool
+    When the usage grid's search is set to "dev"
+    Then the usage grid shows "Anna Dev"
+
+  Scenario: The type filter keeps only its own sections
+    Given a usage grid over a populated pool
+    When the usage grid's type filter is set to materials
+    Then the usage grid shows "Cement"
+    And the usage grid does not show "Anna Dev"
+
+  Scenario: Clearing the search brings every entity back
+    Given a usage grid over a populated pool
+    When the usage grid's search is set to "anna"
+    And the usage grid's search is cleared
+    Then the usage grid shows "Anna Dev"
+    And the usage grid shows "Cement"

@@ -2,6 +2,16 @@
 
 ## 1.72.10 - 2026-12-31
 
+- **The boards' own filters and edits are pinned.** The deliverables
+  board's search, status filter, gutter marks and cell editing, and the
+  resource usage grid's search and type filter, answered to clicks and
+  keystrokes no test ever made - the task picker's empty window shipped
+  in exactly this blind spot. The scenarios drive the widgets the way a
+  hand does: type, filter, tick, edit, abandon. Along the way the test
+  batch grew past what the full-application fixture can survive in one
+  process, so the new grid scenarios build the widget alone, the way
+  the board tests always have.
+
 - **The test suite reached the panels and menus it had not pinned.**
   The deliverable reports panel, the task list's right-click menu and
   the dashboard's arithmetic - weighted progress, the donut's slices,

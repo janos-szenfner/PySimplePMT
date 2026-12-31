@@ -10,6 +10,8 @@ These tests require a display because they build the full GanttApp.
 import tkinter as tk
 from datetime import datetime
 
+from types import SimpleNamespace
+
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -333,3 +335,100 @@ def undo_restores_resource_and_assignment(app):
     live = _task(app, "Build API")
     assert any(a.get("resource_id") == "r1"
                for a in live.resource_assignments)
+
+
+# ------------------------------------------------------------------
+# the lightweight usage grid - no full application needed
+# ------------------------------------------------------------------
+
+@given('a usage grid over a populated pool', target_fixture='litegrid')
+def lite_grid():
+    """A ResourceUsageGrid over the populated pool, without the app."""
+    import customtkinter as ctk
+    from gantt_app.core.models import Project
+    from gantt_app.core.resource_model import (
+        CostResource, MaterialResource, Resource, ResourceType, TeamPool,
+    )
+    from gantt_app.views.resource_usage import ResourceUsageGrid
+
+    root = ctk.CTk()
+    root.withdraw()
+    project = Project(name='P')
+    repo = project.resource_repository
+    repo.resources.clear()
+    repo.teams.clear()
+    repo.materials.clear()
+    repo.costs.clear()
+
+    anna = Resource(id='r1', name='Anna Dev', role_type='Dev',
+                    resource_type=ResourceType.NAMED, initials='AD')
+    repo.add_resource(anna)
+    repo.add_team(TeamPool(id='t1', name='Platform Team'))
+    repo.add_material(MaterialResource(id='m1', name='Cement',
+                                       material_label='bags'))
+    repo.add_cost(CostResource(id='c1', name='Flight'))
+
+    grid = ResourceUsageGrid(root, project)
+    grid.refresh()
+    root.update_idletasks()
+    yield SimpleNamespace(root=root, grid=grid)
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+# ------------------------------------------------------------------
+# the grid's own filters
+# ------------------------------------------------------------------
+
+def _set_search(grid, text):
+    grid.search_entry.delete(0, tk.END)
+    if text:
+        grid.search_entry.insert(0, text)
+    grid.refresh()
+
+
+@when('the usage grid\'s search is set to "anna"')
+def search_anna(litegrid):
+    litegrid.grid.search_entry.delete(0, tk.END)
+    litegrid.grid.search_entry.insert(0, 'anna')
+    litegrid.grid.refresh()
+    litegrid.root.update_idletasks()
+
+
+@when('the usage grid\'s search is set to "dev"')
+def search_dev(litegrid):
+    litegrid.grid.search_entry.delete(0, tk.END)
+    litegrid.grid.search_entry.insert(0, 'dev')
+    litegrid.grid.refresh()
+    litegrid.root.update_idletasks()
+
+
+@when("the usage grid's search is cleared")
+def clear_search(litegrid):
+    litegrid.grid.search_entry.delete(0, tk.END)
+    litegrid.grid.refresh()
+    litegrid.root.update_idletasks()
+
+
+@when("the usage grid's type filter is set to materials")
+def filter_materials(litegrid):
+    grid = litegrid.grid
+    values = grid.type_filter.cget('values')
+    material_value = next((v for v in values if 'aterial' in str(v)), None)
+    assert material_value, f'no material choice in {values}'
+    grid.type_filter.set(material_value)
+    grid.refresh()
+    litegrid.root.update_idletasks()
+
+
+@then(parsers.parse('the usage grid shows "{name}"'))
+def grid_shows(litegrid, name):
+    texts = [row[1] for row in _rows(litegrid.grid.tree)]
+    assert name in texts, f'{name} not in {texts}'
+
+
+@then(parsers.parse('the usage grid does not show "{name}"'))
+def grid_hides(litegrid, name):
+    texts = [row[1] for row in _rows(litegrid.grid.tree)]
+    assert name not in texts, f'{name} unexpectedly in {texts}'
