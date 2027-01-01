@@ -216,3 +216,43 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user tags the first task with a label
     Then the label survives a save round-trip
+
+  Scenario: A user levels an overloaded resource
+    Given the user has a plan with tasks
+    When the user double-books a resource and levels the plan
+    Then the levelling answers with the plan still standing
+
+  Scenario: A user staffs two tasks with the same person
+    Given the user has a plan with tasks
+    When the user assigns one resource to two tasks
+    Then both tasks carry the assignment
+
+  Scenario: A user moves the whole project out
+    Given the user has a plan with tasks
+    When the user shifts every task by a week
+    Then the plan's dates all moved together
+
+  Scenario: A user watches a phase roll up progress
+    Given the user has a plan with tasks
+    When the user finishes the child of a phase
+    Then the phase shows the progress of its children
+
+  Scenario: A user undoes a paste and redoes it
+    Given the user has a plan with tasks
+    When the user copies pastes undoes and redoes
+    Then the plan ends with the extra copy in place
+
+  Scenario: A user saves the plan under a new name
+    Given the user has a plan with tasks
+    When the user saves the plan twice under two names
+    Then both files on disk hold the tasks
+
+  Scenario: A user filters the grid down to nothing and back
+    Given the user has a plan with tasks
+    When the user searches for a task that does not exist
+    Then the grid empties and recovers when cleared
+
+  Scenario: A user checks what the plan costs
+    Given the user has a plan with tasks
+    When the user staffs a task with a paid resource
+    Then the resource carries its rate

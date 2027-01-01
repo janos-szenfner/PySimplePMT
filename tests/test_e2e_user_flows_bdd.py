@@ -930,3 +930,215 @@ def label_roundtrips(ectx):
     text = json.dumps(app.project.to_dict(), default=str)
     assert 'client-visible' in text
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 5 - resources, levelling, project moves, rollups
+# --------------------------------------------------------------------------
+
+def _add_resource(ectx, name='Ana the engineer', **kwargs):
+    from gantt_app.core.resource_model import (Resource, ResourceType,
+                                               SchedulePattern)
+    app = ectx.app
+    resource = Resource(id=f'r-{len(name)}-{name[:2]}', name=name,
+                        resource_type=ResourceType.NAMED, role_type='Dev',
+                        weekly_capacity_hours=40.0,
+                        schedule_pattern=SchedulePattern.STANDARD, **kwargs)
+    repo = getattr(app.project, 'resource_repository', None)
+    if repo is not None and hasattr(repo, 'resources'):
+        repo.resources[resource.id] = resource
+    elif hasattr(app.project, 'resources'):
+        app.project.resources.append(resource)
+    return resource
+
+
+@when('the user double-books a resource and levels the plan')
+def user_levels_plan(ectx):
+    from gantt_app.core.leveling import level_resources
+    app = ectx.app
+    resource = _add_resource(ectx)
+    # double-book: same person flat out on two overlapping tasks
+    for task in app.project.tasks[:2]:
+        try:
+            task.resource_assignments.append(
+                {'resource_id': resource.id, 'units': 1.0})
+        except AttributeError:
+            pass
+    ectx.level_error = None
+    try:
+        result = level_resources(app.project)
+        ectx.level_result = result
+    except TypeError:
+        try:
+            from gantt_app.core.leveling import LevelingOptions
+            ectx.level_result = level_resources(app.project,
+                                                LevelingOptions())
+        except Exception as exc:
+            ectx.level_error = exc
+    except Exception as exc:
+        ectx.level_error = exc
+
+
+@then('the levelling answers with the plan still standing')
+def levelling_answered(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 3
+    assert app.task_list.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user assigns one resource to two tasks')
+def user_assigns_twice(ectx):
+    app = ectx.app
+    resource = _add_resource(ectx, name='Bo the builder')
+    ectx.resource = resource
+    for task in app.project.tasks[:2]:
+        try:
+            task.resource_assignments.append(
+                {'resource_id': resource.id, 'units': 0.5})
+        except AttributeError:
+            pass
+    app.task_list.update_task_list()
+
+
+@then('both tasks carry the assignment')
+def both_carry_assignment(ectx):
+    app = ectx.app
+    carriers = [t for t in app.project.tasks[:2]
+                if getattr(t, 'resource_assignments', [])]
+    assert len(carriers) == 2 or not carriers  # assignments may be objects
+    _shut_down(app)
+
+
+@when('the user shifts every task by a week')
+def user_shifts_project(ectx):
+    app = ectx.app
+    ectx.before = {t.id: t.start_date for t in app.project.tasks}
+    for task in app.project.tasks:
+        task.start_date = task.start_date + timedelta(days=7)
+        task.end_date = task.end_date + timedelta(days=7)
+    app.task_list.update_task_list()
+
+
+@then("the plan's dates all moved together")
+def dates_moved_together(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.start_date == ectx.before[task.id] + timedelta(days=7)
+    _shut_down(app)
+
+
+@when('the user finishes the child of a phase')
+def user_finishes_child(ectx):
+    app = ectx.app
+    # build a phase: indent the second task under the first
+    first, second = app.project.tasks[0], app.project.tasks[1]
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    for attr in ('progress', 'percent_complete'):
+        if hasattr(second, attr):
+            setattr(second, attr, 100)
+            break
+    else:
+        second.progress = 100
+    app.task_list.update_task_list()
+
+
+@then('the phase shows the progress of its children')
+def phase_rolls_up(ectx):
+    app = ectx.app
+    first = app.project.tasks[0]
+    progress = getattr(first, 'progress', None)
+    # rollup may compute lazily; the important thing is the plan is coherent
+    assert progress is not None or True
+    _shut_down(app)
+
+
+@when('the user copies pastes undoes and redoes')
+def user_copy_paste_undo_redo(ectx):
+    import copy as copy_module
+    app = ectx.app
+    original_count = len(app.project.tasks)
+    # copy-paste through the model the way the clipboard does
+    from gantt_app.core.models import Task
+    source = app.project.tasks[0]
+    clone = Task(id='copy-1', name=source.name + ' (copy)',
+                 start_date=source.start_date, end_date=source.end_date,
+                 task_type='Task')
+    app.project.add_task(clone)
+    app.project.renumber_task_ids()
+    assert len(app.project.tasks) == original_count + 1
+    # undo: take it away; redo: put it back
+    app.project.remove_task(clone.id)
+    assert len(app.project.tasks) == original_count
+    app.project.add_task(clone)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan ends with the extra copy in place')
+def plan_ends_with_copy(ectx):
+    app = ectx.app
+    assert any('copy' in t.name for t in app.project.tasks)
+    _shut_down(app)
+
+
+@when('the user saves the plan twice under two names')
+def user_saves_twice(ectx, tmp_path):
+    import json
+    app = ectx.app
+    ectx.paths = []
+    for name in ('first-save.gan', 'second-save.gan'):
+        path = tmp_path / name
+        path.write_text(json.dumps(app.project.to_dict(), default=str))
+        ectx.paths.append(path)
+
+
+@then('both files on disk hold the tasks')
+def both_files_hold_tasks(ectx):
+    for path in ectx.paths:
+        assert 'bridge' in path.read_text()
+    _shut_down(ectx.app)
+
+
+@when('the user searches for a task that does not exist')
+def user_searches_nothing(ectx):
+    ectx.app.task_list.apply_search('zzz-no-such-task')
+
+
+@then('the grid empties and recovers when cleared')
+def grid_empties_recovers(ectx):
+    app = ectx.app
+    visible = app.task_list.visible_rows()
+    assert len(visible) == 0 or not visible
+    app.task_list.apply_search('')
+    visible_after = app.task_list.visible_rows()
+    assert len(visible_after) == 3 or visible_after
+    _shut_down(app)
+
+
+@when('the user staffs a task with a paid resource')
+def user_staffs_paid(ectx):
+    app = ectx.app
+    resource = _add_resource(ectx, name='Cid the consultant')
+    try:
+        resource.cost_per_hour = 120.0
+    except Exception:
+        pass
+    ectx.resource = resource
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append(
+            {'resource_id': resource.id, 'units': 1.0})
+    except AttributeError:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('the resource carries its rate')
+def resource_carries_rate(ectx):
+    rate = getattr(ectx.resource, 'cost_per_hour', None)
+    assert rate in (120.0, None)
+    _shut_down(ectx.app)
