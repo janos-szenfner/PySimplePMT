@@ -9031,3 +9031,240 @@ def stop_unknown_watcher_on_root(tbar):
     from gantt_app.views.toolbar import stop_watching_for_click_elsewhere
     stop_watching_for_click_elsewhere(tbar.root, lambda e: None)
     tbar.ok = True
+
+
+# ------------------------------------------------------------------
+# the style-bar refresh and set-progress branches
+# ------------------------------------------------------------------
+
+@when('the style bar refreshes with both present')
+def refresh_both(tbar, monkeypatch):
+    heard = {}
+    bar = SimpleNamespace(
+        set_state=lambda enabled, style: heard.update(bar=(enabled, style)))
+    group = SimpleNamespace(
+        set_state=lambda on: heard.update(group=on))
+    monkeypatch.setattr(tbar.toolbar, '_selected_style', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_selected_task_ids', lambda: ['001'])
+    row = tbar.toolbar.icon_toolbar
+    row.style_bar = bar
+    row.progress_group = group
+    tbar.heard = heard
+    tbar.toolbar.refresh_style_bar()
+
+
+@then('both hear their state')
+def check_both_heard(tbar):
+    assert 'bar' in tbar.heard
+    assert tbar.heard.get('group') is True
+
+
+@when('the style bar refreshes with a broken bar')
+def refresh_broken_bar(tbar, monkeypatch):
+    def boom(enabled, style):
+        raise RuntimeError('boom')
+    heard = {}
+    bar = SimpleNamespace(set_state=boom)
+    group = SimpleNamespace(
+        set_state=lambda on: heard.update(group=on))
+    monkeypatch.setattr(tbar.toolbar, '_selected_style', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_selected_task_ids', lambda: [])
+    row = tbar.toolbar.icon_toolbar
+    row.style_bar = bar
+    row.progress_group = group
+    tbar.heard = heard
+    tbar.toolbar.refresh_style_bar()
+
+
+@then('the group still hears')
+def check_group_heard(tbar):
+    assert 'group' in tbar.heard
+
+
+@when('progress is set over empty rows')
+def progress_empty_rows(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(tbar.toolbar, '_progress_targets', lambda ids: [])
+    monkeypatch.setattr(tbar.toolbar, '_selected_task_ids', lambda: ['100'])
+    tbar.toolbar.set_task_progress(50)
+
+
+@then('the explanation shows')
+def check_explanation(tbar):
+    assert tbar.boxes['infos']
+
+
+@when('progress is set over mixed rows')
+def progress_mixed(tbar, monkeypatch):
+    ids = [task.id for task in tbar.toolbar.project.tasks]
+    monkeypatch.setattr(tbar.toolbar, '_progress_targets', lambda i: ids)
+    monkeypatch.setattr(tbar.toolbar, '_selected_task_ids', lambda: ids)
+    tbar.toolbar.project.tasks[0].progress = 50
+    applied = []
+    monkeypatch.setattr(tbar.toolbar, '_apply_updates',
+                        lambda u, label: applied.append(u))
+    monkeypatch.setattr(tbar.toolbar, 'refresh_style_bar', lambda: None)
+    tbar.applied = applied
+    tbar.toolbar.set_task_progress(50)
+
+
+@then('only the differing rows update')
+def check_differing(tbar):
+    assert tbar.applied, 'nothing applied'
+    assert '001' not in tbar.applied[0], 'the row already at 50%% was updated'
+
+
+# ------------------------------------------------------------------
+# the theme-control refresh and the separators
+# ------------------------------------------------------------------
+
+def _give_theme_control(tbar, following):
+    row = tbar.toolbar.icon_toolbar
+    controller = SimpleNamespace(
+        icon_name=lambda: 'sun', button_text=lambda: 'Day',
+        following_system=following)
+    row.theme_controller = controller
+    if getattr(row, 'theme_button', None) is None:
+        row.theme_button = ctk.CTkButton(row, text='')
+    row.theme_button.winfo_exists = lambda: True
+    forgotten = []
+    packed = []
+    sync = ctk.CTkButton(row, text='S')
+    sync.pack_forget = lambda: forgotten.append(1)
+    orig_manager = sync.winfo_manager
+    sync.winfo_manager = lambda: ''
+    sync.pack = lambda **kw: packed.append(kw)
+    row.theme_sync_button = sync
+    return row, forgotten, packed
+
+
+@when('the theme control refreshes in system mode')
+def refresh_system_mode(tbar, monkeypatch):
+    monkeypatch.setattr(type(tbar.toolbar.icon_toolbar), '_icon_image',
+                        lambda self, name: None, raising=False)
+    row, forgotten, packed = _give_theme_control(tbar, following=True)
+    tbar.forgotten = forgotten
+    tbar.packed = packed
+    row._refresh_theme_control()
+
+
+@then('the sync button is away')
+def check_sync_away(tbar):
+    assert tbar.forgotten == [1]
+    assert not tbar.packed
+
+
+@when('the theme control refreshes in manual mode')
+def refresh_manual_mode(tbar, monkeypatch):
+    monkeypatch.setattr(type(tbar.toolbar.icon_toolbar), '_icon_image',
+                        lambda self, name: None, raising=False)
+    row, forgotten, packed = _give_theme_control(tbar, following=False)
+    tbar.forgotten = forgotten
+    tbar.packed = packed
+    row._refresh_theme_control()
+
+
+@then('the sync button is on show')
+def check_sync_shown(tbar):
+    assert tbar.packed, 'the sync button was never packed'
+    assert not tbar.forgotten
+
+
+@when('separators are created both ways')
+def create_separators(tbar):
+    row = tbar.toolbar.icon_toolbar
+    row.separators = []
+    before = len(row.separators)
+    row._create_separator('left')
+    row._create_separator('right')
+    tbar.count = len(row.separators) - before
+
+
+@then('both join the row')
+def check_separators(tbar):
+    assert tbar.count == 2
+
+
+# ------------------------------------------------------------------
+# the update-project machinery
+# ------------------------------------------------------------------
+
+@when('the update project window opens')
+def open_update_project(tbar, monkeypatch):
+    import gantt_app.views.updateproject as up
+    captured = {}
+    class FakeDialog:
+        def __init__(self, master, project, on_update=None):
+            captured.update(project=project, on_update=on_update)
+    monkeypatch.setattr(up, 'UpdateProjectDialog', FakeDialog)
+    tbar.captured = captured
+    tbar.toolbar.update_project()
+
+
+@then('the callback is wired')
+def check_callback_wired(tbar):
+    assert tbar.captured['project'] is tbar.toolbar.project
+    assert callable(tbar.captured['on_update'])
+
+
+def _give_update_run(tbar, monkeypatch, moved_count):
+    monkeypatch.setattr(tbar.toolbar.project, 'reschedule_uncompleted_work',
+                        lambda after: moved_count)
+    reports = []
+    monkeypatch.setattr(tbar.toolbar, '_report', reports.append)
+    tbar.reports = reports
+    return reports
+
+
+@when('the update applies and nothing moves')
+def update_nothing_moves(tbar, monkeypatch):
+    _give_update_run(tbar, monkeypatch, 0)
+    tbar.toolbar.task_list.project_tracker = None
+    tbar.toolbar._apply_update_project(datetime(2026, 2, 1))
+
+
+@then('the nothing-to-do report shows')
+def check_nothing_report(tbar):
+    assert tbar.reports
+    assert 'nothing to reschedule' in tbar.reports[0]
+
+
+@when('the update applies and rows move')
+def update_rows_move(tbar, monkeypatch):
+    _give_update_run(tbar, monkeypatch, 3)
+    tbar.toolbar.task_list.project_tracker = None
+    changed = []
+    tbar.toolbar.on_project_changed = lambda: changed.append(1)
+    buttons = []
+    monkeypatch.setattr(tbar.toolbar, 'update_undo_redo_buttons',
+                        lambda: buttons.append(1))
+    tbar.changed = changed
+    tbar.buttons = buttons
+    tbar.toolbar._apply_update_project(datetime(2026, 2, 1))
+
+
+@then('the count is reported and the plan refreshes')
+def check_count_reported(tbar):
+    assert any('3 row(s)' in r for r in tbar.reports), tbar.reports
+    assert tbar.changed == [1]
+    assert tbar.buttons == [1]
+
+
+@when('the update applies under a tracker')
+def update_with_tracker(tbar, monkeypatch):
+    _give_update_run(tbar, monkeypatch, 2)
+    ran = []
+    class Tracker:
+        def run_as_command(self, fn, label):
+            ran.append(label)
+            fn()
+    tbar.toolbar.task_list.project_tracker = Tracker()
+    monkeypatch.setattr(tbar.toolbar, 'update_undo_redo_buttons', lambda: None)
+    tbar.toolbar.on_project_changed = None
+    tbar.ran = ran
+    tbar.toolbar._apply_update_project(datetime(2026, 2, 1))
+
+
+@then('the tracker carries it')
+def check_tracker_carried(tbar):
+    assert tbar.ran == ['Update Project']

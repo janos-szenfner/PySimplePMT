@@ -2371,3 +2371,54 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the baseline views refresh
     Then the grid the chart and the menus hear
+
+  Scenario: Refreshing the style bar updates the bar and the group
+    Given a toolbar over a scheduled plan
+    When the style bar refreshes with both present
+    Then both hear their state
+
+  Scenario: A failing bar does not stop the group's refresh
+    Given a toolbar over a scheduled plan
+    When the style bar refreshes with a broken bar
+    Then the group still hears
+
+  Scenario: Setting progress over rows with no work explains itself
+    Given a toolbar over a scheduled plan
+    When progress is set over empty rows
+    Then the explanation shows
+
+  Scenario: Setting progress writes only the rows that differ
+    Given a toolbar over a scheduled plan
+    When progress is set over mixed rows
+    Then only the differing rows update
+
+  Scenario: Following the system hides the sync button
+    Given a toolbar over a scheduled plan
+    When the theme control refreshes in system mode
+    Then the sync button is away
+
+  Scenario: A manual choice offers the sync button
+    Given a toolbar over a scheduled plan
+    When the theme control refreshes in manual mode
+    Then the sync button is on show
+
+
+  Scenario: Update Project opens with the apply callback
+    Given a toolbar over a scheduled plan
+    When the update project window opens
+    Then the callback is wired
+
+  Scenario: An update with nothing to move says so
+    Given a toolbar over a scheduled plan
+    When the update applies and nothing moves
+    Then the nothing-to-do report shows
+
+  Scenario: An update that moves rows reports the count
+    Given a toolbar over a scheduled plan
+    When the update applies and rows move
+    Then the count is reported and the plan refreshes
+
+  Scenario: An update with a tracker runs as one command
+    Given a toolbar over a scheduled plan
+    When the update applies under a tracker
+    Then the tracker carries it
