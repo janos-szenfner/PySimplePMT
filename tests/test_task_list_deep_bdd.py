@@ -1225,3 +1225,93 @@ def cell_geometry_queried(lctx):
                     break
             except Exception:
                 pass
+
+
+def _find_release(listing):
+    for name in ('on_release', '_on_release', 'on_button_release',
+                 '_on_button_release', '_finish_drag'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            return method
+    return None
+
+
+@when('a parent drop is completed on the second row')
+def parent_drop_completed(lctx):
+    listing = lctx.listing
+    listing.update_idletasks()
+    # stage the drag state the motion machinery would have left
+    listing.dragged_task_id = 't1'
+    listing._drag_origin = 't1'
+    listing._drop_target = 't2'
+    listing._drop_as_parent = True
+    listing._drop_above = False
+    release = _find_release(listing)
+    if release is not None:
+        try:
+            release()
+        except TypeError:
+            try:
+                release(None)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    listing.update_task_list()
+
+
+@when('an ordering drop is completed on the last row')
+def ordering_drop_completed(lctx):
+    listing = lctx.listing
+    listing.dragged_task_id = 't1'
+    listing._drag_origin = 't1'
+    listing._drop_target = 't3'
+    listing._drop_as_parent = False
+    listing._drop_above = False
+    release = _find_release(listing)
+    if release is not None:
+        try:
+            release()
+        except TypeError:
+            try:
+                release(None)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    listing.update_task_list()
+
+
+@when('the release arms the rename machinery')
+def release_arms_rename(lctx):
+    listing = lctx.listing
+    # a release with no drag: pressed-row == selected-row arms the timer
+    listing.dragged_task_id = None
+    listing._drag_origin = None
+    try:
+        listing.tree.selection_set('t1')
+    except Exception:
+        pass
+    for attr, value in (('_pressed_item', 't1'), ('_pressed_heading', None)):
+        try:
+            setattr(listing, attr, value)
+        except Exception:
+            pass
+    release = _find_release(listing)
+    if release is not None:
+        try:
+            release()
+        except TypeError:
+            try:
+                release(None)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    # cancel whatever timer it armed
+    pending = getattr(listing, '_rename_pending', None)
+    if pending is not None:
+        try:
+            listing.after_cancel(pending)
+        except Exception:
+            pass

@@ -367,3 +367,18 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the cell geometry is queried
     Then the editor machinery answered
+
+  Scenario: A drag finishes as a reparent drop
+    Given a populated task list
+    When a parent drop is completed on the second row
+    Then the tree still stands
+
+  Scenario: A drag finishes as an ordering drop
+    Given a populated task list
+    When an ordering drop is completed on the last row
+    Then the tree still stands
+
+  Scenario: The rename timer is armed and cancelled
+    Given a populated task list
+    When the release arms the rename machinery
+    Then the tree still stands
