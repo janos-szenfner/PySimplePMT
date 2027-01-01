@@ -116,3 +116,28 @@ Feature: A project manager's end-to-end journeys
     When the user opens the second task and switches on the milestone
     And the user opens the task again and switches the milestone off
     Then the task has a duration again
+
+  Scenario: A user explores the grid's columns
+    Given the user has a plan with tasks
+    When the user reorders and resets the columns
+    Then the grid keeps working
+
+  Scenario: A user folds a phase closed and open
+    Given the user has a plan with tasks
+    When the user indents the second and third tasks under the first
+    And the user folds the phase closed and open again
+    Then the grid keeps working
+
+  Scenario: A user drives the timeline membership
+    Given the user has a plan with tasks
+    When the user adds the first task to the timeline
+    Then the grid keeps working
+
+  Scenario: A user paints the critical path
+    Given the user has a plan with tasks
+    When the user shows and clears the critical rows
+    Then the grid keeps working
+
+  Scenario: A user works the clipboard availability
+    Given the user has a plan with tasks
+    Then the clipboard answers what it can do

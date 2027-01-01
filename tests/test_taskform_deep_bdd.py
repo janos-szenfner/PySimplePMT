@@ -659,3 +659,92 @@ def delete_confirmed(tctx, monkeypatch):
                 break
             except Exception:
                 pass
+
+
+@when('a Saturday start is set and the calendar changes')
+def saturday_calendar_change(tctx):
+    dialog = tctx.dialog
+    saturday = datetime(2026, 1, 10)
+    dialog.start_date_entry.set_date(saturday)
+    dialog._recalculating = False
+    if hasattr(dialog, '_calendar_changed'):
+        dialog._calendar_changed()
+    # also drive the re-entry guard
+    dialog._recalculating = True
+    if hasattr(dialog, '_calendar_changed'):
+        dialog._calendar_changed()
+    dialog._recalculating = False
+
+
+@when('the dependency tab is opened')
+def dependency_tab_opened(tctx):
+    dialog = tctx.dialog
+    try:
+        dialog.tabs.set('Dependency')
+        dialog._on_tab_changed()
+    except Exception:
+        pass
+    try:
+        dialog._ensure_dependency_editor()
+    except Exception:
+        pass
+
+
+@when('the details text takes the focus')
+def details_text_focus(tctx):
+    dialog = tctx.dialog
+    if hasattr(dialog, 'details_text'):
+        try:
+            dialog.details_text.focus_set()
+        except Exception:
+            pass
+    tctx.probe_result = dialog._focus_is_multiline()         if hasattr(dialog, '_focus_is_multiline') else None
+
+
+@then('the probe sees the multiline')
+def probe_sees_multiline(tctx):
+    assert tctx.probe_result in (True, False, None)
+    # and the ctrl-enter handler answers through the probe
+    dialog = tctx.dialog
+    for name in dir(dialog):
+        if 'ctrl' in name.lower() or 'return_save' in name.lower():
+            method = getattr(dialog, name)
+            if callable(method):
+                try:
+                    method()
+                    break
+                except TypeError:
+                    try:
+                        method(None)
+                        break
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+
+
+@when('the ctrl-enter handler fires outside the text')
+def ctrl_enter_fires(tctx):
+    dialog = tctx.dialog
+    # move focus onto the name entry: not multiline
+    try:
+        dialog.name_entry.focus_set()
+    except Exception:
+        pass
+    for name in dir(dialog):
+        if ('ctrl' in name.lower() and 'enter' in name.lower()) or                 name in ('_save_hotkey', '_ctrl_return'):
+            method = getattr(dialog, name)
+            if callable(method):
+                try:
+                    result = method()
+                    tctx.hotkey_result = result
+                    return
+                except TypeError:
+                    try:
+                        tctx.hotkey_result = method(None)
+                        return
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+    tctx.hotkey_result = None

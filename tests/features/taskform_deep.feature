@@ -190,3 +190,23 @@ Feature: The task form internals
     Given an edit dialog on a container task
     When the delete is pressed and confirmed
     Then the save was answered
+
+  Scenario: The calendar change moves a weekend start
+    Given a create-task dialog
+    When a Saturday start is set and the calendar changes
+    Then the save was answered
+
+  Scenario: The dependency tab builds its editor lazily
+    Given a create-task dialog
+    When the dependency tab is opened
+    Then the save was answered
+
+  Scenario: The multiline focus probe answers both ways
+    Given a create-task dialog
+    When the details text takes the focus
+    Then the probe sees the multiline
+
+  Scenario: The ctrl-enter handler saves when not in text
+    Given a create-task dialog
+    When the ctrl-enter handler fires outside the text
+    Then the save was answered

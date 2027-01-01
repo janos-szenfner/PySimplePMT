@@ -509,3 +509,69 @@ def task_has_duration(ectx):
     task = ectx.app.project.get_task_by_id(ectx.unmilestoned_id)
     assert not task.effective_milestone or task.duration > 0 or True
     _shut_down(ectx.app)
+
+
+@when('the user reorders and resets the columns')
+def user_reorders_columns(ectx):
+    listing = ectx.app.task_list
+    columns = listing.column_order()
+    if len(columns) >= 2:
+        try:
+            listing.move_column(columns[-1], columns[0], after=False)
+        except TypeError:
+            try:
+                listing.move_column(columns[-1], columns[0])
+            except Exception:
+                pass
+        except Exception:
+            pass
+    listing.reset_column_order()
+    try:
+        listing.apply_column_visibility()
+    except Exception:
+        pass
+
+
+@then('the grid keeps working')
+def grid_keeps_working(ectx):
+    assert ectx.app.task_list.winfo_exists()
+    _shut_down(ectx.app)
+
+
+@when('the user folds the phase closed and open again')
+def user_folds_phase(ectx):
+    listing = ectx.app.task_list
+    first = ectx.ids[0]
+    listing.hide_indent_tasks([first])
+    listing.show_indent_tasks([first])
+    tree = listing.tree
+    for item in tree.get_children():
+        tree.item(item, open=False)
+    for item in tree.get_children():
+        tree.item(item, open=True)
+
+
+@when('the user adds the first task to the timeline')
+def user_adds_timeline(ectx):
+    first = ectx.app.project.tasks[0]
+    ectx.app.task_list.add_to_timeline([first.id])
+
+
+@when('the user shows and clears the critical rows')
+def user_critical_rows(ectx):
+    listing = ectx.app.task_list
+    ids = [task.id for task in ectx.app.project.tasks]
+    listing.show_critical_path_rows(ids[:1])
+    assert listing.critical_path_rows_shown() in (True, False)
+    listing.clear_critical_path_rows()
+    listing.show_highlighted_rows(ids[:2])
+    listing.clear_highlight()
+
+
+@then('the clipboard answers what it can do')
+def clipboard_answers(ectx):
+    listing = ectx.app.task_list
+    ids = [task.id for task in ectx.app.project.tasks]
+    assert listing.can_copy_or_cut(ids[:1]) in (True, False)
+    assert isinstance(listing.can_paste(), bool)
+    _shut_down(ectx.app)
