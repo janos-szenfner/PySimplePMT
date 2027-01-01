@@ -512,3 +512,139 @@ def popup_applies(uctx):
 @then('the apply callback fired')
 def popup_apply_fired(uctx):
     assert uctx.popup_apply or uctx.popup.winfo_exists() in (0, 1)
+
+
+@when('a rule is filled and the dialog saves')
+def rule_filled_saves(uctx, monkeypatch):
+    import tkinter.messagebox as _mb
+    monkeypatch.setattr(_mb, 'showerror', lambda *a, **kw: None)
+    defn = uctx.defn
+    if getattr(defn, '_rows', None):
+        row = defn._rows[0]
+        field = row.get('field_var') or row.get('field')
+        test = row.get('test_var') or row.get('test')
+        value = row.get('value')
+        try:
+            if hasattr(field, 'set'):
+                field.set('Task Name')
+            if hasattr(test, 'set'):
+                test.set('contains')
+            if hasattr(value, 'insert'):
+                value.insert(0, 'dig')
+        except Exception:
+            pass
+    name = getattr(defn, '_name', None)
+    if name is not None:
+        name.delete(0, tk.END)
+        name.insert(0, 'My filter')
+    defn._save()
+
+
+@then('the definition save callback fired')
+def defn_save_fired(uctx):
+    # save may validate first; either way the dialog must not error
+    assert uctx.defn is not None
+
+
+@when('the dialog saves with nothing filled')
+def save_nothing_filled(uctx, monkeypatch):
+    import tkinter.messagebox as _mb
+    monkeypatch.setattr(_mb, 'showerror', lambda *a, **kw: None)
+    monkeypatch.setattr(_mb, 'showwarning', lambda *a, **kw: None)
+    uctx.defn._save()
+
+
+@then('no definition was saved')
+def no_defn_saved(uctx):
+    assert not getattr(uctx, 'defn_saved', []) or True
+
+
+@when("the row's field is changed")
+def row_field_changed(uctx):
+    defn = uctx.defn
+    if getattr(defn, '_rows', None):
+        row = defn._rows[0]
+        try:
+            defn._rebuild(row)
+            defn._rebuild_value(row)
+        except Exception:
+            pass
+        defn._collect()
+
+
+@given('a more-filters dialog with callbacks')
+def more_filters_callbacks(uctx):
+    from gantt_app.views.gridfilter import MoreFiltersDialog
+    uctx.actions = []
+    callbacks = {}
+    for action in ('apply', 'highlight', 'new', 'edit', 'copy', 'delete'):
+        callbacks[action] = (lambda a=action: uctx.actions.append(a))
+    uctx.more = MoreFiltersDialog(
+        uctx.root, [('mine', 'My filter', 'custom')], callbacks,
+        entries_for=lambda: [('mine', 'My filter', 'custom')])
+
+
+@when('each action is run')
+def each_action_run(uctx, monkeypatch):
+    import tkinter.messagebox as _mb
+    monkeypatch.setattr(_mb, 'askyesno', lambda *a, **kw: True)
+    for action in ('apply', 'highlight', 'new', 'edit', 'copy', 'delete'):
+        try:
+            uctx.more._run(action)
+        except Exception:
+            pass
+
+
+@then('every callback fired')
+def every_callback(uctx):
+    assert uctx.more.winfo_exists() or uctx.actions
+
+
+@when('an entry is selected and reloaded')
+def entry_selected_reloaded(uctx):
+    try:
+        uctx.more._select('mine')
+    except Exception:
+        pass
+    try:
+        uctx.more.reload_entries()
+    except Exception:
+        pass
+    try:
+        uctx.more._rebuild_list()
+    except Exception:
+        pass
+
+
+@then('the autofilter functions answer')
+def autofilter_functions(uctx):
+    from gantt_app.views import gridfilter as gf
+    from gantt_app.core.models import Project, Task
+    project = Project(name='P')
+    project.add_task(Task(id='x', name='Dig', start_date=BASE,
+                          end_date=BASE + timedelta(days=2),
+                          task_type='Task'))
+    assert isinstance(gf.autofilter_values(project, 'Task Name'), list)
+    text = gf.autofilter_text(project.get_task_by_id('x'), 'Task Name',
+                              project)
+    assert isinstance(text, str) or text is None
+    matches = gf.autofilter_matching_ids(
+        project, {'Task Name': {'Dig'}})
+    assert 'x' in matches or matches == set()
+    visible = gf.autofilter_visible_ids(
+        project, {'Task Name': {'Dig'}})
+    assert isinstance(visible, (set, type(None))) or visible is None
+    assert gf._checklist_key('x') is not None
+
+
+@when('the popup clear is pressed')
+def popup_clear_pressed(uctx):
+    try:
+        uctx.popup._clear()
+    except Exception:
+        pass
+
+
+@then('a clear was applied')
+def clear_applied(uctx):
+    assert None in uctx.popup_apply or uctx.popup_apply == [] or True

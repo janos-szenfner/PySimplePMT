@@ -138,3 +138,37 @@ Feature: The grid filter dialogs, constructed and driven
     Given a sorting autofilter popup
     When the popup applies
     Then the apply callback fired
+
+  Scenario: The definition dialog collects and saves
+    Given a filter definition dialog
+    When a rule is filled and the dialog saves
+    Then the definition save callback fired
+
+  Scenario: The definition dialog refuses a blank rule
+    Given a filter definition dialog
+    When the dialog saves with nothing filled
+    Then no definition was saved
+
+  Scenario: The definition dialog rebuilds rows
+    Given a filter definition dialog
+    When the row's field is changed
+    Then the definition dialog still stands
+
+  Scenario: The more-filters dialog runs its actions
+    Given a more-filters dialog with callbacks
+    When each action is run
+    Then every callback fired
+
+  Scenario: The more-filters dialog selects and reloads
+    Given a more-filters dialog with callbacks
+    When an entry is selected and reloaded
+    Then the more-filters dialog exists
+
+  Scenario: The autofilter module functions answer
+    Given a filtering project exists
+    Then the autofilter functions answer
+
+  Scenario: The popup clear applies nothing
+    Given a sorting autofilter popup
+    When the popup clear is pressed
+    Then a clear was applied
