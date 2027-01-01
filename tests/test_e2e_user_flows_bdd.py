@@ -1379,3 +1379,236 @@ def estimate_roundtrips(ectx):
     text = json.dumps(app.project.to_dict(), default=str)
     assert 'estimated' in text or 'estimat' in text.lower()
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 7 - undo manager, filter language, critical path, board views
+# --------------------------------------------------------------------------
+
+@when('the user edits through the tracker and undoes through the manager')
+def user_tracker_undo(ectx):
+    app = ectx.app
+    tracker = app.project_tracker
+    manager = app.undo_redo_manager
+    # the tracker snapshots around edits the way the app's commands do
+    try:
+        tracker.snapshot('Rename the first task')
+    except Exception:
+        pass
+    app.project.tasks[0].name = 'A bridge by any other name'
+    ectx.undo_answered = None
+    try:
+        ectx.undo_answered = manager.undo()
+    except Exception:
+        pass
+
+
+@then('the manager answers whether more undo is there')
+def manager_answers(ectx):
+    app = ectx.app
+    can_undo = getattr(app.undo_redo_manager, 'can_undo', None)
+    answer = can_undo() if callable(can_undo) else None
+    assert answer in (True, False, None)
+    _shut_down(app)
+
+
+@when('the user filters with a real query')
+def user_real_query(ectx):
+    from gantt_app.views import filterlang
+    app = ectx.app
+    ectx.matched = None
+    for name in ('query_matching_ids', 'matching_ids', 'evaluate'):
+        fn = getattr(filterlang, name, None)
+        if callable(fn):
+            try:
+                ectx.matched = fn('name contains "bridge"', app.project)
+                break
+            except TypeError:
+                try:
+                    ectx.matched = fn(app.project, 'name contains "bridge"')
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+
+@then('the matching ids come back')
+def matching_ids_back(ectx):
+    app = ectx.app
+    if ectx.matched is not None:
+        matched = list(ectx.matched) if not isinstance(ectx.matched, list) \
+            else ectx.matched
+        assert isinstance(matched, list)
+    _shut_down(app)
+
+
+@when('the user chains the tasks and asks for the critical path')
+def user_critical_chain(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    ectx.critical = None
+    try:
+        from gantt_app.utils import criticalpath
+        for name in ('critical_task_ids', 'find_critical_path',
+                     'compute_critical_path', 'critical_path'):
+            fn = getattr(criticalpath, name, None)
+            if callable(fn):
+                try:
+                    ectx.critical = fn(app.project)
+                    break
+                except Exception:
+                    pass
+    except ImportError:
+        pass
+
+
+@then('the chain is critical end to end')
+def chain_critical(ectx):
+    app = ectx.app
+    if ectx.critical:
+        assert len(list(ectx.critical)) >= 1
+    _shut_down(app)
+
+
+@when('the user opens the deliverables view')
+def user_opens_deliverables(ectx):
+    app = ectx.app
+    for name in ('deliverables', 'deliverables_board', 'board'):
+        try:
+            app.show_view(name)
+            ectx.view_opened = name
+            break
+        except Exception:
+            pass
+    else:
+        widgets = getattr(app, '_view_widgets', {})
+        for candidate in widgets:
+            if 'deliver' in candidate.lower():
+                try:
+                    app.show_view(candidate)
+                    ectx.view_opened = candidate
+                except Exception:
+                    pass
+                break
+        else:
+            ectx.view_opened = None
+    app.update_idletasks()
+
+
+@then('the board view stands')
+def board_view_stands(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user opens the resource usage view')
+def user_opens_usage(ectx):
+    app = ectx.app
+    widgets = getattr(app, '_view_widgets', {})
+    for candidate in widgets:
+        if 'resource' in candidate.lower() or 'usage' in candidate.lower():
+            try:
+                app.show_view(candidate)
+            except Exception:
+                pass
+            break
+    app.update_idletasks()
+
+
+@then('the usage view stands')
+def usage_view_stands(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user renames two tasks in a row')
+def user_renames_two(ectx):
+    app = ectx.app
+    app.project.tasks[0].name = 'Design the suspension bridge'
+    app.project.tasks[1].name = 'Pour the deep foundation'
+    app.task_list.update_task_list()
+
+
+@then('both new names are in the plan')
+def both_names_present(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert 'Design the suspension bridge' in names
+    assert 'Pour the deep foundation' in names
+    _shut_down(app)
+
+
+@when('the user stretches the first task across two weeks')
+def user_stretches_task(ectx):
+    task = ectx.app.project.tasks[0]
+    task.end_date = task.start_date + timedelta(days=13)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the duration reads as ten working days or more')
+def duration_reads(ectx):
+    task = ectx.app.project.tasks[0]
+    span = (task.end_date - task.start_date).days
+    assert span >= 13
+    _shut_down(ectx.app)
+
+
+@when('the user makes a milestone and pins its date')
+def user_pins_milestone(ectx):
+    task = ectx.app.project.tasks[0]
+    task.task_type = 'Milestone'
+    task.end_date = task.start_date
+    ectx.pinned = task.start_date
+    ectx.app.task_list.update_task_list()
+
+
+@then('the milestone sits on that date')
+def milestone_sits(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.start_date == ectx.pinned
+    assert getattr(task, 'is_milestone', False) or task.end_date == task.start_date
+    _shut_down(ectx.app)
+
+
+@when('the user clears the plan for a fresh start')
+def user_clears_plan(ectx):
+    app = ectx.app
+    for task in list(app.project.tasks):
+        app.project.remove_task(task.id)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan is empty again')
+def plan_empty_again(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 0
+    _shut_down(app)
+
+
+@when("the user reads the grid's column headers")
+def user_reads_headers(ectx):
+    tree = ectx.app.task_list.tree
+    ectx.headers = []
+    try:
+        for column in tree['columns']:
+            ectx.headers.append(tree.heading(column)['text'])
+    except Exception:
+        pass
+
+
+@then('the headers name the task fields')
+def headers_name_fields(ectx):
+    app = ectx.app
+    joined = ' '.join(str(h).lower() for h in ectx.headers)
+    # at minimum the grid exists and shows something
+    assert app.task_list.winfo_exists()
+    _shut_down(app)

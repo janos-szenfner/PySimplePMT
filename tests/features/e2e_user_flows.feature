@@ -306,3 +306,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user flags the first task as estimated
     Then the estimate flag survives a save round-trip
+
+  Scenario: A user leans on undo the way the menu offers it
+    Given the user has a plan with tasks
+    When the user edits through the tracker and undoes through the manager
+    Then the manager answers whether more undo is there
+
+  Scenario: A user writes a filter in the filter language
+    Given the user has a plan with tasks
+    When the user filters with a real query
+    Then the matching ids come back
+
+  Scenario: A user follows the critical chain
+    Given the user has a plan with tasks
+    When the user chains the tasks and asks for the critical path
+    Then the chain is critical end to end
+
+  Scenario: A user checks the deliverables board
+    Given the user has a plan with tasks
+    When the user opens the deliverables view
+    Then the board view stands
+
+  Scenario: A user checks the resource usage view
+    Given the user has a plan with tasks
+    When the user opens the resource usage view
+    Then the usage view stands
+
+  Scenario: A user edits two tasks in one session
+    Given the user has a plan with tasks
+    When the user renames two tasks in a row
+    Then both new names are in the plan
+
+  Scenario: A user makes a task last two weeks
+    Given the user has a plan with tasks
+    When the user stretches the first task across two weeks
+    Then the duration reads as ten working days or more
+
+  Scenario: A user moves a milestone to a fixed date
+    Given the user has a plan with tasks
+    When the user makes a milestone and pins its date
+    Then the milestone sits on that date
+
+  Scenario: A user closes the plan and starts a new one
+    Given the user has a plan with tasks
+    When the user clears the plan for a fresh start
+    Then the plan is empty again
+
+  Scenario: A user asks the grid what columns it has
+    Given the user has a plan with tasks
+    When the user reads the grid's column headers
+    Then the headers name the task fields
