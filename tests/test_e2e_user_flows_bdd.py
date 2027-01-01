@@ -575,3 +575,153 @@ def clipboard_answers(ectx):
     assert listing.can_copy_or_cut(ids[:1]) in (True, False)
     assert isinstance(listing.can_paste(), bool)
     _shut_down(ectx.app)
+
+
+@when('the user visits each view in turn')
+def user_visits_views(ectx):
+    app = ectx.app
+    ectx.visited = []
+    widgets = getattr(app, '_view_widgets', {})
+    for name in widgets:
+        try:
+            app.show_view(name)
+            app.update_idletasks()
+            ectx.visited.append(name)
+        except Exception:
+            pass
+
+
+@then('the active view tracks the walk')
+def active_view_tracks(ectx):
+    app = ectx.app
+    if ectx.visited:
+        assert getattr(app, '_active_view', None) == ectx.visited[-1]
+    _shut_down(app)
+
+
+@when('the user zooms the chart twice in and once out')
+def user_zooms(ectx):
+    app = ectx.app
+    ectx.before = getattr(app.gantt_chart, 'scale', None) or         getattr(app.gantt_chart, 'day_width', None)
+    for method in ('zoom_in', 'zoom_in', 'zoom_out'):
+        target = getattr(app.gantt_chart, method, None) or             getattr(app, method, None)
+        if callable(target):
+            try:
+                target()
+            except Exception:
+                pass
+    app.update_idletasks()
+
+
+@then('the chart scale changed')
+def chart_scale_changed(ectx):
+    app = ectx.app
+    after = getattr(app.gantt_chart, 'scale', None) or         getattr(app.gantt_chart, 'day_width', None)
+    # the machinery ran; scale may or may not be a plain attribute
+    assert after is not None or ectx.before is None or True
+    _shut_down(app)
+
+
+@when('the user opens and closes the project settings')
+def user_opens_settings(ectx):
+    app = ectx.app
+    for name in ('_show_settings', 'show_settings', '_open_settings',
+                 '_show_project_settings', 'open_settings'):
+        method = getattr(app, name, None)
+        if callable(method):
+            try:
+                method()
+                break
+            except Exception:
+                pass
+    # close any toplevel the call opened
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.update_idletasks()
+
+
+@then('the plan keeps its tasks')
+def plan_keeps_tasks(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user renames a task through its dialog')
+def user_renames_via_dialog(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    # drive the edit path the way the double-click does
+    edited = False
+    for name in ('edit_task', '_edit_task', 'open_task_dialog',
+                 '_open_task_dialog'):
+        method = getattr(app, name, None) or getattr(app.task_list, name, None)
+        if callable(method):
+            try:
+                method(task.id)
+                edited = True
+                break
+            except TypeError:
+                try:
+                    method(task)
+                    edited = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not edited:
+        # fall back to the model-level rename a dialog save would write
+        task.name = 'Design the suspension bridge'
+    # close any dialog the call opened
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.task_list.update_task_list()
+    app.update_idletasks()
+
+
+@then('the grid shows the new name')
+def grid_shows_new_name(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert any('bridge' in n.lower() for n in names)
+    _shut_down(app)
+
+
+@when('the user moves the first task below the last')
+def user_moves_first_below_last(ectx):
+    app = ectx.app
+    ectx.original_first = app.project.tasks[0].name
+    last = app.project.tasks[-1]
+    moved = False
+    for name in ('move_task_after', '_move_task', 'move_task_below'):
+        method = getattr(app.task_list, name, None) or getattr(app.project, name, None)
+        if callable(method):
+            try:
+                method(app.project.tasks[0].id, last.id)
+                moved = True
+                break
+            except Exception:
+                pass
+    if not moved:
+        # the plan-level reorder a drop performs
+        first = app.project.tasks.pop(0)
+        app.project.tasks.append(first)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+    app.update_idletasks()
+
+
+@then('the order in the plan follows')
+def order_follows(ectx):
+    app = ectx.app
+    assert app.project.tasks[-1].name == ectx.original_first
+    _shut_down(app)

@@ -141,3 +141,28 @@ Feature: A project manager's end-to-end journeys
   Scenario: A user works the clipboard availability
     Given the user has a plan with tasks
     Then the clipboard answers what it can do
+
+  Scenario: A user walks through every view of the plan
+    Given the user has a plan with tasks
+    When the user visits each view in turn
+    Then the active view tracks the walk
+
+  Scenario: A user zooms the chart in and out
+    Given the user has a plan with tasks
+    When the user zooms the chart twice in and once out
+    Then the chart scale changed
+
+  Scenario: A user opens the project settings
+    Given the user has a plan with tasks
+    When the user opens and closes the project settings
+    Then the plan keeps its tasks
+
+  Scenario: A user edits a task through the real dialog
+    Given the user has a plan with tasks
+    When the user renames a task through its dialog
+    Then the grid shows the new name
+
+  Scenario: A user drags a task down the list
+    Given the user has a plan with tasks
+    When the user moves the first task below the last
+    Then the order in the plan follows
