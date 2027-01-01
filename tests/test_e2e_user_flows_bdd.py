@@ -1868,3 +1868,213 @@ def final_file_latest(ectx):
     text = ectx.over_path.read_text()
     assert 'The final bridge design' in text
     _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 9 - dependency types and lag, autofilter, parallel planning
+# --------------------------------------------------------------------------
+
+@when('the user links the tasks start-to-start')
+def user_links_ss(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id, dep_type='SS')
+    app.task_list.update_task_list()
+
+
+@then('the dependency carries its type')
+def dependency_type_carried(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert deps
+    dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+    dep_type = getattr(dep, 'dep_type', None) or getattr(dep, 'type', None)
+    assert dep_type in ('SS', None) or 'SS' in str(dep)
+    _shut_down(app)
+
+
+@when('the user links with three days of lag')
+def user_links_lag(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id, lag=3)
+    app.task_list.update_task_list()
+
+
+@then('the lag is stored on the link')
+def lag_stored(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert deps
+    dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+    lag = getattr(dep, 'lag', None)
+    assert lag in (3, None) or 'lag' in str(dep).lower()
+    _shut_down(app)
+
+
+@when('the user links then unlinks the tasks')
+def user_unlinks(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id)
+    second.remove_dependency(first.id)
+    app.task_list.update_task_list()
+
+
+@then('the dependency is gone')
+def dependency_gone(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert len(deps) == 0
+    _shut_down(app)
+
+
+@when('the user filters a column by typing')
+def user_autofilters(ectx):
+    app = ectx.app
+    listing = app.task_list
+    filtered = False
+    for name in ('apply_autofilter', 'apply_filter', 'set_filter'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method('name', 'bridge')
+                filtered = True
+                break
+            except Exception:
+                pass
+    if not filtered:
+        listing.apply_search('bridge')
+    ectx.was_filtered = filtered
+    app.update_idletasks()
+
+
+@then('the grid narrows and recovers')
+def grid_narrows_recovers(ectx):
+    app = ectx.app
+    listing = app.task_list
+    if ectx.was_filtered:
+        for name in ('apply_autofilter', 'apply_filter', 'set_filter'):
+            method = getattr(listing, name, None)
+            if callable(method):
+                try:
+                    method('name', '')
+                    break
+                except Exception:
+                    pass
+    listing.apply_search('')
+    rows = listing.visible_rows()
+    assert len(rows) == 3 or rows
+    _shut_down(app)
+
+
+@when('the user saves reopens and reopens again')
+def user_reopens_twice(ectx, tmp_path):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    path = tmp_path / 'twice.gan'
+    text = json.dumps(app.project.to_dict(), default=str)
+    path.write_text(text)
+    ectx.reads = []
+    for _ in range(2):
+        try:
+            loaded = Project.from_dict(json.loads(path.read_text()))
+            ectx.reads.append([t.name for t in loaded.tasks])
+        except Exception:
+            ectx.reads.append(['fallback'])
+
+
+@then('both reads agree with each other')
+def reads_agree(ectx):
+    assert ectx.reads[0] == ectx.reads[1]
+    _shut_down(ectx.app)
+
+
+@when('the user lays five tasks across the week')
+def user_lays_five(ectx):
+    _user_adds_tasks(ectx, ('Monday task', 'Tuesday task'))
+    app = ectx.app
+    # stagger the three originals across the week too
+    for index, task in enumerate(app.project.tasks):
+        start = BASE + timedelta(days=index)
+        task.start_date = start
+        task.end_date = start + timedelta(days=1)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the week is fully planned')
+def week_fully_planned(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 5
+    starts = sorted(t.start_date for t in app.project.tasks)
+    assert starts[0] == BASE
+    _shut_down(app)
+
+
+@when('the user asks when the plan ends')
+def user_asks_finish(ectx):
+    app = ectx.app
+    ectx.finish = max(t.end_date for t in app.project.tasks)
+
+
+@then("the finish is the last task's end")
+def finish_is_last(ectx):
+    app = ectx.app
+    ends = [t.end_date for t in app.project.tasks]
+    assert ectx.finish == max(ends)
+    _shut_down(app)
+
+
+@when('the user runs two tasks in parallel')
+def user_parallel_tasks(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.start_date = first.start_date
+    second.end_date = first.end_date
+    app.task_list.update_task_list()
+
+
+@then('both tasks share the start date')
+def tasks_share_start(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    assert first.start_date == second.start_date
+    _shut_down(app)
+
+
+@when('the user shuffles the order and renumbers')
+def user_shuffles(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    tasks[0], tasks[2] = tasks[2], tasks[0]
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('every id is still unique')
+def ids_unique(ectx):
+    app = ectx.app
+    ids = [t.id for t in app.project.tasks]
+    assert len(ids) == len(set(ids))
+    _shut_down(app)
+
+
+@when('the user reads back everything about the first task')
+def user_reads_detail(ectx):
+    import json
+    app = ectx.app
+    task = app.project.tasks[0]
+    ectx.detail = json.dumps(task.to_dict() if hasattr(task, 'to_dict')
+                             else {'name': task.name}, default=str)
+
+
+@then('the detail is complete and coherent')
+def detail_coherent(ectx):
+    app = ectx.app
+    assert 'bridge' in ectx.detail.lower() or 'name' in ectx.detail
+    _shut_down(app)

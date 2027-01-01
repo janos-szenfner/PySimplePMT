@@ -406,3 +406,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user saves twice to the same file
     Then the final file holds the latest edit
+
+  Scenario: A user schedules a start-to-start overlap
+    Given the user has a plan with tasks
+    When the user links the tasks start-to-start
+    Then the dependency carries its type
+
+  Scenario: A user adds lag to a dependency
+    Given the user has a plan with tasks
+    When the user links with three days of lag
+    Then the lag is stored on the link
+
+  Scenario: A user unlinks two tasks
+    Given the user has a plan with tasks
+    When the user links then unlinks the tasks
+    Then the dependency is gone
+
+  Scenario: A user types into the autofilter row
+    Given the user has a plan with tasks
+    When the user filters a column by typing
+    Then the grid narrows and recovers
+
+  Scenario: A user opens the same plan twice in a row
+    Given the user has a plan with tasks
+    When the user saves reopens and reopens again
+    Then both reads agree with each other
+
+  Scenario: A user fills a week with back-to-back tasks
+    Given the user has a plan with tasks
+    When the user lays five tasks across the week
+    Then the week is fully planned
+
+  Scenario: A user checks the plan's finish date
+    Given the user has a plan with tasks
+    When the user asks when the plan ends
+    Then the finish is the last task's end
+
+  Scenario: A user gives two tasks the same start
+    Given the user has a plan with tasks
+    When the user runs two tasks in parallel
+    Then both tasks share the start date
+
+  Scenario: A user renumbers after shuffling
+    Given the user has a plan with tasks
+    When the user shuffles the order and renumbers
+    Then every id is still unique
+
+  Scenario: A user inspects a task's full detail
+    Given the user has a plan with tasks
+    When the user reads back everything about the first task
+    Then the detail is complete and coherent
