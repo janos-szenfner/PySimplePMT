@@ -1179,8 +1179,8 @@ Feature: The toolbar's action handlers
     Then the report says every task has float
 
   Scenario: Unregistering a watcher never registered is quiet
-    Given a fresh root window
-    When a watcher that was never registered is stopped
+    Given a toolbar over a scheduled plan
+    When a watcher that was never registered is stopped on it
     Then nothing complains
 
   Scenario: The dropdown destroy unwatches cleanly
@@ -1959,7 +1959,7 @@ Feature: The toolbar's action handlers
   Scenario: The first timeline showing builds the frame
     Given a toolbar over a scheduled plan
     When the timeline is asked to show
-    Then the factory builds it and it refreshes
+    Then the factory builds the frame and refreshes it
 
   Scenario: A timeline without a factory stays hidden
     Given a toolbar over a scheduled plan
@@ -2326,3 +2326,48 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When a different calendar set applies
     Then the library is written
+
+  Scenario: A custom highlight key answers through its definition
+    Given a toolbar over a scheduled plan
+    When a custom key's matches are asked
+    Then the saved definition answers
+
+  Scenario: A deleted custom key answers nothing
+    Given a toolbar over a scheduled plan
+    When a deleted key's matches are asked
+    Then nothing answers
+
+  Scenario: A built-in key answers through its selector
+    Given a toolbar over a scheduled plan
+    When a built-in key's matches are asked
+    Then the selector answers
+
+  Scenario: An unknown key answers nothing at all
+    Given a toolbar over a scheduled plan
+    When an unknown key's matches are asked
+    Then nothing answers either
+
+  Scenario: New milestone delegates to the typed creation
+    Given a toolbar over a scheduled plan
+    When new milestone fires
+    Then a milestone creation starts
+
+  Scenario: Settings reuses the window already open
+    Given a toolbar over a scheduled plan
+    When settings open while one is open
+    Then the existing window lifts
+
+  Scenario: Settings builds a window when none is open
+    Given a toolbar over a scheduled plan
+    When settings open with none open
+    Then a new window is built
+
+  Scenario: The baseline dialogs receive the plan and the manager
+    Given a toolbar over a scheduled plan
+    When each baseline dialog opens
+    Then both receive their arguments
+
+  Scenario: Refreshing the baseline views reaches every surface
+    Given a toolbar over a scheduled plan
+    When the baseline views refresh
+    Then the grid the chart and the menus hear

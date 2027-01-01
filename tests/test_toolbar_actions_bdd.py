@@ -7552,7 +7552,7 @@ def ask_timeline_show(tbar):
     tbar.toolbar.show_timeline()
 
 
-@then('the factory builds it and it refreshes')
+@then('the factory builds the frame and refreshes it')
 def check_timeline_built(tbar):
     assert tbar.toolbar.timeline_frame is tbar.frame
     slaves = [str(s) for s in tbar.panes.panes()]
@@ -7899,7 +7899,7 @@ def open_submenu(tbar):
     row = dropdown.winfo_children()[-1]
     tbar.row = row
     submenu_items = [{'label': 'Sub', 'command': lambda: None}]
-    dropdown._open_submenu(submenu_items, row, 1)
+    dropdown._handle_submenu(None, submenu_items, row)
 
 
 @then('a submenu window exists')
@@ -7911,7 +7911,7 @@ def check_submenu_exists(tbar):
 def close_submenu(tbar):
     dropdown = _open_dropdown_with_submenu(tbar)
     row = dropdown.winfo_children()[-1]
-    dropdown._open_submenu([{'label': 'S', 'command': lambda: None}], row, 1)
+    dropdown._handle_submenu(None, [{'label': 'S', 'command': lambda: None}], row)
     tbar.dropdown = dropdown
     dropdown._close_submenu()
 
@@ -8866,3 +8866,168 @@ def different_calendars(tbar, monkeypatch):
 def check_library_written(tbar):
     assert tbar.changed == [True]
     assert tbar.written == [1]
+
+
+# ------------------------------------------------------------------
+# the highlight-matching ids
+# ------------------------------------------------------------------
+
+@when("a custom key's matches are asked")
+def custom_key_matches(tbar, monkeypatch):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'column': 'Task Name'}]}]
+    import gantt_app.views.gridfilter as gf
+    monkeypatch.setattr(gf, 'definition_matching_ids',
+                        lambda project, definition, variances: {'001'})
+    tbar.answer = tbar.toolbar._highlight_matching_ids('custom:Mine')
+
+
+@then('the saved definition answers')
+def check_definition_answered(tbar):
+    assert tbar.answer == {'001'}
+
+
+@when("a deleted key's matches are asked")
+def deleted_key_matches(tbar):
+    tbar.toolbar.project.custom_filters = []
+    tbar.answer = tbar.toolbar._highlight_matching_ids('custom:Gone')
+
+
+@then('nothing answers')
+def check_nothing_answers(tbar):
+    assert tbar.answer is None
+
+
+@when("a built-in key's matches are asked")
+def builtin_key_matches(tbar):
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.answer = tbar.toolbar._highlight_matching_ids(key)
+
+
+@then('the selector answers')
+def check_selector_answered(tbar):
+    assert tbar.answer is not None
+    assert isinstance(tbar.answer, set)
+
+
+@when("an unknown key's matches are asked")
+def unknown_key_matches(tbar):
+    tbar.answer = tbar.toolbar._highlight_matching_ids('nonsense-key')
+
+
+@then('nothing answers either')
+def check_nothing_either(tbar):
+    assert tbar.answer is None
+
+
+# ------------------------------------------------------------------
+# settings reuse, baseline dialogs, the baseline refresh
+# ------------------------------------------------------------------
+
+@when('new milestone fires')
+def new_milestone(tbar, monkeypatch):
+    created = []
+    monkeypatch.setattr(tbar.toolbar, '_create_of_type',
+                        lambda kind: created.append(kind))
+    tbar.created = created
+    tbar.toolbar.add_milestone()
+
+
+@then('a milestone creation starts')
+def check_milestone_creation(tbar):
+    assert tbar.created == ['Milestone']
+
+
+@when('settings open while one is open')
+def settings_reuse(tbar):
+    lifted = []
+    existing = SimpleNamespace(
+        winfo_exists=lambda: True,
+        lift=lambda: lifted.append('lift'),
+        focus_force=lambda: lifted.append('focus'),
+        tabview=SimpleNamespace(set=lambda tab: lifted.append(('tab', tab))))
+    tbar.toolbar._settings_window = existing
+    tbar.lifted = lifted
+    tbar.answer = tbar.toolbar.open_settings('Resources')
+
+
+@then('the existing window lifts')
+def check_existing_lifts(tbar):
+    assert 'lift' in tbar.lifted
+    assert ('tab', 'Resources') in tbar.lifted
+
+
+@when('settings open with none open')
+def settings_build(tbar, monkeypatch):
+    import gantt_app.views.settingswindow as sw
+    captured = {}
+    class FakeSettings:
+        def __init__(self, master, project, **kwargs):
+            captured.update(kwargs)
+    monkeypatch.setattr(sw, 'SettingsWindow', FakeSettings)
+    tbar.toolbar._settings_window = None
+    tbar.captured = captured
+    tbar.toolbar.open_settings()
+
+
+@then('a new window is built')
+def check_window_built(tbar):
+    assert 'open_project' in tbar.captured
+    assert 'open_resource' in tbar.captured
+    assert 'open_calendar' in tbar.captured
+
+
+@when('each baseline dialog opens')
+def open_baseline_dialogs(tbar, monkeypatch):
+    import gantt_app.views.baselinedialog as bd
+    captured = {}
+    class FakeSet:
+        def __init__(self, master, project, manager, on_set=None):
+            captured['set'] = (project, manager, on_set)
+    class FakeClear:
+        def __init__(self, master, project, manager, on_clear=None):
+            captured['clear'] = (project, manager, on_clear)
+    monkeypatch.setattr(bd, 'BaselineSetDialog', FakeSet)
+    monkeypatch.setattr(bd, 'BaselineClearDialog', FakeClear)
+    tbar.captured = captured
+    tbar.toolbar.set_baseline()
+    tbar.toolbar.clear_baseline()
+
+
+@then('both receive their arguments')
+def check_dialog_args(tbar):
+    project, manager, on_set = tbar.captured['set']
+    assert project is tbar.toolbar.project
+    assert callable(on_set)
+    assert 'clear' in tbar.captured
+
+
+@when('the baseline views refresh')
+def refresh_baseline_views(tbar, monkeypatch):
+    calls = []
+    manager = SimpleNamespace(active_slot_number=1)
+    tbar.toolbar.baseline_manager = manager
+    tbar.toolbar.task_list.set_active_baseline = \
+        lambda m, n: calls.append(('list', n))
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        set_active_baseline=lambda m, n: calls.append(('chart', n)))
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus',
+                        lambda: calls.append(('menus',)))
+    tbar.toolbar.on_project_changed = lambda: calls.append(('changed',))
+    tbar.calls = calls
+    tbar.toolbar._refresh_baseline_views()
+
+
+@then('the grid the chart and the menus hear')
+def check_baseline_heard(tbar):
+    assert ('list', 1) in tbar.calls
+    assert ('chart', 1) in tbar.calls
+    assert ('menus',) in tbar.calls
+    assert ('changed',) in tbar.calls
+
+
+@when('a watcher that was never registered is stopped on it')
+def stop_unknown_watcher_on_root(tbar):
+    from gantt_app.views.toolbar import stop_watching_for_click_elsewhere
+    stop_watching_for_click_elsewhere(tbar.root, lambda e: None)
+    tbar.ok = True
