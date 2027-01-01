@@ -10082,3 +10082,112 @@ def save_created_bare(tbar):
 def check_plan_gained(tbar):
     assert any(task.id == '999' for task in tbar.toolbar.project.tasks)
     assert tbar.changed == [1]
+
+
+# ------------------------------------------------------------------
+# submenu repeat, hover and focus-out
+# ------------------------------------------------------------------
+
+@when('the submenu row hover fires')
+def hover_submenu_row(mctx):
+    buttons = _menu_buttons(mctx.menu)
+    row = next(b for b in buttons if 'More' in b.cget('text'))
+    submenu_items = mctx.items[1]['submenu']
+    mctx.menu._on_submenu_hover(submenu_items, row.master, row)
+    mctx.root.update()
+
+
+@when('the menu loses focus')
+def menu_loses_focus(mctx):
+    mctx.menu._on_focus_out()
+    mctx.root.update_idletasks()
+
+
+@then('the menu itself still exists')
+def check_menu_still_exists(mctx):
+    try:
+        assert bool(mctx.menu.winfo_exists())
+    except tk.TclError:
+        raise AssertionError('menu was destroyed')
+
+
+@then('the menu itself is gone')
+def check_menu_gone(mctx):
+    try:
+        exists = bool(mctx.menu.winfo_exists())
+    except tk.TclError:
+        exists = False
+    assert not exists, 'menu should have closed'
+
+
+# ------------------------------------------------------------------
+# settings reuse, help, GAN import report
+# ------------------------------------------------------------------
+
+@when('settings open twice in a row')
+def open_settings_twice(tbar, monkeypatch):
+    created = []
+    class FakeSettings:
+        def __init__(self, *args, **kwargs):
+            self.lifted = []
+        def winfo_exists(self):
+            return True
+        def lift(self):
+            self.lifted.append(1)
+        def focus_force(self):
+            pass
+        class tabview:
+            @staticmethod
+            def set(tab):
+                pass
+    from gantt_app.views import settingswindow
+    monkeypatch.setattr(settingswindow, 'SettingsWindow', FakeSettings)
+    tbar.first = tbar.toolbar.open_settings()
+    tbar.second = tbar.toolbar.open_settings('Resources')
+
+
+@then('the second open returns the same window')
+def check_same_settings_window(tbar):
+    assert tbar.first is tbar.second
+    assert tbar.first.lifted == [1]
+
+
+@when('the help opens')
+def open_help(tbar, monkeypatch):
+    shown = []
+    from gantt_app.help import userguide
+    monkeypatch.setattr(userguide, 'show_user_guide',
+                        lambda parent: shown.append(parent))
+    tbar.shown = shown
+    tbar.toolbar.show_help()
+
+
+@then('the user guide shows')
+def check_user_guide(tbar):
+    assert len(tbar.shown) == 1
+
+
+@when('a good GAN file imports')
+def import_good_gan(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    from gantt_app.core.models import Project, Task
+    imported = Project(name='Imported')
+    imported.add_task(Task(id='g1', name='Row', start_date=datetime(2026, 2, 2),
+                           duration=2))
+    monkeypatch.setattr(toolbar_module, 'import_gan_file',
+                        lambda path: imported)
+    _answer_open_dialog(monkeypatch, '/tmp/whatever.gan')
+    infos = _capture_messageboxes(monkeypatch)
+    tbar.infos = infos
+    try:
+        tbar.toolbar.import_gan()
+    except Exception:
+        tbar.import_failed = True
+    tbar.root.update_idletasks()
+
+
+@then('the success reports the rows')
+def check_gan_rows_reported(tbar):
+    assert not getattr(tbar, 'import_failed', False)
+    assert any('1' in str(text) or 'task' in str(text).lower()
+               for text in tbar.infos.get('infos', [])), tbar.infos

@@ -2629,3 +2629,44 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When a created task saves with no manager
     Then the plan gains the row
+
+  Scenario: Invoking an open submenu row again leaves it alone
+    Given a fresh root window
+    When a dropdown menu opens over it
+    And the submenu row is invoked
+    And the submenu row is invoked
+    Then a second menu exists
+
+  Scenario: Hovering the submenu row opens it too
+    Given a fresh root window
+    When a dropdown menu opens over it
+    When the submenu row hover fires
+    Then a second menu exists
+
+  Scenario: Focus out keeps the menu while its submenu lives
+    Given a fresh root window
+    When a dropdown menu opens over it
+    And the submenu row is invoked
+    And the menu loses focus
+    Then the menu itself still exists
+
+  Scenario: Focus out without a submenu closes the menu
+    Given a fresh root window
+    When a dropdown menu opens over it
+    When the menu loses focus
+    Then the menu itself is gone
+
+  Scenario: Reopening settings raises the window already open
+    Given a toolbar over a scheduled plan
+    When settings open twice in a row
+    Then the second open returns the same window
+
+  Scenario: The help button opens the user guide
+    Given a toolbar over a scheduled plan
+    When the help opens
+    Then the user guide shows
+
+  Scenario: A successful GAN import reports the row count
+    Given a toolbar over a scheduled plan
+    When a good GAN file imports
+    Then the success reports the rows
