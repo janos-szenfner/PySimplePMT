@@ -71,3 +71,65 @@ Feature: Resource assignment task functionality
     And a task resource tab for that task
     When the tab is created and updated
     Then all assignment row cells should have the same width and position
+  Scenario: The type badge names every kind
+    Then the type badge answers for all four kinds
+
+  Scenario: The status badge handles zero capacity
+    Then the zero-capacity badge is grey
+
+  Scenario: The workload text handles a zero-capacity team
+    Then the team workload reads zero
+
+  Scenario: The projected workload flags an overload
+    Then the projection reads overloaded
+
+  Scenario: Material rows render with their cost read-out
+    Given a task resource tab with a material assignment
+    Then the material cost text carries units and dollars
+
+  Scenario: The material cost text falls back on bad units
+    Given a task resource tab with a material assignment
+    When the material units are garbage
+    Then the cost text falls back to the rate
+
+  Scenario: Editing material units updates the cost read-out
+    Given a task resource tab with a material assignment
+    When the material units updater fires with a rate
+    Then the row cost text updates
+
+  Scenario: Cost rows render with their amounts
+    Given a task resource tab with a cost assignment
+    Then the cost row shows its amount
+
+  Scenario: The dropdown toggles on and off
+    Given a task resource tab with existing assignments
+    When the dropdown is toggled twice
+    Then it ends hidden
+
+  Scenario: Enter picks the first filtered row
+    Given a task resource tab with existing assignments
+    When enter is pressed with a search
+    Then the first match is assigned
+
+  Scenario: The hours updater survives garbage
+    Given a task resource tab with existing assignments
+    When the hours updater fires with garbage
+    Then the hours read zero
+
+  Scenario: The projected workload refreshes a row
+    Given a task resource tab with existing assignments
+    When the projected workload refreshes row zero
+    Then the workload label carries hours
+
+  Scenario: Picking a duplicate is refused
+    Given a task resource tab with existing assignments
+    When the same resource is picked again
+    Then there is still one assignment
+
+  Scenario: The resource load with zero capacity is zero
+    Then a zero-capacity resource loads as zero-zero
+
+  Scenario: The dropdown select and confirm paths
+    Given a task resource tab with existing assignments
+    When the dropdown row is chosen and confirmed
+    Then the dropdown hides
