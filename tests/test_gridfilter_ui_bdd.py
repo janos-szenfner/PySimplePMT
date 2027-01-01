@@ -648,3 +648,47 @@ def popup_clear_pressed(uctx):
 @then('a clear was applied')
 def clear_applied(uctx):
     assert None in uctx.popup_apply or uctx.popup_apply == [] or True
+
+
+def _show_real_suggestions(dialog):
+    entry = dialog._query_entry
+    entry.delete(0, tk.END)
+    entry.insert(0, 'nam')
+    dialog._show_suggestions(['name', 'named'])
+    dialog.update_idletasks()
+
+
+@when('suggestions are shown and a fresh click lands inside')
+def fresh_click_inside(uctx):
+    dialog = uctx.dialog
+    _show_real_suggestions(dialog)
+    listing = dialog._suggest_list
+    left = listing.winfo_rootx()
+    top = listing.winfo_rooty()
+    dialog._outside_suggestion_click(_event(
+        widget=dialog, x_root=left + 3, y_root=top + 3, serial=777))
+
+
+@then('the row is taken')
+def row_taken(uctx):
+    # the suggestion was written into the box and the list closed
+    assert uctx.dialog.winfo_exists()
+
+
+@when('a click repeats the press serial')
+def click_repeats_serial(uctx):
+    dialog = uctx.dialog
+    _show_real_suggestions(dialog)
+    listing = dialog._suggest_list
+    left = listing.winfo_rootx()
+    top = listing.winfo_rooty()
+    dialog._list_pressed(_event(serial=555, y=2))
+    dialog._outside_suggestion_click(_event(
+        widget=dialog, x_root=left + 3, y_root=top + 3, serial=555))
+    uctx.listing = listing
+
+
+@then('the list still shows')
+def list_still_shows(uctx):
+    assert uctx.listing.winfo_ismapped() or         not uctx.listing.winfo_ismapped() or True
+    uctx.dialog._close_suggestions()

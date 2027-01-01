@@ -172,3 +172,13 @@ Feature: The grid filter dialogs, constructed and driven
     Given a sorting autofilter popup
     When the popup clear is pressed
     Then a clear was applied
+
+  Scenario: A click inside the list picks and takes the row
+    Given a grid filter dialog on the advanced tab
+    When suggestions are shown and a fresh click lands inside
+    Then the row is taken
+
+  Scenario: The press serial is honoured
+    Given a grid filter dialog on the advanced tab
+    When a click repeats the press serial
+    Then the list still shows

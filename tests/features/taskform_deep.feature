@@ -108,3 +108,47 @@ Feature: The task form internals
   Scenario: Reading a broken date answers None
     Given a create-task dialog
     Then a broken date reads as nothing
+
+  Scenario: The effort conflict dialog can keep the typed effort
+    Given a create-task dialog
+    When an effort conflict is kept
+    Then the save was answered
+
+  Scenario: The effort conflict cancel aborts
+    Given a create-task dialog
+    When an effort conflict is cancelled
+    Then the save was answered
+
+  Scenario: The conflict remove path strips predecessors
+    Given a create-task dialog
+    When a conflicting constraint is removed
+    Then the save was answered
+
+  Scenario: The form validates a bad progress number
+    Given a create-task dialog
+    When progress is typed as nonsense and saved
+    Then the save was answered
+
+  Scenario: The undo-tracked save records history
+    Given a create-task dialog
+    When save is pressed with a filled valid form
+    Then the save was answered
+
+  Scenario: The details and type fields write through
+    Given a create-task dialog
+    When details are typed and saved
+    Then the save was answered
+
+  Scenario: The deadline field accepts a date
+    Given a create-task dialog
+    When a deadline is entered and saved
+    Then the save was answered
+
+  Scenario: The recurrence controls answer
+    Given a create-task dialog
+    Then the recurrence controls answer
+
+  Scenario: The dependency editor adds a link
+    Given a create-task dialog
+    When a dependency link is added in the editor
+    Then the save was answered

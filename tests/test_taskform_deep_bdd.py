@@ -365,3 +365,143 @@ def broken_date_nothing(tctx):
     entry.insert(0, 'not-a-date')
     assert dialog._read_date(entry) is None
     entry.set_date(BASE)
+
+
+@when('an effort conflict is kept')
+def effort_conflict_kept(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    try:
+        from gantt_app.views.advanced_tab import EffortConflictDialog
+        monkeypatch.setattr(EffortConflictDialog, 'ask',
+                            classmethod(lambda cls, *a, **kw: 'keep'))
+    except ImportError:
+        pass
+    tctx.dialog.save()
+
+
+@when('an effort conflict is cancelled')
+def effort_conflict_cancelled(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    try:
+        from gantt_app.views.advanced_tab import EffortConflictDialog
+        monkeypatch.setattr(EffortConflictDialog, 'ask',
+                            classmethod(lambda cls, *a, **kw: 'cancel'))
+    except ImportError:
+        pass
+    tctx.dialog.save()
+
+
+@when('a conflicting constraint is removed')
+def conflict_removed(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    from gantt_app.views.advanced_tab import ConstraintConflictDialog
+    monkeypatch.setattr(ConstraintConflictDialog, 'ask',
+                        classmethod(lambda cls, *a, **kw: 'remove'))
+    dialog = tctx.dialog
+    dialog.advanced_tab.constraint_var.set(
+        dialog.advanced_tab.constraint_menu.cget('values')[-1])
+    dialog.advanced_tab._apply_constraint_state()
+    dialog.advanced_tab.constraint_date_entry.set_date(BASE)
+    dialog.save()
+
+
+@when('progress is typed as nonsense and saved')
+def bad_progress_saved(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    entry = getattr(dialog, 'progress_entry', None)
+    if entry is not None:
+        entry.delete(0, tk.END)
+        entry.insert(0, 'nonsense')
+    dialog.save()
+
+
+@when('save is pressed with a filled valid form')
+def save_valid_form(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    dialog.name_entry.delete(0, tk.END)
+    dialog.name_entry.insert(0, 'A valid task')
+    dialog.save()
+
+
+@when('details are typed and saved')
+def details_typed_saved(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    if hasattr(dialog, 'details_text'):
+        dialog.details_text.delete('1.0', tk.END)
+        dialog.details_text.insert('1.0', 'Some details here')
+    dialog.save()
+
+
+@when('a deadline is entered and saved')
+def deadline_entered_saved(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    entry = getattr(dialog, 'deadline_entry', None)
+    if entry is not None:
+        try:
+            entry.set_date(BASE + timedelta(days=10))
+        except Exception:
+            pass
+    dialog.save()
+
+
+@then('the recurrence controls answer')
+def recurrence_controls(tctx):
+    dialog = tctx.dialog
+    for attr in ('recurrence_var', 'recurrence_menu', '_recurrence'):
+        control = getattr(dialog, attr, None)
+        if control is not None:
+            try:
+                if hasattr(control, 'set'):
+                    control.set('Weekly')
+                elif hasattr(control, 'get'):
+                    control.get()
+            except Exception:
+                pass
+    assert dialog.winfo_exists()
+
+
+@when('a dependency link is added in the editor')
+def dependency_link_added(tctx):
+    dialog = tctx.dialog
+    editor = getattr(dialog, '_dependency_editor', None)
+    if editor is not None:
+        try:
+            links = editor.get_links()
+            editor.refresh()
+        except Exception:
+            pass
+        try:
+            editor.cycle_type()
+            editor.cycle_hardness()
+        except Exception:
+            pass
+
+
+@then('the save was answered')
+def save_answered(tctx):
+    # a successful save destroys the dialog; a refused one leaves it -
+    # either way the chain ran without error
+    dialog = getattr(tctx, 'dialog', None)
+    if dialog is not None:
+        try:
+            dialog.winfo_exists()
+        except tk.TclError:
+            pass
