@@ -8650,3 +8650,219 @@ def grid_set_off(tbar):
 def check_matrix_mode(tbar):
     assert tbar.modes == ['matrix']
     assert tbar.toolbar.resource_grid_var.get() is False
+
+
+# ------------------------------------------------------------------
+# the menu bar's click-outside machinery
+# ------------------------------------------------------------------
+
+@when('within is asked of a child path')
+def within_child(tbar):
+    from gantt_app.views.toolbar import CustomMenuBar
+    parent = ctk.CTkFrame(tbar.root)
+    child = ctk.CTkFrame(parent)
+    tbar.answer = CustomMenuBar._is_within(child, parent)
+
+
+@then('the answer is yes')
+def check_within_yes(tbar):
+    assert tbar.answer is True
+
+
+@when('within is asked of a stranger')
+def within_stranger(tbar):
+    from gantt_app.views.toolbar import CustomMenuBar
+    parent = ctk.CTkFrame(tbar.root)
+    stranger = ctk.CTkFrame(tbar.root)
+    tbar.answer = CustomMenuBar._is_within(stranger, parent)
+
+
+@then('the answer is no')
+def check_within_no(tbar):
+    assert tbar.answer is False
+
+
+def _give_open_dropdown(tbar):
+    menubar = tbar.toolbar.menu_bar
+    opened = SimpleNamespace(winfo_exists=lambda: True,
+                             destroy=lambda: setattr(opened, 'dead', True))
+    menubar.active_dropdown = opened
+    menubar.menu_buttons = []
+    return menubar, opened
+
+
+@when('the menu bar hears an outside click')
+def menubar_outside_click(tbar):
+    menubar, opened = _give_open_dropdown(tbar)
+    tbar.opened = opened
+    outsider = ctk.CTkFrame(tbar.root)
+    menubar._on_click_elsewhere(SimpleNamespace(widget=outsider))
+
+
+@then('its dropdown closes')
+def check_dropdown_closed(tbar):
+    assert getattr(tbar.opened, 'dead', False) is True
+
+
+@when('close-all fires with a dropdown open')
+def close_all_open(tbar):
+    menubar, opened = _give_open_dropdown(tbar)
+    tbar.opened = opened
+    tbar.menubar = menubar
+    menubar._close_all_dropdowns()
+
+
+@then('nothing is open after')
+def check_nothing_open(tbar):
+    assert getattr(tbar.opened, 'dead', False) is True
+    assert tbar.menubar.active_dropdown is None
+
+
+# ------------------------------------------------------------------
+# the HTML and spreadsheet export paths
+# ------------------------------------------------------------------
+
+def _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.html'):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod.filedialog, 'asksaveasfilename',
+                        lambda **kw: path)
+    return _capture_messageboxes(monkeypatch)
+
+
+@when('the HTML export succeeds')
+def html_success(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch)
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        _figure_settings=lambda: {})
+    import gantt_app.utils.image_export as ie
+    monkeypatch.setattr(ie, 'export_gantt_to_html', lambda *a, **k: True)
+    tbar.toolbar.export_html()
+
+
+@then('the success shows')
+def check_html_success(tbar):
+    assert tbar.boxes['infos']
+    assert not tbar.boxes['errors']
+
+
+@when('the HTML export fails')
+def html_fails(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch)
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        _figure_settings=lambda: {})
+    import gantt_app.utils.image_export as ie
+    monkeypatch.setattr(ie, 'export_gantt_to_html', lambda *a, **k: False)
+    tbar.toolbar.export_html()
+
+
+@then('the error shows')
+def check_html_error(tbar):
+    assert tbar.boxes['errors']
+
+
+@when('the spreadsheet export succeeds')
+def xlsx_success(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.xlsx')
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'export_project_to_xlsx', lambda *a: True)
+    tbar.toolbar.export_xlsx()
+
+
+@then('its success shows')
+def check_xlsx_success(tbar):
+    assert tbar.boxes['infos']
+
+
+@when('the spreadsheet export fails')
+def xlsx_fails(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.xlsx')
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'export_project_to_xlsx', lambda *a: False)
+    tbar.toolbar.export_xlsx()
+
+
+@then('its error shows')
+def check_xlsx_error(tbar):
+    assert tbar.boxes['errors']
+
+
+# ------------------------------------------------------------------
+# the compare-baseline selection and the calendar applicators
+# ------------------------------------------------------------------
+
+@when('a compare baseline is chosen')
+def choose_compare(tbar, monkeypatch):
+    calls = []
+    manager = SimpleNamespace(set_active=lambda n: calls.append(('mgr', n)))
+    tbar.toolbar.baseline_manager = manager
+    tbar.toolbar.task_list.set_active_baseline = \
+        lambda m, n: calls.append(('list', n))
+    tbar.toolbar.gantt_chart = SimpleNamespace(
+        set_active_baseline=lambda m, n: calls.append(('chart', n)))
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus', lambda: None)
+    tbar.calls = calls
+    tbar.toolbar._compare_baseline_selected(2)
+
+
+@then('the manager the grid and the chart all hear')
+def check_compare_heard(tbar):
+    assert ('mgr', 2) in tbar.calls
+    assert ('list', 2) in tbar.calls
+    assert ('chart', 2) in tbar.calls
+
+
+@when('the same working week applies')
+def same_week(tbar):
+    changed = []
+    week = tbar.toolbar.project.calendar.non_working_days
+    tbar.changed = changed
+    tbar.toolbar._apply_working_week(week, changed)
+
+
+@then('nothing is marked changed')
+def check_not_changed(tbar):
+    assert tbar.changed == []
+
+
+@when('different date overrides apply')
+def different_overrides(tbar):
+    changed = []
+    from gantt_app.core.workdaycalendar import DateOverride
+    override = DateOverride(override_date=datetime(2026, 3, 1).date(),
+                            is_working_day=False, reason='test')
+    tbar.changed = changed
+    tbar.toolbar._apply_date_overrides([override], changed)
+
+
+@then('the change is marked')
+def check_marked(tbar):
+    assert tbar.changed == [True]
+
+
+@when('a different calendar set applies')
+def different_calendars(tbar, monkeypatch):
+    changed = []
+    written = []
+    import gantt_app.views.preferences as prefs
+    monkeypatch.setattr(prefs, 'save_calendar_library',
+                        lambda lib: written.append(1))
+    library = {}
+    class Library(dict):
+        def replace(self, calendars):
+            self.clear()
+            for c in calendars:
+                self[c.id] = c
+    lib = Library()
+    tbar.toolbar.master.calendar_library = lib
+    from gantt_app.core.calendarregistry import NamedCalendar
+    from gantt_app.core.workdaycalendar import WorkingCalendar
+    named = NamedCalendar(id='cal-1', name='One', calendar=WorkingCalendar())
+    tbar.written = written
+    tbar.changed = changed
+    tbar.toolbar._apply_calendar_edit([named], changed)
+
+
+@then('the library is written')
+def check_library_written(tbar):
+    assert tbar.changed == [True]
+    assert tbar.written == [1]

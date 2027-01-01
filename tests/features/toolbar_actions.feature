@@ -2266,3 +2266,63 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the resource grid is set off
     Then the board shows the matrix
+
+  Scenario: A widget inside a container answers within
+    Given a toolbar over a scheduled plan
+    When within is asked of a child path
+    Then the answer is yes
+
+  Scenario: A widget outside a container answers not within
+    Given a toolbar over a scheduled plan
+    When within is asked of a stranger
+    Then the answer is no
+
+  Scenario: The menu bar's outside click closes its dropdown
+    Given a toolbar over a scheduled plan
+    When the menu bar hears an outside click
+    Then its dropdown closes
+
+  Scenario: Closing all dropdowns destroys the open one
+    Given a toolbar over a scheduled plan
+    When close-all fires with a dropdown open
+    Then nothing is open after
+
+  Scenario: A successful HTML export announces itself
+    Given a toolbar over a scheduled plan
+    When the HTML export succeeds
+    Then the success shows
+
+  Scenario: A failed HTML export answers with an error
+    Given a toolbar over a scheduled plan
+    When the HTML export fails
+    Then the error shows
+
+  Scenario: A successful spreadsheet export announces itself
+    Given a toolbar over a scheduled plan
+    When the spreadsheet export succeeds
+    Then its success shows
+
+  Scenario: A failed spreadsheet export answers with an error
+    Given a toolbar over a scheduled plan
+    When the spreadsheet export fails
+    Then its error shows
+
+  Scenario: Choosing a compare baseline refreshes everything
+    Given a toolbar over a scheduled plan
+    When a compare baseline is chosen
+    Then the manager the grid and the chart all hear
+
+  Scenario: An unchanged working week settles nothing
+    Given a toolbar over a scheduled plan
+    When the same working week applies
+    Then nothing is marked changed
+
+  Scenario: New date overrides settle onto the plan
+    Given a toolbar over a scheduled plan
+    When different date overrides apply
+    Then the change is marked
+
+  Scenario: An edited calendar set is stored centrally
+    Given a toolbar over a scheduled plan
+    When a different calendar set applies
+    Then the library is written
