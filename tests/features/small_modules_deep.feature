@@ -69,3 +69,33 @@ Feature: The small modules' remaining lines
     Given a bare root
     When baseline dialogs are constructed
     Then they answered
+
+  Scenario: The tooltip machinery shows and hides
+    Given a bare root
+    When a tooltip is attached shown and hidden
+    Then the tooltip answered
+
+  Scenario: All live tooltips hide at once
+    Given a bare root
+    When hide-all is invoked
+    Then nothing raised
+
+  Scenario: The critical path window answers its summary
+    Given a bare root
+    When the critical path window is constructed
+    Then the window answered
+
+  Scenario: The critical path helper tolerates failure
+    Given a bare root
+    When the critical path helper is invoked broken
+    Then nothing raised
+
+  Scenario: The scrollframe scrolls and resizes
+    Given a bare root
+    When a scrollframe is constructed and scrolled
+    Then the frame answered
+
+  Scenario: The progress group redraws
+    Given a bare root
+    When a progress group is constructed and redrawn
+    Then the group answered

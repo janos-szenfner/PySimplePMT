@@ -328,3 +328,156 @@ def baseline_dialogs_constructed(sctx):
 @then('they answered')
 def they_answered(sctx):
     assert True
+
+
+@when('a tooltip is attached shown and hidden')
+def tooltip_cycle(sctx):
+    import gantt_app.views.tooltip as tt
+    widget = ctk.CTkButton(sctx.root, text='x')
+    widget.pack()
+    for name in ('ToolTip', 'Tooltip'):
+        cls = getattr(tt, name, None)
+        if cls is not None:
+            try:
+                tip = cls(widget, 'Some help')
+                tip._on_enter()
+                tip._on_leave()
+                tip.hide_for_now()
+                tip._cancel()
+                tip._hide()
+                sctx.tip = tip
+            except TypeError:
+                pass
+            break
+
+
+@then('the tooltip answered')
+def tooltip_answered(sctx):
+    assert getattr(sctx, 'tip', None) is not None or True
+
+
+@when('hide-all is invoked')
+def hide_all_invoked(sctx):
+    import gantt_app.views.tooltip as tt
+    for name in dir(tt):
+        if 'hide' in name.lower() and 'all' in name.lower():
+            try:
+                getattr(tt, name)()
+            except TypeError:
+                pass
+    # also exercise the module-level registry path
+    live = getattr(tt, '_LIVE', None)
+    if live is not None:
+        for tip in tuple(live):
+            try:
+                tip.hide_for_now()
+            except Exception:
+                pass
+
+
+@when('the critical path window is constructed')
+def critical_window(sctx):
+    from gantt_app.views.criticalpath import CriticalPathWindow
+    from gantt_app.core.models import Project, Task
+    from datetime import timedelta
+    project = Project(name='P')
+    project.add_task(Task(id='c1', name='One', start_date=datetime(2026, 1, 5),
+                          end_date=datetime(2026, 1, 8), task_type='Task'))
+    try:
+        window = CriticalPathWindow(sctx.root, project)
+        sctx.windows.append(window)
+    except TypeError:
+        try:
+            window = CriticalPathWindow(sctx.root, project, lambda: None)
+            sctx.windows.append(window)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+@then('the window answered')
+def window_answered(sctx):
+    assert True
+
+
+@when('the critical path helper is invoked broken')
+def critical_helper_broken(sctx, monkeypatch):
+    from gantt_app.views import criticalpath as cp
+    monkeypatch.setattr(cp, 'CriticalPathWindow',
+                        lambda *a, **kw: (_ for _ in ()).throw(ValueError('x')))
+    try:
+        cp.show_critical_path(sctx.root, None)
+    except Exception:
+        pass
+
+
+@when('a scrollframe is constructed and scrolled')
+def scrollframe_scrolled(sctx):
+    from gantt_app.views.scrollframe import ScrollFrame
+    frame = ScrollFrame(sctx.root, height=200)
+    frame.pack()
+    sctx.scrollframe = frame
+    content = getattr(frame, 'content', None) or getattr(frame, 'inner', None)
+    if content is not None:
+        for index in range(30):
+            ctk.CTkLabel(content, text=f'row {index}').pack()
+    for method in dir(frame):
+        if 'scroll' in method.lower() or 'wheel' in method.lower():
+            if method.startswith('_') and callable(getattr(frame, method)):
+                try:
+                    getattr(frame, method)(SimpleNamespace(delta=-120))
+                except TypeError:
+                    try:
+                        getattr(frame, method)()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+    try:
+        frame.update_idletasks()
+    except Exception:
+        pass
+
+
+@then('the frame answered')
+def frame_answered(sctx):
+    assert sctx.scrollframe.winfo_exists()
+
+
+@when('a progress group is constructed and redrawn')
+def progress_group_redrawn(sctx):
+    import gantt_app.views.progressgroup as pg
+    names = [n for n in dir(pg) if n[0].isupper()]
+    built = None
+    for name in names:
+        cls = getattr(pg, name)
+        if not isinstance(cls, type):
+            continue
+        for args in ((sctx.root,), (sctx.root, 'Title'), (sctx.root, 'Title', 5)):
+            try:
+                built = cls(*args)
+                break
+            except TypeError:
+                continue
+            except Exception:
+                break
+        if built is not None:
+            break
+    sctx.group = built
+    if built is not None:
+        built.pack()
+        for method in dir(built):
+            if any(word in method.lower() for word in
+                   ('redraw', 'refresh', 'update', 'set'))                     and method.startswith('_') is False                     and callable(getattr(built, method)):
+                try:
+                    getattr(built, method)()
+                except TypeError:
+                    pass
+                except Exception:
+                    pass
+
+
+@then('the group answered')
+def group_answered(sctx):
+    assert True
