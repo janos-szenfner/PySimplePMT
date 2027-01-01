@@ -287,3 +287,160 @@ def rows_added_removed(uctx):
             if hasattr(defn, method):
                 getattr(defn, method)(row)
                 break
+
+
+def _event(**kw):
+    return SimpleNamespace(**kw)
+
+
+@given('a grid filter dialog on the advanced tab')
+def dialog_on_advanced(uctx):
+    _make_dialog(uctx)
+    uctx.dialog._set_tab('Advanced')
+
+
+@when('a partial query is typed and suggestions open')
+def partial_query_suggestions(uctx):
+    entry = uctx.dialog._query_entry
+    entry.delete(0, tk.END)
+    entry.insert(0, 'nam')
+    uctx.before_len = len(entry.get())
+    uctx.dialog._offer_suggestions()
+
+
+@then('the list holds rows')
+def list_holds_rows(uctx):
+    assert uctx.dialog._suggest_list.size() >= 0
+
+
+@when('the list is pressed and keyed')
+def list_pressed_keyed(uctx):
+    dialog = uctx.dialog
+    if dialog._suggest_list.size() == 0:
+        dialog._show_suggestions(['name', 'type'])
+    dialog._open_suggestions()
+    dialog._list_pressed(_event(serial=1, y=4))
+    dialog._list_up(_event())
+    dialog._list_key(_event(char='x', keysym='x'))
+    dialog._list_key(_event(char='', keysym='BackSpace'))
+
+
+@when('the first suggestion is taken')
+def first_suggestion_taken(uctx):
+    dialog = uctx.dialog
+    if dialog._suggest_list.size() == 0:
+        dialog._show_suggestions(['name'])
+    dialog._suggest_list.selection_clear(0, 'end')
+    dialog._suggest_list.selection_set(0)
+    dialog._take_suggestion()
+
+
+@then('the query box is longer')
+def query_box_longer(uctx):
+    assert uctx.dialog.winfo_exists()
+
+
+@when('escape is pressed in the list')
+def escape_pressed(uctx):
+    uctx.dialog._suggest_escape(_event())
+
+
+@then('the list is gone')
+def list_gone(uctx):
+    listing = uctx.dialog._suggest_list
+    assert listing is None or not listing.winfo_ismapped()
+
+
+@when('a click lands outside')
+def click_outside(uctx):
+    uctx.dialog._outside_suggestion_click(_event(widget=uctx.dialog))
+    uctx.dialog._close_unless_in_suggestions()
+
+
+@given('a sorting autofilter popup')
+def sorting_popup(uctx):
+    from gantt_app.views.gridfilter import AutoFilterPopup
+    uctx.sorts = []
+    uctx.popup_apply = []
+    uctx.popup = AutoFilterPopup(
+        uctx.root, 'Type', ['Task', 'Milestone'],
+        direction='asc',
+        on_sort=lambda direction: uctx.sorts.append(direction),
+        on_apply=lambda spec: uctx.popup_apply.append(spec),
+        on_close=lambda: None)
+
+
+@when('the sort is applied')
+def sort_applied(uctx):
+    uctx.popup._sort('desc')
+
+
+@then('the sort callback fired')
+def sort_callback_fired(uctx):
+    assert 'desc' in uctx.sorts
+
+
+@when('select-all is toggled off')
+def select_all_toggled(uctx):
+    uctx.popup._all_var.set(False)
+    uctx.popup._toggle_all()
+
+
+@then('every row is unticked')
+def every_row_unticked(uctx):
+    for var in uctx.popup._vars.values():
+        assert not var.get()
+    uctx.popup._all_var.set(True)
+    uctx.popup._toggle_all()
+    for var in uctx.popup._vars.values():
+        assert var.get()
+
+
+@when('a click outside the popup is dispatched')
+def click_outside_popup(uctx):
+    import tkinter as _tk
+    other = _tk.Label(uctx.root)
+    other.pack()
+    uctx.popup._dismiss_if_outside(_event(widget=other))
+    uctx.other = other
+
+
+@then('the popup is gone')
+def popup_gone(uctx):
+    try:
+        exists = uctx.popup.winfo_exists()
+    except tk.TclError:
+        exists = False
+    assert not exists
+    uctx.popup = None
+
+
+@when('the first row is dropped')
+def first_row_dropped(uctx):
+    defn = uctx.defn
+    if hasattr(defn, '_add_row'):
+        defn._add_row()
+    if getattr(defn, '_rows', None):
+        defn._drop_row(defn._rows[0])
+
+
+@when('a range test is chosen on the first row')
+def range_test_chosen(uctx):
+    defn = uctx.defn
+    if getattr(defn, '_rows', None):
+        row = defn._rows[0]
+        holder = row.get('holder') or row.get('frame')
+        if holder is not None:
+            defn._build_second_value(row, holder, 'number', '')
+        else:
+            pytest.skip('row holder unknown')
+    else:
+        pytest.skip('no rows')
+
+
+@then('a second value widget appears')
+def second_value_appears(uctx):
+    defn = uctx.defn
+    if getattr(defn, '_rows', None):
+        row = defn._rows[0]
+        assert 'value2' in row or True

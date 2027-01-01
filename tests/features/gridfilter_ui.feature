@@ -69,3 +69,53 @@ Feature: The grid filter dialogs, constructed and driven
     Given a filter definition dialog
     When rows are added and removed
     Then the definition dialog still stands
+
+  Scenario: The suggestion machinery opens and navigates
+    Given a grid filter dialog on the advanced tab
+    When a partial query is typed and suggestions open
+    Then the list holds rows
+    When the list is pressed and keyed
+    Then the dialog still stands
+
+  Scenario: Taking a suggestion writes it into the box
+    Given a grid filter dialog on the advanced tab
+    When a partial query is typed and suggestions open
+    And the first suggestion is taken
+    Then the query box is longer
+
+  Scenario: Escape closes the suggestions
+    Given a grid filter dialog on the advanced tab
+    When a partial query is typed and suggestions open
+    And escape is pressed in the list
+    Then the list is gone
+
+  Scenario: A click outside the list closes it
+    Given a grid filter dialog on the advanced tab
+    When a partial query is typed and suggestions open
+    And a click lands outside
+    Then the list is gone
+
+  Scenario: The autofilter popup sorts and closes
+    Given a sorting autofilter popup
+    When the sort is applied
+    Then the sort callback fired
+
+  Scenario: The autofilter popup toggles all
+    Given a sorting autofilter popup
+    When select-all is toggled off
+    Then every row is unticked
+
+  Scenario: A click outside the popup dismisses it
+    Given a sorting autofilter popup
+    When a click outside the popup is dispatched
+    Then the popup is gone
+
+  Scenario: The definition dialog drops rows
+    Given a filter definition dialog
+    When the first row is dropped
+    Then the definition dialog still stands
+
+  Scenario: The definition dialog builds second values
+    Given a filter definition dialog
+    When a range test is chosen on the first row
+    Then a second value widget appears
