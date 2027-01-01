@@ -8171,3 +8171,90 @@ def check_suffix(tbar):
     names = [f['name'] for f in tbar.result]
     assert names[0] == 'Mine'
     assert len(set(n.casefold() for n in names)) == 3, names
+
+
+# ------------------------------------------------------------------
+# toggle rows, preview rows, the hover painter
+# ------------------------------------------------------------------
+
+def _give_bare_menu(tbar, items):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(tbar.root, items)
+    tbar.root.update_idletasks()
+    return menu
+
+
+@when('the toggle row is handled')
+def handle_toggle(tbar):
+    var = tk.BooleanVar(value=False)
+    heard = []
+    menu = _give_bare_menu(tbar, [])
+    tbar.var = var
+    tbar.heard = heard
+    menu._handle_toggle({'command': lambda state: heard.append(state)}, var)
+
+
+@then('the variable flips and the command hears it')
+def check_toggle_flipped(tbar):
+    assert tbar.var.get() is True
+    assert tbar.heard == [True]
+
+
+@when('the toggle row handled fails')
+def handle_toggle_fails(tbar, monkeypatch):
+    var = tk.BooleanVar(value=False)
+    menu = _give_bare_menu(tbar, [])
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    def boom(state):
+        raise RuntimeError('boom')
+    menu._handle_toggle({'command': boom}, var)
+
+
+@then('the menu error shows')
+def check_menu_error(tbar):
+    assert tbar.boxes['errors']
+
+
+@when('a menu with a preview item builds')
+def build_preview_menu(tbar):
+    items = [{'type': 'preview', 'text': 'Bold rows',
+              'preview': {'sample': 'Aa', 'bold': True, 'fill': '#ffee58'},
+              'badge': 'B', 'command': lambda: None}]
+    tbar.menu = _give_bare_menu(tbar, items)
+
+
+@then('the preview row exists')
+def check_preview_row(tbar):
+    labels = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkLabel):
+                labels.append(child)
+            collect(child)
+    collect(tbar.menu)
+    assert any(l.cget('text') == 'Aa' for l in labels), 'no sample chip'
+    assert any(l.cget('text') == 'B' for l in labels), 'no badge'
+    tbar.menu.destroy()
+
+
+@when('the pointer enters and leaves')
+def pointer_enter_leave(tbar):
+    from gantt_app.views.toolbar import highlight_on_hover
+    button = ctk.CTkButton(tbar.root, text='x')
+    button.pack()
+    tbar.root.update()
+    highlight_on_hover(button)
+    tbar.resting = button.cget('fg_color')
+    for sequence, slot in (('<Enter>', 'lit'), ('<Leave>', 'restored')):
+        script = button.bind(sequence)
+        try:
+            button.tk.eval(script)
+        except Exception:
+            pass
+        setattr(tbar, slot, button.cget('fg_color'))
+
+
+@then('the colors change and return')
+def check_colors(tbar):
+    assert tbar.lit != tbar.resting, 'the hover never lit the button'
+    assert tbar.restored == tbar.resting, 'the leave never restored it'

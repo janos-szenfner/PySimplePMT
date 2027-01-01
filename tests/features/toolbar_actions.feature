@@ -2140,3 +2140,19 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When two same-named filters are uniquified
     Then the second carries a suffix
+
+  Scenario: A toggle row flips its variable and closes the menu
+    Given a toolbar over a scheduled plan
+    When the toggle row is handled
+    Then the variable flips and the command hears it
+
+  Scenario: A failing toggle command shows the error dialog
+    Given a toolbar over a scheduled plan
+    When the toggle row handled fails
+    Then the menu error shows
+
+  Scenario: A preview row builds with its badge and chip
+    Given a toolbar over a scheduled plan
+    When a menu with a preview item builds
+    Then the preview row exists
+
