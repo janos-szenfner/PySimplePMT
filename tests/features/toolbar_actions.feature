@@ -2156,3 +2156,113 @@ Feature: The toolbar's action handlers
     When a menu with a preview item builds
     Then the preview row exists
 
+
+  Scenario: A successful write joins the recent list
+    Given a toolbar over a scheduled plan
+    When the project writes out cleanly
+    Then the recent list hears of it
+
+  Scenario: A failed write answers with an error
+    Given a toolbar over a scheduled plan
+    When the project write fails
+    Then the save error shows
+
+  Scenario: Loading a corrupt file answers with an error
+    Given a toolbar over a scheduled plan
+    When a corrupt file loads
+    Then the load error shows
+
+  Scenario: Mark on track with no work answers with guidance
+    Given a toolbar over a scheduled plan
+    When mark on track fires over no work
+    Then guidance shows instead
+
+  Scenario: Mark on track with everything ahead leaves it be
+    Given a toolbar over a scheduled plan
+    When mark on track finds nothing behind
+    Then the answer says so and mentions the ahead rows
+
+  Scenario: Mark on track with work behind updates it
+    Given a toolbar over a scheduled plan
+    When mark on track finds work behind
+    Then the update applies
+
+  Scenario: Applying a reset style clears the row's formatting
+    Given a toolbar over a scheduled plan
+    When the reset style applies to a bold row
+    Then the row carries the plain style
+
+  Scenario: Applying a preset style carries it onto the row
+    Given a toolbar over a scheduled plan
+    When a preset style applies
+    Then the row carries the preset
+
+  Scenario: Applying a style with no selection does nothing
+    Given a toolbar over a scheduled plan
+    When a style applies with no selection
+    Then no row changes
+
+  Scenario: Progress targets reach the leaves under a summary
+    Given a toolbar over a scheduled plan
+    When targets are asked of a summary row
+    Then the leaves answer instead
+
+  Scenario: Progress targets of nothing are nothing
+    Given a toolbar over a scheduled plan
+    When targets are asked of no rows
+    Then the answer is empty
+
+  Scenario: Progress targets never repeat a row
+    Given a toolbar over a scheduled plan
+    When targets are asked of overlapping rows
+    Then each row answers once
+
+  Scenario: The autofilter toggle turns the headings on
+    Given a toolbar over a scheduled plan
+    When the autofilter is toggled on
+    Then the grid hears and the var agrees
+
+  Scenario: The autofilter toggle with explicit off turns it off
+    Given a toolbar over a scheduled plan
+    When the autofilter is toggled off
+    Then the grid hears the off
+
+  Scenario: Show indent tasks without a selection asks for one
+    Given a toolbar over a scheduled plan
+    When show-indent fires with nothing selected
+    Then the guidance answer shows
+
+  Scenario: Show indent tasks opens the folded branches
+    Given a toolbar over a scheduled plan
+    When show-indent fires over a selection
+    Then the rows open and the report says so
+
+  Scenario: A status message reaches the window's own bar
+    Given a toolbar over a scheduled plan
+    When the window has a status bar
+    Then the message routes there
+
+  Scenario: A status message without a window bar stays local
+    Given a toolbar over a scheduled plan
+    When the window lacks a status bar
+    Then the message reports locally
+
+  Scenario: The deliverable reports open through the board
+    Given a toolbar over a scheduled plan
+    When the reports entry fires
+    Then the board opens its reports
+
+  Scenario: The view context passes to the icon row
+    Given a toolbar over a scheduled plan
+    When the view context is set
+    Then the icon row hears the view
+
+  Scenario: The resource grid toggle swaps the board's mode
+    Given a toolbar over a scheduled plan
+    When the resource grid is toggled anew
+    Then the board shows the grid
+
+  Scenario: The resource grid toggle honours an explicit state
+    Given a toolbar over a scheduled plan
+    When the resource grid is set off
+    Then the board shows the matrix

@@ -8258,3 +8258,395 @@ def pointer_enter_leave(tbar):
 def check_colors(tbar):
     assert tbar.lit != tbar.resting, 'the hover never lit the button'
     assert tbar.restored == tbar.resting, 'the leave never restored it'
+
+
+# ------------------------------------------------------------------
+# the write path's bookkeeping and the load failures
+# ------------------------------------------------------------------
+
+@when('the project writes out cleanly')
+def write_clean(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'save_project', lambda *a, **k: True)
+    added = []
+    settings = SimpleNamespace(add=lambda p, n: added.append((p, n)))
+    tbar.toolbar.master.startup_settings = settings
+    cleaned = []
+    tbar.toolbar.master.mark_clean = lambda: cleaned.append(1)
+    tbar.toolbar.baseline_manager = None
+    tbar.added = added
+    tbar.cleaned = cleaned
+    target = str(tmp_path / 'plan.json')
+    tbar.target = target
+    tbar.toolbar._write_project(target)
+
+
+@then('the recent list hears of it')
+def check_recent_heard(tbar):
+    assert tbar.added == [(tbar.target, tbar.toolbar.project.name)]
+    assert tbar.cleaned == [1]
+    assert tbar.toolbar.current_file_path == tbar.target
+
+
+@when('the project write fails')
+def write_fails(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'save_project', lambda *a, **k: False)
+    tbar.toolbar.baseline_manager = None
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar._write_project(str(tmp_path / 'plan.json'))
+
+
+@then('the save error shows')
+def check_save_error(tbar):
+    assert tbar.boxes['errors']
+
+
+@when('a corrupt file loads')
+def corrupt_load(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'load_project', lambda p: None)
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.load_project_path(str(tmp_path / 'bad.json'))
+
+
+@then('the load error shows')
+def check_load_error(tbar):
+    assert tbar.boxes['errors']
+
+
+# ------------------------------------------------------------------
+# mark-on-track branches and the style application
+# ------------------------------------------------------------------
+
+def _give_progress_targets(tbar, monkeypatch, targets):
+    monkeypatch.setattr(tbar.toolbar, '_progress_targets',
+                        lambda ids: targets)
+    tbar.toolbar._report = lambda *a, **k: None
+
+
+@when('mark on track fires over no work')
+def mark_no_work(tbar, monkeypatch):
+    _capture_infos2 = _capture_messageboxes(monkeypatch)
+    tbar.boxes = _capture_infos2
+    _give_progress_targets(tbar, monkeypatch, [])
+    from gantt_app.views.progressgroup import SCOPE_SELECTED
+    tbar.toolbar.mark_on_track(SCOPE_SELECTED)
+
+
+@then('guidance shows instead')
+def check_guidance(tbar):
+    assert tbar.boxes['infos']
+
+
+@when('mark on track finds nothing behind')
+def mark_nothing_behind(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    ids = [task.id for task in tbar.toolbar.project.tasks]
+    _give_progress_targets(tbar, monkeypatch, ids)
+    for task in tbar.toolbar.project.tasks:
+        task.progress = 100
+    monkeypatch.setattr(tbar.toolbar.project, 'progress_on_track',
+                        lambda task, date: 0)
+    applied = []
+    monkeypatch.setattr(tbar.toolbar, '_apply_updates',
+                        lambda u, label: applied.append(u))
+    tbar.applied = applied
+    monkeypatch.setattr(tbar.toolbar, 'refresh_style_bar', lambda: None)
+    from gantt_app.views.progressgroup import SCOPE_PROJECT
+    tbar.toolbar.mark_on_track(SCOPE_PROJECT)
+
+
+@then('the answer says so and mentions the ahead rows')
+def check_ahead_answer(tbar):
+    assert tbar.boxes['infos']
+    assert not tbar.applied
+
+
+@when('mark on track finds work behind')
+def mark_work_behind(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    ids = [task.id for task in tbar.toolbar.project.tasks]
+    _give_progress_targets(tbar, monkeypatch, ids)
+    for task in tbar.toolbar.project.tasks:
+        task.progress = 0
+    monkeypatch.setattr(tbar.toolbar.project, 'progress_on_track',
+                        lambda task, date: 50)
+    applied = []
+    monkeypatch.setattr(tbar.toolbar, '_apply_updates',
+                        lambda u, label: applied.append(u))
+    tbar.applied = applied
+    monkeypatch.setattr(tbar.toolbar, 'refresh_style_bar', lambda: None)
+    from gantt_app.views.progressgroup import SCOPE_PROJECT
+    tbar.toolbar.mark_on_track(SCOPE_PROJECT)
+
+
+@then('the update applies')
+def check_update_applied(tbar):
+    assert tbar.applied, 'the update never applied'
+
+
+def _select_first(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    applied = []
+    tbar.toolbar._apply_updates = lambda u, label: applied.append(u)
+    tbar.applied = applied
+
+
+@when('the reset style applies to a bold row')
+def reset_style(tbar):
+    _select_first(tbar)
+    task = tbar.toolbar.project.tasks[0]
+    task.style = task.style.with_changes(bold=True)
+    tbar.toolbar.apply_task_style('reset', None)
+
+
+@then('the row carries the plain style')
+def check_plain_style(tbar):
+    assert tbar.applied, 'the reset never applied'
+    from gantt_app.core.taskstyle import TaskStyle
+    assert tbar.applied[0]['001']['style'] == TaskStyle()
+
+
+@when('a preset style applies')
+def preset_style(tbar):
+    _select_first(tbar)
+    from gantt_app.core.taskstyle import TaskStyle
+    preset = TaskStyle(bold=True, fill_color='#ffee58')
+    tbar.toolbar.apply_task_style('preset', preset)
+
+
+@then('the row carries the preset')
+def check_preset_carried(tbar):
+    assert tbar.applied
+    assert tbar.applied[0]['001']['style'].bold is True
+
+
+@when('a style applies with no selection')
+def style_no_selection(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    applied = []
+    tbar.toolbar._apply_updates = lambda u, label: applied.append(u)
+    tbar.applied = applied
+    tbar.toolbar.apply_task_style('bold', True)
+
+
+@then('no row changes')
+def check_no_change(tbar):
+    assert tbar.applied == []
+
+
+# ------------------------------------------------------------------
+# the progress-target expansion
+# ------------------------------------------------------------------
+
+def _plant_summary(tbar):
+    from gantt_app.core.models import Task
+    summary = Task(id='100', name='Phase', start_date=datetime(2026, 1, 5),
+                   duration=5)
+    child = Task(id='101', name='Leaf', start_date=datetime(2026, 1, 5),
+                 duration=2)
+    child.parent_task_id = '100'
+    tbar.toolbar.project.tasks.extend([summary, child])
+    return summary, child
+
+
+@when('targets are asked of a summary row')
+def targets_of_summary(tbar):
+    summary, child = _plant_summary(tbar)
+    tbar.answer = tbar.toolbar._progress_targets(['100'])
+
+
+@then('the leaves answer instead')
+def check_leaves(tbar):
+    assert '101' in tbar.answer
+    assert '100' not in tbar.answer
+
+
+@when('targets are asked of no rows')
+def targets_of_none(tbar):
+    tbar.answer = tbar.toolbar._progress_targets([])
+
+
+@then('the answer is empty')
+def check_empty(tbar):
+    assert tbar.answer == []
+
+
+@when('targets are asked of overlapping rows')
+def targets_overlapping(tbar):
+    summary, child = _plant_summary(tbar)
+    tbar.answer = tbar.toolbar._progress_targets(['100', '101'])
+
+
+@then('each row answers once')
+def check_no_repeat(tbar):
+    assert tbar.answer.count('101') == 1
+
+
+# ------------------------------------------------------------------
+# autofilter toggle and the indent-rows command
+# ------------------------------------------------------------------
+
+def _give_autofilter_list(tbar):
+    states = []
+    tbar.toolbar.task_list.set_autofilter = lambda on: states.append(on)
+    tbar.toolbar.task_list._autofilter_on = False
+    tbar.toolbar.autofilter_var = tk.BooleanVar(value=False)
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.states = states
+    tbar.reports = reports
+
+
+@when('the autofilter is toggled on')
+def autofilter_on(tbar):
+    _give_autofilter_list(tbar)
+    tbar.toolbar.toggle_autofilter()
+
+
+@then('the grid hears and the var agrees')
+def check_af_on(tbar):
+    assert tbar.states == [True]
+    assert tbar.toolbar.autofilter_var.get() is True
+    assert tbar.reports
+
+
+@when('the autofilter is toggled off')
+def autofilter_off(tbar):
+    _give_autofilter_list(tbar)
+    tbar.toolbar.toggle_autofilter(False)
+
+
+@then('the grid hears the off')
+def check_af_off(tbar):
+    assert tbar.states == [False]
+    assert tbar.toolbar.autofilter_var.get() is False
+
+
+@when('show-indent fires with nothing selected')
+def indent_no_selection(tbar):
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    tbar.toolbar.task_list.show_indent_tasks = lambda: 0
+    tbar.toolbar.show_indent_tasks()
+
+
+@then('the guidance answer shows')
+def check_indent_guidance(tbar):
+    assert tbar.reports
+    assert 'Select' in tbar.reports[0]
+
+
+@when('show-indent fires over a selection')
+def indent_with_selection(tbar):
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    opened = []
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    tbar.toolbar.task_list.show_indent_tasks = lambda: opened.append(1) or 3
+    tbar.opened = opened
+    tbar.toolbar.show_indent_tasks()
+
+
+@then('the rows open and the report says so')
+def check_indent_opened(tbar):
+    assert tbar.opened == [1]
+    assert tbar.reports
+
+
+# ------------------------------------------------------------------
+# the view-context routing and the resource-grid toggle
+# ------------------------------------------------------------------
+
+@when('the window has a status bar')
+def window_has_bar(tbar):
+    heard = []
+    tbar.toolbar.master._show_status = heard.append
+    tbar.heard = heard
+    tbar.toolbar._say('hello')
+
+
+@then('the message routes there')
+def check_routed(tbar):
+    assert tbar.heard == ['hello']
+
+
+@when('the window lacks a status bar')
+def window_lacks_bar(tbar):
+    if hasattr(tbar.toolbar.master, '_show_status'):
+        delattr(tbar.toolbar.master, '_show_status')
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar._say('hello')
+
+
+@then('the message reports locally')
+def check_local(tbar):
+    assert tbar.reports == ['hello']
+
+
+@when('the reports entry fires')
+def reports_entry(tbar):
+    opened = []
+    tbar.toolbar.deliverables_board = SimpleNamespace(
+        open_reports=lambda: opened.append(1))
+    tbar.opened = opened
+    tbar.toolbar.open_deliverable_reports()
+
+
+@then('the board opens its reports')
+def check_board_reports(tbar):
+    assert tbar.opened == [1]
+
+
+@when('the view context is set')
+def set_context(tbar):
+    heard = []
+    tbar.toolbar.icon_toolbar.set_view_context = heard.append
+    tbar.toolbar.refresh_style_bar = lambda: None
+    tbar.heard = heard
+    tbar.toolbar.set_view_context('Resource Planning')
+
+
+@then('the icon row hears the view')
+def check_context_heard(tbar):
+    assert tbar.heard == ['Resource Planning']
+
+
+@when('the resource grid is toggled anew')
+def toggle_grid(tbar):
+    modes = []
+    board = SimpleNamespace(_mode='matrix',
+                            set_mode=lambda m: modes.append(m))
+    tbar.toolbar.resource_board = board
+    tbar.toolbar.resource_grid_var = tk.BooleanVar(value=False)
+    tbar.modes = modes
+    tbar.toolbar.toggle_resource_grid()
+
+
+@then('the board shows the grid')
+def check_grid_mode(tbar):
+    assert tbar.modes == ['grid']
+    assert tbar.toolbar.resource_grid_var.get() is True
+
+
+@when('the resource grid is set off')
+def grid_set_off(tbar):
+    modes = []
+    board = SimpleNamespace(_mode='grid',
+                            set_mode=lambda m: modes.append(m))
+    tbar.toolbar.resource_board = board
+    tbar.toolbar.resource_grid_var = tk.BooleanVar(value=True)
+    tbar.modes = modes
+    tbar.toolbar.toggle_resource_grid(False)
+
+
+@then('the board shows the matrix')
+def check_matrix_mode(tbar):
+    assert tbar.modes == ['matrix']
+    assert tbar.toolbar.resource_grid_var.get() is False
