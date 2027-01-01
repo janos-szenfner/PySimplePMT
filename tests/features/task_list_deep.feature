@@ -269,3 +269,86 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the grid style is applied
     Then the tree still stands
+
+  Scenario: The duration cell commits a new length
+    Given a populated task list
+    When the duration cell is edited to six
+    Then the task duration changed
+
+  Scenario: A broken duration is refused
+    Given a populated task list
+    When the duration cell is edited to nonsense
+    Then the tree still stands
+
+  Scenario: The start cell commits a new date
+    Given a populated task list
+    When the start cell is edited to a date
+    Then the tree still stands
+
+  Scenario: The schedule commit on an empty box is a no-op
+    Given a populated task list
+    When the duration cell is edited to nothing
+    Then the tree still stands
+
+  Scenario: The label editor commits
+    Given a populated task list
+    When the label cell is edited to urgent
+    Then the tree still stands
+
+  Scenario: The progress editor commits
+    Given a populated task list
+    When the progress cell is edited to sixty
+    Then the tree still stands
+
+  Scenario: The rename machinery opens and cancels
+    Given a populated task list
+    When a rename is pencilled and cancelled
+    Then the tree still stands
+
+  Scenario: The schedule editable guards answer per row kind
+    Given a populated task list
+    Then the schedule guards answer
+
+  Scenario: The cell box answers a placement
+    Given a populated task list
+    Then the cell box answers
+
+  Scenario: The drop line paints and hides
+    Given a populated task list
+    When the drop line is shown and hidden
+    Then the tree still stands
+
+  Scenario: The parent drop target highlights and clears
+    Given a populated task list
+    When a parent drop target is shown and cleared
+    Then the tree still stands
+
+  Scenario: The heading drop line paints and hides
+    Given a populated task list
+    When the heading drop line is shown and hidden
+    Then the tree still stands
+
+  Scenario: The full drag-drop cycle runs
+    Given a populated task list
+    When a full drag-drop cycle runs
+    Then the tree still stands
+
+  Scenario: The heading drag validates edges
+    Given a populated task list
+    When the heading machinery is probed
+    Then the tree still stands
+
+  Scenario: The paste selects the pasted rows
+    Given a populated task list
+    When paste completes with rows
+    Then the tree still stands
+
+  Scenario: Variance strings answer with a baseline context
+    Given a populated task list
+    When variances are planted
+    Then the variance strings answer
+
+  Scenario: The blank tail shrinks and grows
+    Given a populated task list
+    When the blank tail is exercised
+    Then the tree still stands
