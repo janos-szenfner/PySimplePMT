@@ -2715,3 +2715,14 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the bold hotkey fires with a live bar
     Then the emphasis change is applied
+
+  Scenario: A missing icon drawing falls back to no image
+    Given a toolbar over a scheduled plan
+    When an icon toolbar is built on its own
+    And the icon drawing comes back empty
+    Then no image is made for it
+
+  Scenario: The buttons grey out without a project
+    Given a toolbar over a scheduled plan
+    When a projectless icon bar refreshes its buttons
+    Then the project buttons are disabled

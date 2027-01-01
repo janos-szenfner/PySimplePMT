@@ -10364,3 +10364,45 @@ def bold_hotkey_live(tbar, monkeypatch):
 @then('the emphasis change is applied')
 def check_emphasis_applied(tbar):
     assert tbar.applied == [('bold', True)], tbar.applied
+
+
+# ------------------------------------------------------------------
+# icon image fallbacks and button states
+# ------------------------------------------------------------------
+
+@when('the icon drawing comes back empty')
+def empty_icon_drawing(tbar, monkeypatch):
+    from gantt_app.resources import icons
+    monkeypatch.setattr(icons, 'draw_icon', lambda *a, **k: None)
+    tbar.icon_bar._icon_images.clear()
+    tbar.image = tbar.icon_bar._icon_image('new_task')
+
+
+@then('no image is made for it')
+def check_no_image(tbar):
+    assert tbar.image is None
+
+
+@when('a projectless icon bar refreshes its buttons')
+def projectless_refresh(tbar):
+    from gantt_app.views.toolbar import IconToolbar
+    from gantt_app.core.models import Project
+    bar = _build_icon_toolbar(tbar.root, Project(name='Bare'))
+    bar.project = None
+    bar._update_button_states()
+    tbar.bare_bar = bar
+    tbar.root.update_idletasks()
+
+
+@then('the project buttons are disabled')
+def check_buttons_disabled(tbar):
+    states = {name: btn.cget('state')
+              for name, btn in tbar.bare_bar.icon_buttons.items()}
+    always = set(tbar.bare_bar.ALWAYS_ACTIVE)
+    project_only = [name for name in states if name not in always]
+    assert project_only, 'no project-only buttons found'
+    assert all(states[name] == 'disabled' for name in project_only), states
+    try:
+        tbar.bare_bar.destroy()
+    except tk.TclError:
+        pass
