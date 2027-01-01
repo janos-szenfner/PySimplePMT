@@ -6290,3 +6290,418 @@ def ask_night(tbar, monkeypatch):
 def check_dark(tbar):
     from gantt_app.views import theme
     assert tbar.set_modes == [theme.MODE_DARK]
+
+
+# ------------------------------------------------------------------
+# baseline comparison, log window, task creation
+# ------------------------------------------------------------------
+
+@when('a baseline is chosen for comparison')
+def choose_baseline(tbar, monkeypatch):
+    activated = []
+    manager = SimpleNamespace(
+        set_active=lambda n: activated.append(('manager', n)),
+        active_slot_number=1)
+    tbar.toolbar.baseline_manager = manager
+    tbar.toolbar.task_list.set_active_baseline = \
+        lambda m, n: activated.append(('list', n))
+    chart = SimpleNamespace(
+        set_active_baseline=lambda m, n: activated.append(('chart', n)))
+    tbar.toolbar.gantt_chart = chart
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus', lambda: None)
+    tbar.activated = activated
+    tbar.toolbar._compare_baseline_selected(2)
+
+
+@then('the list and chart both take it')
+def check_baseline_taken(tbar):
+    assert ('manager', 2) in tbar.activated
+    assert ('list', 2) in tbar.activated
+    assert ('chart', 2) in tbar.activated
+
+
+@when('the log window is asked and answers')
+def log_opens(tbar, monkeypatch):
+    import gantt_app.views.log_window as lw_module
+    shown = []
+    monkeypatch.setattr(lw_module.LogWindow, 'show',
+                        staticmethod(lambda *a, **k: shown.append(True)))
+    _capture_messageboxes(monkeypatch)
+    tbar.shown = shown
+    tbar.toolbar.show_log()
+
+
+@then('the log show was reached')
+def check_log_shown(tbar):
+    assert tbar.shown
+
+
+@when('add task is pressed')
+def press_add_task(tbar):
+    created = []
+    tbar.toolbar.task_list.create_task_at_cursor = lambda: created.append(True)
+    tbar.created = created
+    tbar.toolbar.add_task()
+
+
+@then('the list creates there')
+def check_creates_there(tbar):
+    assert tbar.created
+
+
+def _fake_create_dialog(monkeypatch, save_task=None):
+    import gantt_app.views.taskdialogs as td_module
+    class FakeDialog:
+        def __init__(self, master, project, task_type=None, on_save=None,
+                     **kw):
+            self.on_save = on_save
+        def wait_window(self):
+            if self.on_save is not None and save_task is not None:
+                self.on_save(save_task)
+    monkeypatch.setattr(td_module, 'CreateTaskDialog', FakeDialog)
+
+
+@when('the create dialog is cancelled')
+def create_cancelled(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _fake_create_dialog(monkeypatch, save_task=None)
+    before = len(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.add_phase()
+
+
+@then('no row is added')
+def check_no_row(tbar):
+    assert len(tbar.toolbar.project.tasks) == tbar.before
+
+
+@when('the create dialog saves a task')
+def create_saves(tbar, monkeypatch):
+    from gantt_app.core.models import Task
+    _capture_messageboxes(monkeypatch)
+    made = Task(id='100', name='Created',
+                start_date=datetime(2026, 1, 5),
+                end_date=datetime(2026, 1, 6))
+    _fake_create_dialog(monkeypatch, save_task=made)
+    tbar.toolbar.master._active_view = 'Task Planning'
+    if hasattr(tbar.toolbar.task_list, 'create_task_at_cursor'):
+        del tbar.toolbar.task_list.create_task_at_cursor
+    tbar.made = made
+    tbar.toolbar.add_task()
+
+
+@then('the row joins the plan')
+def check_row_joins(tbar):
+    names = [task.name for task in tbar.toolbar.project.tasks]
+    assert 'Created' in names or tbar.made in tbar.toolbar.project.tasks, names
+
+
+# ------------------------------------------------------------------
+# settings hub, menu refresh, the load roundtrip
+# ------------------------------------------------------------------
+
+@when('settings is asked')
+def ask_settings(tbar, monkeypatch):
+    import gantt_app.views.settingswindow as sw_module
+    built = []
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append(k)
+    monkeypatch.setattr(sw_module, 'SettingsWindow', Recorder)
+    tbar.built = built
+    tbar.toolbar._settings_window = None
+    tbar.toolbar.open_settings()
+
+
+@then('the settings hub is constructed')
+def check_settings_built(tbar):
+    assert tbar.built
+
+
+@when('settings is asked with one already open')
+def ask_settings_again(tbar, monkeypatch):
+    lifted = []
+    existing = SimpleNamespace(
+        winfo_exists=lambda: True,
+        lift=lambda: lifted.append('lift'),
+        focus_force=lambda: lifted.append('focus'),
+        tabview=SimpleNamespace(set=lambda tab: lifted.append(('tab', tab))))
+    tbar.toolbar._settings_window = existing
+    tbar.lifted = lifted
+    tbar.toolbar.open_settings()
+
+
+@then('the open copy is lifted instead')
+def check_lifted(tbar):
+    assert 'lift' in tbar.lifted
+    assert 'focus' in tbar.lifted
+
+
+@when('the menus are refreshed')
+def refresh_menus(tbar):
+    tbar.ok = True
+    try:
+        tbar.toolbar.refresh_menus()
+        tbar.root.update_idletasks()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        tbar.ok = False
+
+
+@then('the bar still answers')
+def check_bar(tbar):
+    assert tbar.ok
+    bar = getattr(tbar.toolbar, 'menu_bar', None)
+    assert bar is not None
+
+
+def _write_plan_file(tbar, name='Loaded Plan'):
+    import json
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'loaded.json')
+    data = tbar.toolbar.project.to_dict()
+    data['name'] = name
+    with open(path, 'w', encoding='utf-8') as handle:
+        json.dump(data, handle, default=str)
+    return path
+
+
+@when('a saved plan file is loaded by path')
+def load_by_path(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    path = _write_plan_file(tbar)
+    tbar.toolbar.master.mark_clean = lambda: None
+    tbar.toolbar.load_project_path(path)
+    tbar.root.update_idletasks()
+
+
+@then("the plan carries the file's name")
+def check_loaded(tbar):
+    assert tbar.toolbar.project.name == 'Loaded Plan'
+
+
+@when('open is answered with a saved plan')
+def open_answered(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    path = _write_plan_file(tbar, name='Opened Plan')
+    _answer_open_dialog(monkeypatch, path)
+    tbar.toolbar.master.mark_clean = lambda: None
+    tbar.toolbar.load_project()
+    tbar.root.update_idletasks()
+
+
+@then('the plan carries the opened name')
+def check_opened(tbar):
+    assert tbar.toolbar.project.name == 'Opened Plan'
+
+
+@when('open is cancelled')
+def open_cancelled(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _answer_open_dialog(monkeypatch, '')
+    tbar.toolbar.project.name = 'Untouched'
+    tbar.toolbar.load_project()
+
+
+@then('the plan keeps its own name')
+def check_untouched(tbar):
+    assert tbar.toolbar.project.name == 'Untouched'
+
+
+# ------------------------------------------------------------------
+# mermaid import, html export, the plan-reset machinery
+# ------------------------------------------------------------------
+
+@when('the mermaid import is answered with a real file')
+def mermaid_imported(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    from gantt_app.core.models import Project, Task
+    incoming = Project(name='Mermaid Plan')
+    incoming.tasks = [Task(id='1', name='M',
+                           start_date=datetime(2026, 1, 5),
+                           end_date=datetime(2026, 1, 6))]
+    _answer_open_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.mmd'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(toolbar_module, 'import_mermaid_file',
+                        lambda *a, **k: incoming)
+    tbar.toolbar.master.mark_clean = lambda: None
+    tbar.toolbar.import_mermaid()
+    tbar.root.update_idletasks()
+
+
+@then('the import success is shown')
+def check_import_success(tbar):
+    assert any('Imported' in str(a) for a in tbar.captured['infos']), \
+        tbar.captured['infos']
+    assert tbar.toolbar.project.name == 'Mermaid Plan'
+
+
+@when('the mermaid import is answered but the reader fails')
+def mermaid_reader_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    _answer_open_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.mmd'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(toolbar_module, 'import_mermaid_file',
+                        lambda *a, **k: None)
+    tbar.toolbar.import_mermaid()
+
+
+@when('the html export is answered with a real path')
+def html_export_answered(tbar, monkeypatch):
+    tbar.toolbar.gantt_chart._figure_settings = lambda: {}
+    path = os.path.join(tempfile.mkdtemp(), 'chart.html')
+    tbar.export_path = path
+    _answer_save_dialog(monkeypatch, path)
+    tbar.toolbar.export_html()
+    tbar.root.update_idletasks()
+
+
+@when('the previous plan is forgotten')
+def forget_plan(tbar):
+    cleared = []
+    manager = SimpleNamespace(
+        clear=lambda: cleared.append('undo'))
+    clipboard = SimpleNamespace(
+        clear=lambda: cleared.append('clipboard'),
+        set_project=lambda p: cleared.append('project'))
+    tbar.toolbar.undo_redo_manager = manager
+    tbar.toolbar.clipboard_manager = clipboard
+    tbar.cleared = cleared
+    tbar.toolbar._clear_plan_history()
+
+
+@then('the undo and clipboard both clear')
+def check_history_cleared(tbar):
+    assert 'undo' in tbar.cleared
+    assert 'clipboard' in tbar.cleared
+    assert 'project' in tbar.cleared
+
+
+@when('the view state is reset')
+def reset_view_state(tbar):
+    lifted = []
+    task_list = tbar.toolbar.task_list
+    for name in ('clear_highlight', 'clear_critical_path_rows',
+                 'clear_grid_filters', 'clear_sort'):
+        setattr(task_list, name, lambda n=name: lifted.append(n))
+    task_list.set_autofilter = lambda on: lifted.append(('autofilter', on))
+    tbar.lifted = lifted
+    tbar.toolbar._reset_task_list_plan_state()
+
+
+@then('every painted answer lifts off the grid')
+def check_lifted_off(tbar):
+    for name in ('clear_highlight', 'clear_critical_path_rows',
+                 'clear_grid_filters', 'clear_sort'):
+        assert name in tbar.lifted, tbar.lifted
+    assert ('autofilter', False) in tbar.lifted
+
+
+@when('the grid filter window is closed for the reset')
+def close_filter_window(tbar):
+    destroyed = []
+    dialog = SimpleNamespace(
+        winfo_exists=lambda: True,
+        destroy=lambda: destroyed.append(True))
+    tbar.toolbar._grid_filter_dialog = dialog
+    tbar.destroyed = destroyed
+    tbar.toolbar._close_grid_filter_dialog()
+
+
+@then('the dialog reference is dropped')
+def check_dialog_dropped(tbar):
+    assert tbar.destroyed
+    assert tbar.toolbar._grid_filter_dialog is None
+
+
+# ------------------------------------------------------------------
+# the style hotkeys and the shared-style answer
+# ------------------------------------------------------------------
+
+def _give_style_bar(tbar, enabled=True, bold_on=False):
+    bar = SimpleNamespace(enabled=enabled, _bold_on=bold_on,
+                          _italic_on=False, _underline_on=False)
+    tbar.toolbar.icon_toolbar = SimpleNamespace(style_bar=bar)
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    tbar.toolbar.refresh_style_bar = lambda: None
+    return bar
+
+
+@when('the bold hotkey fires over a plain row')
+def hotkey_plain(tbar):
+    _give_style_bar(tbar, enabled=True, bold_on=False)
+    tbar.toolbar._hotkey_style('bold')
+    tbar.bold_now = tbar.toolbar.project.tasks[0].style.bold
+
+
+@then('the row goes bold')
+def check_went_bold(tbar):
+    assert tbar.bold_now is True
+
+
+@when('the bold hotkey fires over a bold row')
+def hotkey_bold(tbar):
+    _give_style_bar(tbar, enabled=True, bold_on=True)
+    tbar.toolbar.project.tasks[0].style = \
+        tbar.toolbar.project.tasks[0].style.with_changes(bold=True)
+    tbar.toolbar._hotkey_style('bold')
+    tbar.bold_now = tbar.toolbar.project.tasks[0].style.bold
+
+
+@then('the row goes plain again')
+def check_went_plain(tbar):
+    assert tbar.bold_now is not True
+
+
+@when('the bold hotkey fires with the bar off')
+def hotkey_disabled(tbar):
+    _give_style_bar(tbar, enabled=False)
+    before = tbar.toolbar.project.tasks[0].style
+    tbar.before = before
+    tbar.toolbar._hotkey_style('bold')
+    tbar.after = tbar.toolbar.project.tasks[0].style
+
+
+@then('the row stays as it was')
+def check_unchanged(tbar):
+    assert tbar.after == tbar.before
+
+
+@when('the shared style is asked with no selection')
+def shared_no_selection(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('the answer is nothing')
+def check_answer_nothing(tbar):
+    assert tbar.answer is None
+
+
+@when('the shared style is asked over uniform rows')
+def shared_uniform(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001', '002']
+    for task in tbar.toolbar.project.tasks:
+        task.style = task.style.with_changes(bold=True)
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('the emphasis answers on')
+def check_emphasis_on(tbar):
+    assert tbar.answer is not None
+    assert tbar.answer.bold is True
+
+
+@when('the shared style is asked over mixed rows')
+def shared_mixed(tbar):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001', '002']
+    tbar.toolbar.project.tasks[0].style = \
+        tbar.toolbar.project.tasks[0].style.with_changes(bold=True)
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('the emphasis answers off')
+def check_emphasis_off(tbar):
+    assert tbar.answer is not None
+    assert tbar.answer.bold is False

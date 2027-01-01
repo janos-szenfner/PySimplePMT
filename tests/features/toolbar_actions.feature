@@ -1610,3 +1610,118 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When night mode is asked
     Then the dark theme is set
+
+  Scenario: Comparing a baseline activates it everywhere
+    Given a toolbar over a scheduled plan
+    When a baseline is chosen for comparison
+    Then the list and chart both take it
+
+  Scenario: The log window opens when it can
+    Given a toolbar over a scheduled plan
+    When the log window is asked and answers
+    Then the log show was reached
+
+  Scenario: Add task with a wired list creates at the cursor
+    Given a toolbar over a scheduled plan
+    When add task is pressed
+    Then the list creates there
+
+  Scenario: The create dialog cancelled saves nothing
+    Given a toolbar over a scheduled plan
+    When the create dialog is cancelled
+    Then no row is added
+
+  Scenario: The create dialog saved adds the row
+    Given a toolbar over a scheduled plan
+    When the create dialog saves a task
+    Then the row joins the plan
+
+  Scenario: Settings opens the unified window
+    Given a toolbar over a scheduled plan
+    When settings is asked
+    Then the settings hub is constructed
+
+  Scenario: Settings asked again lifts the open copy
+    Given a toolbar over a scheduled plan
+    When settings is asked with one already open
+    Then the open copy is lifted instead
+
+  Scenario: Refresh menus rebuilds the bar
+    Given a toolbar over a scheduled plan
+    When the menus are refreshed
+    Then the bar still answers
+
+  Scenario: Loading a saved plan replaces the fields
+    Given a toolbar over a scheduled plan
+    When a saved plan file is loaded by path
+    Then the plan carries the file's name
+
+  Scenario: Opening a project asks then loads
+    Given a toolbar over a scheduled plan
+    When open is answered with a saved plan
+    Then the plan carries the opened name
+
+  Scenario: Open cancelled loads nothing
+    Given a toolbar over a scheduled plan
+    When open is cancelled
+    Then the plan keeps its own name
+
+  Scenario: A mermaid import succeeds onto the plan
+    Given a toolbar over a scheduled plan
+    When the mermaid import is answered with a real file
+    Then the import success is shown
+
+  Scenario: A failed mermaid import is answered with the error
+    Given a toolbar over a scheduled plan
+    When the mermaid import is answered but the reader fails
+    Then the failure error is shown
+
+  Scenario: The html export writes through the chart settings
+    Given a toolbar with a chart
+    When the html export is answered with a real path
+    Then the exported file exists
+
+  Scenario: The plan history clears with the replaced plan
+    Given a toolbar over a scheduled plan
+    When the previous plan is forgotten
+    Then the undo and clipboard both clear
+
+  Scenario: The view state resets with the replaced plan
+    Given a toolbar over a scheduled plan
+    When the view state is reset
+    Then every painted answer lifts off the grid
+
+  Scenario: The filter window closes with the replaced plan
+    Given a toolbar over a scheduled plan
+    When the grid filter window is closed for the reset
+    Then the dialog reference is dropped
+
+  Scenario: The style hotkey toggles an emphasis on
+    Given a toolbar over a scheduled plan
+    When the bold hotkey fires over a plain row
+    Then the row goes bold
+
+  Scenario: The style hotkey toggles an emphasis back off
+    Given a toolbar over a scheduled plan
+    When the bold hotkey fires over a bold row
+    Then the row goes plain again
+
+  Scenario: The style hotkey with a disabled bar does nothing
+    Given a toolbar over a scheduled plan
+    When the bold hotkey fires with the bar off
+    Then the row stays as it was
+
+  Scenario: The shared style of no selection answers nothing
+    Given a toolbar over a scheduled plan
+    When the shared style is asked with no selection
+    Then the answer is nothing
+
+  Scenario: The shared style agrees where every row agrees
+    Given a toolbar over a scheduled plan
+    When the shared style is asked over uniform rows
+    Then the emphasis answers on
+
+  Scenario: The shared style disagrees where one row differs
+    Given a toolbar over a scheduled plan
+    When the shared style is asked over mixed rows
+    Then the emphasis answers off
