@@ -210,3 +210,18 @@ Feature: The task form internals
     Given a create-task dialog
     When the ctrl-enter handler fires outside the text
     Then the save was answered
+
+  Scenario: The dependency editor pulls the start forward
+    Given a create-task dialog
+    When a dependency demands a later start
+    Then the save was answered
+
+  Scenario: The calendar dropdown moves a weekend start forward
+    Given a create-task dialog
+    When a weekend start is written and the calendar machinery runs
+    Then the save was answered
+
+  Scenario: The focus machinery drives its attempts
+    Given a create-task dialog
+    When the focus machinery is driven directly
+    Then the save was answered

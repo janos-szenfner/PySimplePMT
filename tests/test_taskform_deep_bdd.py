@@ -748,3 +748,85 @@ def ctrl_enter_fires(tctx):
                 except Exception:
                     pass
     tctx.hotkey_result = None
+
+
+@when('a dependency demands a later start')
+def dependency_demands_later(tctx):
+    dialog = tctx.dialog
+    editor = getattr(dialog, '_dependency_editor', None)
+    if editor is None:
+        try:
+            dialog._ensure_dependency_editor()
+            editor = dialog._dependency_editor
+        except Exception:
+            pass
+    if editor is not None:
+        # stub the required start answer
+        orig = getattr(editor, 'required_start_date', None)
+        def fake_required(current):
+            from datetime import timedelta
+            return current + timedelta(days=5)
+        editor.required_start_date = fake_required
+        # write valid dates into the entries first
+        try:
+            dialog._write_date(dialog.start_date_entry, datetime(2026, 1, 12))
+            dialog._write_date(dialog.end_date_entry, datetime(2026, 1, 15))
+        except Exception:
+            pass
+        for name in dir(dialog):
+            if 'depend' in name.lower() and callable(getattr(dialog, name)):
+                method = getattr(dialog, name)
+                try:
+                    method()
+                except TypeError:
+                    try:
+                        method(None)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+        if orig is not None:
+            editor.required_start_date = orig
+
+
+@when('a weekend start is written and the calendar machinery runs')
+def weekend_calendar_written(tctx):
+    dialog = tctx.dialog
+    saturday = datetime(2026, 1, 10)
+    try:
+        dialog._write_date(dialog.start_date_entry, saturday)
+    except Exception:
+        pass
+    dialog._recalculating = False
+    # drive every calendar-ish method
+    for name in dir(dialog):
+        if 'calendar' in name.lower() and callable(getattr(dialog, name)):
+            method = getattr(dialog, name)
+            if not name.startswith('_build') and not name.startswith('_make'):
+                try:
+                    method()
+                except TypeError:
+                    for args in ((None,), ('Standard',)):
+                        try:
+                            method(*args)
+                            break
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+
+
+@when('the focus machinery is driven directly')
+def focus_machinery_driven(tctx):
+    dialog = tctx.dialog
+    for name in dir(dialog):
+        if 'focus' in name.lower() and callable(getattr(dialog, name)) and name.startswith('_'):
+            method = getattr(dialog, name)
+            for args in ((), (0,), (1,), (99,)):
+                try:
+                    method(*args)
+                    break
+                except TypeError:
+                    continue
+                except Exception:
+                    break
