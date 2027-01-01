@@ -2559,3 +2559,73 @@ Feature: The toolbar's action handlers
     Then the refusal shows and nothing writes
 
 
+
+  Scenario: A commandless item converts to a label-only action
+    Given a toolbar over a scheduled plan
+    When a commandless item is converted
+    Then it falls back to a plain label
+
+  Scenario: A bold item keeps its emphasis through conversion
+    Given a toolbar over a scheduled plan
+    When a bold item is converted
+    Then the emphasis survives
+
+  Scenario: Old-format separators drop out of the conversion
+    Given a toolbar over a scheduled plan
+    When items with a separator are converted
+    Then the separator is gone
+
+  Scenario: Saving a filter named like a built-in is refused
+    Given a toolbar over a scheduled plan
+    When a filter save uses a built-in's name
+    Then the save answers with the refusal
+
+  Scenario: Saving an edit replaces the old filter in place
+    Given a toolbar over a scheduled plan
+    When a filter save replaces an edit
+    Then the old slot carries the new definition
+
+  Scenario: Saving an edit of a missing filter appends instead
+    Given a toolbar over a scheduled plan
+    When a filter save names a missing original
+    Then the definition joins at the end
+
+  Scenario: The unique copy name steps past the collisions
+    Given a toolbar over a scheduled plan
+    When copies crowd a name
+    Then the answer steps past them
+
+  Scenario: A typed new-project name counts as naming the plan
+    Given a toolbar over a scheduled plan
+    When new project is answered with a real name
+    Then the plan is named deliberately
+
+  Scenario: A cancelled new project changes nothing
+    Given a toolbar over a scheduled plan
+    When new project is cancelled
+    Then the plan is untouched
+
+  Scenario: Edit with no selection asks for one
+    Given a toolbar over a scheduled plan
+    When edit fires with nothing selected
+    Then the select-first message shows
+
+  Scenario: Edit with several rows refuses to guess
+    Given a toolbar over a scheduled plan
+    When edit fires with two selected
+    Then the choose-one message shows
+
+  Scenario: Edit with exactly one row opens its editor
+    Given a toolbar over a scheduled plan
+    When edit fires with one selected
+    Then the editor opens for that row
+
+  Scenario: Saving a new task goes through the undo command
+    Given a toolbar over a scheduled plan
+    When a created task saves with a manager
+    Then the command executes and the buttons refresh
+
+  Scenario: Saving a new task without a manager adds it directly
+    Given a toolbar over a scheduled plan
+    When a created task saves with no manager
+    Then the plan gains the row

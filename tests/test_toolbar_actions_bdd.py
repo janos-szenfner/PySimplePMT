@@ -9832,3 +9832,253 @@ def check_pointer_in(tbar):
     assert any(getattr(b, '_mouse_inside', False) for b in tbar.buttons), \
         'no entry marked the pointer inside'
     tbar.menu.destroy()
+
+
+# ------------------------------------------------------------------
+# the conversion fallback, bold preservation, separator skip
+# ------------------------------------------------------------------
+
+@when('a commandless item is converted')
+def convert_commandless(tbar):
+    tbar.converted = tbar.toolbar._convert_items_to_new_format(
+        [{'text': 'Stray'}])
+
+
+@then('it falls back to a plain label')
+def check_fallback(tbar):
+    item = tbar.converted[0]
+    assert item['type'] == 'action'
+    assert item['label'] == 'Stray'
+    assert item.get('command') is None
+
+
+@when('a bold item is converted')
+def convert_bold(tbar):
+    tbar.converted = tbar.toolbar._convert_items_to_new_format(
+        [{'text': 'Active', 'command': lambda: None, 'bold': True}])
+
+
+@then('the emphasis survives')
+def check_emphasis_survives(tbar):
+    assert tbar.converted[0].get('bold') is True
+
+
+@when('items with a separator are converted')
+def convert_with_separator(tbar):
+    tbar.converted = tbar.toolbar._convert_items_to_new_format(
+        [{'text': 'One', 'command': lambda: None},
+         {'type': 'separator'},
+         {'text': 'Two', 'command': lambda: None}])
+
+
+@then('the separator is gone')
+def check_separator_gone(tbar):
+    assert len(tbar.converted) == 2
+    assert all(i.get('type') != 'separator' for i in tbar.converted)
+
+
+# ------------------------------------------------------------------
+# the filter save, replace and unique-name logic
+# ------------------------------------------------------------------
+
+def _quiet_filter_save(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    tbar.toolbar.on_project_changed = None
+
+
+@when("a filter save uses a built-in's name")
+def save_builtin_name(tbar, monkeypatch):
+    _quiet_filter_save(tbar, monkeypatch)
+    builtin_label = tbar.toolbar.HIGHLIGHT_FILTERS[0][1]
+    tbar.answer = tbar.toolbar._save_custom_filter(
+        {'name': builtin_label, 'rules': []})
+
+
+@then('the save answers with the refusal')
+def check_save_refused(tbar):
+    assert isinstance(tbar.answer, str)
+    assert 'already exists' in tbar.answer
+
+
+@when('a filter save replaces an edit')
+def save_replaces(tbar, monkeypatch):
+    _quiet_filter_save(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'column': 'a'}]},
+        {'name': 'Other', 'rules': []}]
+    tbar.answer = tbar.toolbar._save_custom_filter(
+        {'name': 'Mine', 'rules': [{'column': 'b'}]}, old_name='Mine')
+
+
+@then('the old slot carries the new definition')
+def check_replaced(tbar):
+    filters = tbar.toolbar.project.custom_filters
+    assert len(filters) == 2
+    assert filters[0]['rules'] == [{'column': 'b'}]
+    assert tbar.answer is None
+
+
+@when('a filter save names a missing original')
+def save_missing_original(tbar, monkeypatch):
+    _quiet_filter_save(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [{'name': 'Other', 'rules': []}]
+    tbar.toolbar._save_custom_filter(
+        {'name': 'New', 'rules': []}, old_name='Ghost')
+
+
+@then('the definition joins at the end')
+def check_joined_end(tbar):
+    names = [d['name'] for d in tbar.toolbar.project.custom_filters]
+    assert names == ['Other', 'New']
+
+
+@when('copies crowd a name')
+def crowd_name(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine - Copy', 'rules': []},
+        {'name': 'Mine - Copy 1', 'rules': []}]
+    tbar.answer = tbar.toolbar._unique_filter_name('Mine')
+
+
+@then('the answer steps past them')
+def check_steps_past(tbar):
+    assert tbar.answer == 'Mine - Copy 2'
+
+
+# ------------------------------------------------------------------
+# the new-project naming logic
+# ------------------------------------------------------------------
+
+@when('new project is answered with a real name')
+def new_project_named(tbar, monkeypatch):
+    import tkinter.simpledialog as tksd
+    monkeypatch.setattr(tksd, 'askstring',
+                        lambda *a, **k: 'My Real Plan')
+    if hasattr(tbar.toolbar.master, 'check_unsaved_changes'):
+        monkeypatch.setattr(tbar.toolbar.master, 'check_unsaved_changes',
+                            lambda *a, **k: 'discard', raising=False)
+    tbar.toolbar.master.mark_clean = lambda: None
+    monkeypatch.setattr(tbar.toolbar, '_forget_the_previous_plan',
+                        lambda: None)
+    tbar.toolbar.new_project()
+
+
+@then('the plan is named deliberately')
+def check_named_deliberately(tbar):
+    assert tbar.toolbar.project.name == 'My Real Plan'
+    assert tbar.toolbar.project.name_was_set is True
+    assert tbar.toolbar.current_file_path is None
+
+
+@when('new project is cancelled')
+def new_project_cancelled(tbar, monkeypatch):
+    import tkinter.simpledialog as tksd
+    monkeypatch.setattr(tksd, 'askstring', lambda *a, **k: None)
+    if hasattr(tbar.toolbar.master, 'check_unsaved_changes'):
+        monkeypatch.setattr(tbar.toolbar.master, 'check_unsaved_changes',
+                            lambda *a, **k: 'discard', raising=False)
+    tbar.before = tbar.toolbar.project.name
+    tbar.toolbar.new_project()
+
+
+@then('the plan is untouched')
+def check_plan_untouched(tbar):
+    assert tbar.toolbar.project.name == tbar.before
+
+
+# ------------------------------------------------------------------
+# the edit-selection validation
+# ------------------------------------------------------------------
+
+@when('edit fires with nothing selected')
+def edit_none(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the select-first message shows')
+def check_select_first(tbar):
+    assert tbar.boxes['infos']
+    assert 'Select the task' in str(tbar.boxes['infos'][0])
+
+
+@when('edit fires with two selected')
+def edit_two(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001', '002']
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the choose-one message shows')
+def check_choose_one(tbar):
+    assert tbar.boxes['infos']
+    assert 'Several' in str(tbar.boxes['infos'][0])
+
+
+@when('edit fires with one selected')
+def edit_one(tbar, monkeypatch):
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    edited = []
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    tbar.toolbar.task_list.edit_task = lambda tid: edited.append(tid)
+    tbar.edited = edited
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the editor opens for that row')
+def check_editor_opens(tbar):
+    assert tbar.edited == ['001']
+
+
+# ------------------------------------------------------------------
+# saving a created task
+# ------------------------------------------------------------------
+
+def _fresh_task():
+    from gantt_app.core.models import Task
+    return Task(id='999', name='Created', start_date=datetime(2026, 2, 2),
+                duration=3)
+
+
+@when('a created task saves with a manager')
+def save_created_with_manager(tbar, monkeypatch):
+    executed = []
+    class Manager:
+        def execute(self, command):
+            executed.append(command)
+            return True
+    tbar.toolbar.undo_redo_manager = Manager()
+    buttons = []
+    monkeypatch.setattr(tbar.toolbar, 'update_undo_redo_buttons',
+                        lambda: buttons.append(1))
+    changed = []
+    tbar.toolbar.on_project_changed = lambda: changed.append(1)
+    tbar.executed = executed
+    tbar.buttons = buttons
+    tbar.changed = changed
+    tbar.toolbar._save_new_task(_fresh_task())
+
+
+@then('the command executes and the buttons refresh')
+def check_command_executed(tbar):
+    assert len(tbar.executed) == 1
+    assert tbar.buttons == [1]
+    assert tbar.changed == [1]
+
+
+@when('a created task saves with no manager')
+def save_created_bare(tbar):
+    tbar.toolbar.undo_redo_manager = None
+    changed = []
+    tbar.toolbar.on_project_changed = lambda: changed.append(1)
+    task = _fresh_task()
+    tbar.task = task
+    tbar.changed = changed
+    tbar.toolbar._save_new_task(task)
+
+
+@then('the plan gains the row')
+def check_plan_gained(tbar):
+    assert any(task.id == '999' for task in tbar.toolbar.project.tasks)
+    assert tbar.changed == [1]
