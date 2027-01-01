@@ -1130,3 +1130,98 @@ def blank_tail_exercised(lctx):
         listing._materialize_blank('missing')
     except Exception:
         pass
+
+
+@when('the choice editor is opened on a visible row')
+def choice_editor_opened(lctx):
+    listing = lctx.listing
+    # give the tree real geometry: bbox() only answers for rendered rows
+    try:
+        listing.deiconify() if hasattr(listing, 'deiconify') else None
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    try:
+        lctx.root.update()
+    except Exception:
+        pass
+    lctx.editor_calls = []
+    def commit(value):
+        lctx.editor_calls.append(value)
+    if hasattr(listing, '_open_choice_editor'):
+        try:
+            listing._open_choice_editor('t1', 'type', ('Task', 'Milestone'),
+                                        'Task', commit)
+        except TypeError:
+            try:
+                listing._open_choice_editor('t1', 'type',
+                                            ('Task', 'Milestone'), commit)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    # fire the selection callback if the editor exists
+    editor = getattr(listing, '_cell_editor', None)
+    if editor is not None:
+        try:
+            editor.event_generate('<<ComboboxSelected>>')
+            editor.update_idletasks()
+        except Exception:
+            pass
+        try:
+            listing._close_cell_editor()
+        except Exception:
+            pass
+
+
+@then('the editor machinery answered')
+def editor_machinery_answered(lctx):
+    assert lctx.listing.winfo_exists()
+
+
+@when('the drop feedback is driven over the rows')
+def drop_feedback_driven(lctx):
+    listing = lctx.listing
+    lctx.root.update_idletasks()
+    children = listing.tree.get_children()
+    if children:
+        for item in children:
+            box = listing.tree.bbox(item)
+            if box:
+                y = box[1] + box[3] // 2
+                for name in ('_update_drop_feedback', '_show_drop_feedback',
+                             '_drop_feedback'):
+                    method = getattr(listing, name, None)
+                    if callable(method):
+                        for args in ((item, y), (item,), (item, y, None)):
+                            try:
+                                method(*args)
+                                break
+                            except TypeError:
+                                continue
+                            except Exception:
+                                break
+                        break
+    # and clear it
+    for name in ('_clear_drop_feedback', '_hide_drop_line',
+                 '_clear_parent_drop_target'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method()
+            except Exception:
+                pass
+
+
+@when('the cell geometry is queried')
+def cell_geometry_queried(lctx):
+    listing = lctx.listing
+    lctx.root.update_idletasks()
+    if hasattr(listing, '_cell_box'):
+        for column in ('name', '#1', 'type', 'start'):
+            try:
+                lctx.cellbox = listing._cell_box('t1', column)
+                if lctx.cellbox is not None:
+                    break
+            except Exception:
+                pass

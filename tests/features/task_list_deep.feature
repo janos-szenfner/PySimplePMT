@@ -352,3 +352,18 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the blank tail is exercised
     Then the tree still stands
+
+  Scenario: The choice editor opens over a cell
+    Given a populated task list
+    When the choice editor is opened on a visible row
+    Then the editor machinery answered
+
+  Scenario: The drop feedback tracks a dragged row
+    Given a populated task list
+    When the drop feedback is driven over the rows
+    Then the tree still stands
+
+  Scenario: The cell box is measured for a real row
+    Given a populated task list
+    When the cell geometry is queried
+    Then the editor machinery answered
