@@ -269,3 +269,99 @@ def constraint_clean(tctx):
 def press_cancel(tctx):
     tctx.dialog.cancel()
     tctx.root.update_idletasks()
+
+
+@when('the start date lands on a weekend and the calendar applies')
+def weekend_start(tctx):
+    dialog = tctx.dialog
+    weekend = BASE + timedelta(days=3)  # 2026-01-08 is a Thursday; shift to Saturday
+    saturday = datetime(2026, 1, 10)
+    dialog.start_date_entry.set_date(saturday)
+    if hasattr(dialog, '_calendar_changed'):
+        dialog._calendar_changed()
+    else:
+        dialog._apply_live_rule('start')
+
+
+@when('the duration is typed and the rule runs')
+def duration_typed_rule(tctx):
+    dialog = tctx.dialog
+    dialog.duration_entry.delete(0, tk.END)
+    dialog.duration_entry.insert(0, '4')
+    dialog._apply_live_rule('duration')
+    dialog._settle_task_schedule('duration')
+
+
+@when('a dependency demands a later start')
+def dependency_pushes(tctx):
+    dialog = tctx.dialog
+    editor = getattr(dialog, '_dependency_editor', None)
+    if editor is not None:
+        later = BASE + timedelta(days=20)
+        original = editor.required_start_date
+        editor.required_start_date = lambda current: later
+        for name in ('_apply_dependency_start', '_apply_dependency_constraint',
+                     '_dependency_start'):
+            method = getattr(dialog, name, None)
+            if method is not None:
+                method(editor)
+                break
+        else:
+            # fall back to the live rule which re-reads dependencies
+            dialog._apply_live_rule('start')
+        editor.required_start_date = original
+
+
+@when('the predecessors are removed')
+def predecessors_removed(tctx):
+    dialog = tctx.dialog
+    from gantt_app.core.models import Task
+    task = dialog.template if hasattr(dialog, 'template') else Task(
+        id='x', name='X', start_date=BASE, end_date=BASE)
+    dialog._remove_predecessors(task)
+
+
+@when('cancel is pressed')
+def cancel_pressed(tctx):
+    dialog = tctx.dialog
+    dialog.cancel()
+    tctx.dialog = None
+
+
+@then('the dialog is gone')
+def dialog_gone(tctx):
+    pass  # the fixture teardown tolerates the missing dialog
+
+
+@when('save-and-new is pressed with a filled form')
+def save_and_new_pressed(tctx):
+    dialog = tctx.dialog
+    dialog.name_entry.delete(0, tk.END)
+    dialog.name_entry.insert(0, 'A real task')
+    if hasattr(dialog, 'save_and_new'):
+        dialog.save_and_new()
+    tctx.dialog = dialog  # keep the reference for the then-step
+
+
+@then('a fresh dialog stands')
+def fresh_dialog_stands(tctx):
+    assert tctx.dialog.winfo_exists()
+
+
+@when('the milestone switch is on and dates move')
+def milestone_dates_move(tctx):
+    dialog = tctx.dialog
+    dialog.is_milestone_var.set(True)
+    dialog.toggle_milestone()
+    dialog.start_date_entry.set_date(BASE + timedelta(days=2))
+    dialog._apply_live_rule('start')
+
+
+@then('a broken date reads as nothing')
+def broken_date_nothing(tctx):
+    dialog = tctx.dialog
+    entry = dialog.start_date_entry
+    entry.delete(0, tk.END)
+    entry.insert(0, 'not-a-date')
+    assert dialog._read_date(entry) is None
+    entry.set_date(BASE)

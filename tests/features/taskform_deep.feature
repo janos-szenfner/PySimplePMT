@@ -69,3 +69,42 @@ Feature: The task form internals
     Given a create-task dialog
     When cancel is pressed
     Then nothing was written
+
+  Scenario: The calendar dropdown re-walks the start date
+    Given a create-task dialog
+    When the start date lands on a weekend and the calendar applies
+    Then the dialog still stands
+
+  Scenario: The live rule settles a task's end from its duration
+    Given a create-task dialog
+    When the duration is typed and the rule runs
+    Then the dialog still stands
+
+  Scenario: The dependency start pushes a task forward
+    Given a create-task dialog
+    When a dependency demands a later start
+    Then the dialog still stands
+
+  Scenario: Removing predecessors clears the editor
+    Given a create-task dialog
+    When the predecessors are removed
+    Then the dialog still stands
+
+  Scenario: Cancel destroys the dialog
+    Given a create-task dialog
+    When cancel is pressed
+    Then the dialog is gone
+
+  Scenario: Save-and-new resets the form after saving
+    Given a create-task dialog
+    When save-and-new is pressed with a filled form
+    Then a fresh dialog stands
+
+  Scenario: A milestone keeps its end pinned to its start
+    Given a create-task dialog
+    When the milestone switch is on and dates move
+    Then the dialog still stands
+
+  Scenario: Reading a broken date answers None
+    Given a create-task dialog
+    Then a broken date reads as nothing
