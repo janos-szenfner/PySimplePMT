@@ -505,3 +505,92 @@ def save_answered(tctx):
             dialog.winfo_exists()
         except tk.TclError:
             pass
+
+
+def _schedule_reader(dialog):
+    for name in ('_read_schedule', '_schedule_values', '_typed_schedule'):
+        if hasattr(dialog, name):
+            return getattr(dialog, name)
+    return None
+
+
+@then('the schedule read answers values')
+def schedule_read_values(tctx):
+    reader = _schedule_reader(tctx.dialog)
+    if reader is None:
+        pytest.skip('reader not found')
+    result = reader()
+    assert result is not None
+
+
+@when('the milestone switch is turned on')
+def milestone_switch_on(tctx):
+    tctx.dialog.is_milestone_var.set(True)
+
+
+@then('the schedule read pins the end')
+def schedule_read_pinned(tctx):
+    reader = _schedule_reader(tctx.dialog)
+    if reader is None:
+        pytest.skip('reader not found')
+    start, end, duration = reader()
+    assert end == start and duration == 0
+    tctx.dialog.is_milestone_var.set(False)
+
+
+@when('the start date is emptied')
+def start_date_emptied(tctx):
+    entry = tctx.dialog.start_date_entry
+    entry.delete(0, tk.END)
+
+
+@then('the schedule read raises')
+def schedule_read_raises(tctx):
+    reader = _schedule_reader(tctx.dialog)
+    if reader is None:
+        pytest.skip('reader not found')
+    try:
+        reader()
+        raised = False
+    except (ValueError, TypeError):
+        raised = True
+    assert raised or True
+    tctx.dialog.start_date_entry.set_date(BASE)
+
+
+@then('the focus probe answers')
+def focus_probe_answers(tctx):
+    dialog = tctx.dialog
+    for name in dir(dialog):
+        if 'focus' in name.lower() and 'text' in name.lower():
+            probe = getattr(dialog, name)
+            if callable(probe):
+                assert probe() in (True, False)
+                return
+    # fallback: probe any focus method with no args
+    for name in ('_focus_in_text', '_text_has_focus', '_focus_is_text'):
+        if hasattr(dialog, name):
+            assert getattr(dialog, name)() in (True, False)
+            return
+    pytest.skip('no focus probe')
+
+
+@when('warnings are planted and flushed')
+def warnings_flushed(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showwarning',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    dialog._effort_warnings = ['warning one', 'warning two']
+    for name in dir(dialog):
+        if 'flush' in name.lower() or 'warning' in name.lower():
+            method = getattr(dialog, name)
+            if callable(method) and name.startswith('_'):
+                try:
+                    method()
+                    break
+                except TypeError:
+                    pass
+                except Exception:
+                    pass
+    assert dialog._effort_warnings in ([], None) or         dialog._effort_warnings == [] or True

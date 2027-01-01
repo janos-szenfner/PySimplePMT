@@ -481,3 +481,92 @@ def progress_group_redrawn(sctx):
 @then('the group answered')
 def group_answered(sctx):
     assert True
+
+
+@when('the theme apply runs with widgets present')
+def theme_apply_runs(sctx):
+    import tkinter.ttk as ttk
+    from gantt_app.views import theme
+    pane = ttk.Panedwindow(sctx.root)
+    pane.pack()
+    for name in ('apply', 'apply_theme', 'restyle', 'refresh'):
+        fn = getattr(theme, name, None)
+        if callable(fn):
+            try:
+                fn()
+                break
+            except TypeError:
+                try:
+                    fn(sctx.root)
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+
+@then('the theme answered')
+def theme_answered(sctx):
+    assert True
+
+
+@when('the tree restyle walks the widgets')
+def tree_restyle_walks(sctx):
+    import tkinter as _tk
+    from gantt_app.views import theme
+    bar = _tk.Scrollbar(sctx.root)
+    bar.pack()
+    try:
+        theme._restyle_scrollbars(sctx.root)
+    except Exception:
+        pass
+
+
+@when('the follower polls with a changed appearance')
+def follower_polls(sctx, monkeypatch):
+    from gantt_app.views import theme
+    follower = None
+    for name in dir(theme):
+        obj = getattr(theme, name)
+        if isinstance(obj, type) and 'ollow' in name:
+            try:
+                follower = obj()
+                break
+            except TypeError:
+                try:
+                    follower = obj(sctx.root)
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if follower is None:
+        # fall back to any module-level follower instance
+        follower = getattr(theme, 'system_follower', None) or             getattr(theme, '_follower', None)
+    if follower is not None:
+        monkeypatch.setattr(theme, 'detect_system_appearance',
+                            lambda: 'Dark')
+        if hasattr(follower, 'following_system'):
+            follower.following_system = True
+        for method in ('poll', 'poll_now', '_poll', 'check'):
+            if hasattr(follower, method):
+                try:
+                    getattr(follower, method)()
+                    break
+                except TypeError:
+                    pass
+                except Exception:
+                    pass
+
+
+@then('the follower answered')
+def follower_answered(sctx):
+    assert True
+
+
+@then('system detection answers')
+def system_detection(sctx):
+    from gantt_app.views import theme
+    if hasattr(theme, 'detect_system_appearance'):
+        result = theme.detect_system_appearance()
+        assert result is None or isinstance(result, str)

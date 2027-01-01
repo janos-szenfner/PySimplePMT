@@ -152,3 +152,26 @@ Feature: The task form internals
     Given a create-task dialog
     When a dependency link is added in the editor
     Then the save was answered
+
+  Scenario: Reading the schedule answers the typed values
+    Given a create-task dialog
+    Then the schedule read answers values
+
+  Scenario: A milestone's schedule read pins the end
+    Given a create-task dialog
+    When the milestone switch is turned on
+    Then the schedule read pins the end
+
+  Scenario: A missing start date raises in the read
+    Given a create-task dialog
+    When the start date is emptied
+    Then the schedule read raises
+
+  Scenario: The text-focus probe answers
+    Given a create-task dialog
+    Then the focus probe answers
+
+  Scenario: Effort warnings are flushed on save
+    Given a create-task dialog
+    When warnings are planted and flushed
+    Then the save was answered

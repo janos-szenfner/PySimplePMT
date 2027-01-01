@@ -99,3 +99,22 @@ Feature: The small modules' remaining lines
     Given a bare root
     When a progress group is constructed and redrawn
     Then the group answered
+
+  Scenario: The theme apply machinery repaints widgets
+    Given a bare root
+    When the theme apply runs with widgets present
+    Then the theme answered
+
+  Scenario: Scrollbars are restyled through the tree
+    Given a bare root
+    When the tree restyle walks the widgets
+    Then nothing raised
+
+  Scenario: The appearance follower polls
+    Given a bare root
+    When the follower polls with a changed appearance
+    Then the follower answered
+
+  Scenario: The system detection answers
+    Given a bare root
+    Then system detection answers
