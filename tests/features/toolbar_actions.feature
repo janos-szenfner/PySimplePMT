@@ -2422,3 +2422,38 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the update applies under a tracker
     Then the tracker carries it
+
+  Scenario: A successful GAN export announces itself
+    Given a toolbar over a scheduled plan
+    When the GAN export succeeds
+    Then the GAN success shows
+
+  Scenario: A successful MS Project export announces itself
+    Given a toolbar over a scheduled plan
+    When the msproject export succeeds
+    Then its export success shows
+
+  Scenario: A successful spreadsheet import replaces the plan
+    Given a toolbar over a scheduled plan
+    When a spreadsheet imports cleanly
+    Then the spreadsheet plan arrives
+
+  Scenario: Add phase creates a phase
+    Given a toolbar over a scheduled plan
+    When add phase fires
+    Then a phase creation starts
+
+  Scenario: Add task delegates to the cursor insert when it can
+    Given a toolbar over a scheduled plan
+    When add task fires over a cursor-capable list
+    Then the list inserts at the cursor
+
+  Scenario: Add task falls back to the dialog without a list
+    Given a toolbar over a scheduled plan
+    When add task fires over a plain list
+    Then a task creation starts
+
+  Scenario: A cancelled creation saves nothing
+    Given a toolbar over a scheduled plan
+    When the creation dialog is cancelled
+    Then nothing is saved

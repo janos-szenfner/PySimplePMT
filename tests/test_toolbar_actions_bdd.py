@@ -9268,3 +9268,123 @@ def update_with_tracker(tbar, monkeypatch):
 @then('the tracker carries it')
 def check_tracker_carried(tbar):
     assert tbar.ran == ['Update Project']
+
+
+# ------------------------------------------------------------------
+# the remaining export and import happy paths
+# ------------------------------------------------------------------
+
+@when('the GAN export succeeds')
+def gan_export_success(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.gan')
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'export_project_to_gan', lambda *a: True)
+    tbar.toolbar.export_gan()
+
+
+@then('the GAN success shows')
+def check_gan_success(tbar):
+    assert tbar.boxes['infos']
+
+
+@when('the msproject export succeeds')
+def msproject_export_success(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.xml')
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'export_project_to_msproject', lambda *a: True)
+    tbar.toolbar.export_msproject()
+
+
+@then('its export success shows')
+def check_msproject_success(tbar):
+    assert tbar.boxes['infos']
+
+
+@when('a spreadsheet imports cleanly')
+def xlsx_import_clean(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod.filedialog, 'askopenfilename',
+                        lambda **kw: str(tmp_path / 'in.xlsx'))
+    from gantt_app.core.models import Project, Task
+    imported = Project(name='Sheet')
+    imported.tasks = [Task(id='001', name='X', start_date=datetime(2024, 1, 1),
+                           duration=1)]
+    monkeypatch.setattr(tbmod, 'import_xlsx_file', lambda path: imported)
+    for name in ('_take_on_project_fields', '_forget_the_previous_plan',
+                 '_merge_loaded_calendars', '_report'):
+        monkeypatch.setattr(tbar.toolbar, name, lambda *a, **k: None)
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.import_xlsx()
+
+
+@then('the spreadsheet plan arrives')
+def check_sheet_arrived(tbar):
+    assert tbar.boxes['infos']
+
+
+# ------------------------------------------------------------------
+# the creation dispatch
+# ------------------------------------------------------------------
+
+@when('add phase fires')
+def add_phase(tbar, monkeypatch):
+    created = []
+    monkeypatch.setattr(tbar.toolbar, '_create_of_type',
+                        lambda kind: created.append(kind))
+    tbar.created = created
+    tbar.toolbar.add_phase()
+
+
+@then('a phase creation starts')
+def check_phase_creation(tbar):
+    assert tbar.created == ['Phase']
+
+
+@when('add task fires over a cursor-capable list')
+def add_task_delegates(tbar):
+    inserted = []
+    tbar.toolbar.task_list.create_task_at_cursor = lambda: inserted.append(1)
+    tbar.inserted = inserted
+    tbar.toolbar.add_task()
+
+
+@then('the list inserts at the cursor')
+def check_cursor_insert(tbar):
+    assert tbar.inserted == [1]
+
+
+@when('add task fires over a plain list')
+def add_task_fallback(tbar, monkeypatch):
+    created = []
+    monkeypatch.setattr(tbar.toolbar, '_create_of_type',
+                        lambda kind: created.append(kind))
+    if hasattr(tbar.toolbar.task_list, 'create_task_at_cursor'):
+        delattr(tbar.toolbar.task_list, 'create_task_at_cursor')
+    tbar.created = created
+    tbar.toolbar.add_task()
+
+
+@then('a task creation starts')
+def check_task_creation(tbar):
+    assert tbar.created == ['Task']
+
+
+@when('the creation dialog is cancelled')
+def creation_cancelled(tbar, monkeypatch):
+    import gantt_app.views.taskdialogs as td
+    class FakeDialog:
+        def __init__(self, master, project, task_type=None, on_save=None):
+            pass
+        def wait_window(self):
+            pass
+    monkeypatch.setattr(td, 'CreateTaskDialog', FakeDialog)
+    saved = []
+    monkeypatch.setattr(tbar.toolbar, '_save_new_task',
+                        lambda task: saved.append(task))
+    tbar.saved = saved
+    tbar.toolbar._create_of_type('Task')
+
+
+@then('nothing is saved')
+def check_nothing_saved(tbar):
+    assert tbar.saved == []
