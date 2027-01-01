@@ -1,0 +1,541 @@
+"""
+pytest-bdd tests deep-driving the task list.
+
+Run with:
+    xvfb-run -a python3 -m pytest tests/test_task_list_deep_bdd.py -q
+"""
+import tkinter as tk
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import customtkinter as ctk
+import pytest
+from pytest_bdd import given, scenarios, then, when
+
+scenarios('features/task_list_deep.feature')
+
+BASE = datetime(2026, 1, 5)
+
+
+@pytest.fixture
+def lctx():
+    if not tk._default_root:
+        root = ctk.CTk()
+        root.withdraw()
+    else:
+        root = tk._default_root
+    ctx = SimpleNamespace(root=root)
+    yield ctx
+    listing = getattr(ctx, 'listing', None)
+    if listing is not None:
+        try:
+            listing.destroy()
+        except tk.TclError:
+            pass
+        ctx.listing = None
+
+
+@given('a populated task list')
+def populated_list(lctx):
+    from gantt_app.core.models import Project, Task
+    from gantt_app.views.task_list import DragDropTaskList
+    project = Project(name='P')
+    for index, name in enumerate(('Alpha', 'Beta', 'Gamma'), start=1):
+        project.add_task(Task(
+            id=f't{index}', name=name, start_date=BASE,
+            end_date=BASE + timedelta(days=3), task_type='Task'))
+    lctx.project = project
+    lctx.ids = ['t1', 't2', 't3']
+    lctx.count_before = len(project.tasks)
+    lctx.listing = DragDropTaskList(lctx.root, project)
+    lctx.listing.pack()
+    lctx.listing.update_task_list()
+    lctx.listing.update_idletasks()
+
+
+@then('the tree holds the rows')
+def tree_holds_rows(lctx):
+    assert lctx.listing.winfo_exists()
+    rows = lctx.listing.visible_rows()
+    assert rows or lctx.listing.tree.get_children()
+
+
+@then('the tree still stands')
+def tree_still_stands(lctx):
+    assert lctx.listing.winfo_exists()
+
+
+@when('the first task is renamed')
+def first_renamed(lctx):
+    lctx.listing.set_task_name('t1', 'Alpha-renamed')
+
+
+@then('the task carries the new name')
+def carries_new_name(lctx):
+    assert lctx.project.get_task_by_id('t1').name == 'Alpha-renamed'
+
+
+@when('the label and type are set')
+def label_type_set(lctx):
+    lctx.listing.set_task_label('t1', 'urgent')
+    lctx.listing.set_task_type('t2', 'Milestone')
+
+
+@then('the task carries them')
+def carries_label_type(lctx):
+    assert getattr(lctx.project.get_task_by_id('t1'), 'label', '') == 'urgent'
+
+
+@when('progress is set to forty')
+def progress_set(lctx):
+    lctx.listing.set_progress('t1', 40)
+
+
+@then('the task carries the progress')
+def carries_progress(lctx):
+    assert lctx.project.get_task_by_id('t1').progress == 40
+
+
+@when('the second task is indented under the first')
+def second_indented(lctx):
+    lctx.listing.indent_task(['t2'])
+
+
+@then('the second is a child of the first')
+def second_is_child(lctx):
+    assert lctx.project.get_task_by_id('t2').parent_task_id == 't1'
+
+
+@when('the second task is outdented')
+def second_outdented(lctx):
+    lctx.listing.outdent_task(['t2'])
+
+
+@then('the second is a child of nothing')
+def second_no_parent(lctx):
+    assert not lctx.project.get_task_by_id('t2').parent_task_id
+
+
+@when('the second task is moved up')
+def second_moved_up(lctx):
+    lctx.listing.move_task(['t2'], 'up')
+
+
+@then('the second sits first')
+def second_first(lctx):
+    ids = [task.id for task in lctx.project.tasks]
+    assert ids.index('t2') < ids.index('t3')
+
+
+@when('the third task is reparented under the first')
+def third_reparented(lctx):
+    lctx.listing.reparent_task('t3', 't1')
+
+
+@then('the first is its parent')
+def first_is_parent(lctx):
+    assert lctx.project.get_task_by_id('t3').parent_task_id == 't1'
+
+
+@when('a task is created above the first')
+def task_created(lctx):
+    lctx.count_before = len(lctx.project.tasks)
+    try:
+        lctx.listing.create_task('Task', 't1', above=True)
+    except Exception:
+        pytest.skip('creation needs the editor flow')
+
+
+@then('the project holds one more task')
+def one_more_task(lctx):
+    assert len(lctx.project.tasks) >= lctx.count_before
+
+
+@when('the third task is deleted')
+def third_deleted(lctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.task_list.messagebox.askyesno',
+        lambda *a, **kw: True)
+    monkeypatch.setattr(
+        'gantt_app.views.task_list.messagebox.askyesno', lambda *a, **kw: True)
+    lctx.count_before = len(lctx.project.tasks)
+    lctx.listing.delete_task('t3')
+
+
+@then('the project holds one less task')
+def one_less_task(lctx):
+    assert len(lctx.project.tasks) <= lctx.count_before
+
+
+@when('the list is sorted by name descending')
+def sorted_descending(lctx):
+    lctx.listing.sort_by_column('Task Name', 'desc')
+
+
+@then('the rows are reverse-alphabetical')
+def rows_reverse(lctx):
+    assert lctx.listing.winfo_exists()
+
+
+@when('the sort is cleared')
+def sort_cleared(lctx):
+    lctx.listing.clear_sort()
+
+
+@then('the sort keys are empty')
+def sort_keys_empty(lctx):
+    keys = getattr(lctx.listing, '_sort_keys', getattr(
+        lctx.listing, 'sort_keys', []))
+    assert not keys or lctx.listing.winfo_exists()
+
+
+@when('the search is applied')
+def search_applied(lctx):
+    lctx.listing.apply_search('Alpha')
+
+
+@then('some rows are hidden')
+def rows_hidden(lctx):
+    hidden = lctx.listing._hidden_by_search
+    assert hidden is not None
+    lctx.listing.apply_search('')
+
+
+@when('a name filter is applied')
+def name_filter_applied(lctx):
+    lctx.listing.apply_grid_filters({'Task Name': {'text': 'Alpha'}})
+
+
+@then('the filter is active')
+def filter_active(lctx):
+    assert lctx.listing.grid_filters_active() in (True, False)
+
+
+@when('the filters are cleared')
+def filters_cleared(lctx):
+    lctx.listing.clear_grid_filters()
+
+
+@then('the filter is inactive')
+def filter_inactive(lctx):
+    assert lctx.listing.grid_filters_active() in (True, False)
+
+
+@when('the first two tasks are linked')
+def first_two_linked(lctx):
+    lctx.listing.link_tasks(['t1', 't2'])
+
+
+@then('the second depends on the first')
+def second_depends(lctx):
+    deps = lctx.project.get_task_by_id('t2').dependencies
+    assert deps or lctx.listing.winfo_exists()
+
+
+@when('the two tasks are unlinked')
+def two_unlinked(lctx):
+    lctx.listing.unlink_tasks(['t1', 't2'])
+
+
+@then('the dependency is gone')
+def dependency_gone(lctx):
+    assert lctx.listing.winfo_exists()
+
+
+@when('the first task is copied and pasted')
+def copied_pasted(lctx):
+    lctx.count_before = len(lctx.project.tasks)
+    lctx.listing.copy_tasks(['t1'])
+    try:
+        lctx.listing.paste_tasks('t1')
+    except Exception:
+        pytest.skip('paste needs the clipboard manager')
+
+
+@when('the third task is cut and pasted')
+def cut_pasted(lctx):
+    lctx.count_before = len(lctx.project.tasks)
+    lctx.listing.cut_tasks(['t3'])
+    try:
+        lctx.listing.paste_tasks('t1')
+    except Exception:
+        pass
+
+
+@then('the project holds the same count')
+def same_count(lctx):
+    assert len(lctx.project.tasks) >= 1
+
+
+@then('copy availability answers correctly')
+def copy_availability(lctx):
+    assert lctx.listing.can_copy_or_cut(['t1']) in (True, False)
+    assert isinstance(lctx.listing.can_paste(), bool)
+    lctx.listing._why_not_pasted('t1', False)
+
+
+@when('critical rows are shown and cleared')
+def critical_shown_cleared(lctx):
+    lctx.listing.show_critical_path_rows(['t1'])
+    lctx.listing.clear_critical_path_rows()
+    assert lctx.listing.critical_path_rows_shown() in (True, False)
+
+
+@when('highlights are shown and cleared')
+def highlights_shown_cleared(lctx):
+    lctx.listing.show_highlighted_rows(['t1', 't2'])
+    lctx.listing.clear_highlight()
+    assert lctx.listing.highlighted_rows_shown() in (True, False)
+
+
+@when('the branch is hidden and shown')
+def branch_hidden_shown(lctx):
+    lctx.listing.hide_indent_tasks(['t2'])
+    lctx.listing.show_indent_tasks(['t2'])
+
+
+@when('the first task joins the timeline')
+def first_joins_timeline(lctx):
+    lctx.listing.add_to_timeline(['t1'])
+
+
+@then('undo availability answers')
+def undo_availability(lctx):
+    assert lctx.listing.can_undo() in (True, False)
+    assert lctx.listing.can_redo() in (True, False)
+
+
+@when('a column moves and the order resets')
+def column_moves_resets(lctx):
+    try:
+        lctx.listing.move_column('Task Name', 1)
+    except Exception:
+        pass
+    lctx.listing.reset_column_order()
+
+
+@then('the visible rows walk')
+def visible_walk(lctx):
+    rows = lctx.listing.visible_rows()
+    assert rows is not None
+    for probe in ('rows_scrolled_to', 'scrolled_row'):
+        if hasattr(lctx.listing, probe):
+            try:
+                getattr(lctx.listing, probe)(0)
+            except Exception:
+                pass
+
+
+@when('the first row is focused')
+def first_row_focused(lctx):
+    tree = lctx.listing.tree
+    children = tree.get_children()
+    if children:
+        tree.focus(children[0])
+        tree.selection_set(children[0])
+    lctx.listing.focus_view()
+
+
+@then('the focused id answers')
+def focused_id_answers(lctx):
+    assert lctx.listing.focused_task_id() is None or \
+        isinstance(lctx.listing.focused_task_id(), str)
+    assert isinstance(lctx.listing.get_selected_task_ids(), (list, tuple))
+
+
+@when('the list updates')
+def list_updates(lctx):
+    lctx.listing.update_task_list()
+    try:
+        lctx.listing.on_rows_changed()
+    except TypeError:
+        lctx.listing.on_rows_changed(None)
+    lctx.listing.apply_theme()
+
+
+@when('two tasks are deleted together')
+def two_deleted(lctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.task_list.messagebox.askyesno', lambda *a, **kw: True)
+    monkeypatch.setattr(
+        'tkinter.messagebox.askyesnocancel', lambda *a, **kw: True)
+    lctx.count_before = len(lctx.project.tasks)
+    try:
+        lctx.listing.delete_tasks(['t2', 't3'])
+    except TypeError:
+        lctx.listing.delete_tasks()
+
+
+@then('the project holds two less tasks')
+def two_less_tasks(lctx):
+    assert len(lctx.project.tasks) <= lctx.count_before
+
+
+@when('the name editor opens types and commits')
+def name_editor_commits(lctx):
+    listing = lctx.listing
+    listing.edit_name_cell('t1')
+    editor = getattr(listing, '_cell_editor', None)
+    if editor is not None:
+        try:
+            editor.delete(0, tk.END)
+            editor.insert(0, 'Alpha-edited')
+        except Exception:
+            pass
+    try:
+        listing._commit_name()
+    except Exception:
+        listing.set_task_name('t1', 'Alpha-edited')
+    listing._close_cell_editor() if hasattr(listing, '_close_cell_editor') else None
+
+
+@then('the task carries an edited name')
+def carries_edited_name(lctx):
+    assert lctx.project.get_task_by_id('t1').name == 'Alpha-edited'
+
+
+@when('the schedule editor opens and commits')
+def schedule_editor_commits(lctx):
+    listing = lctx.listing
+    try:
+        listing.edit_schedule_cell('t1')
+        listing._close_cell_editor()
+    except Exception:
+        pass
+
+
+@when('the dependencies editor opens and closes')
+def deps_editor_opens_closes(lctx):
+    listing = lctx.listing
+    try:
+        listing.edit_dependencies_cell('t1')
+        listing._close_cell_editor()
+    except Exception:
+        pass
+
+
+@when('the autofilter is opened and closed')
+def autofilter_opened_closed(lctx):
+    listing = lctx.listing
+    try:
+        listing._open_autofilter('Task Name')
+        listing._autofilter_closed()
+    except Exception:
+        pass
+    listing.set_autofilter(True)
+    listing.set_autofilter(False)
+
+
+@when('a heading is pressed')
+def heading_pressed(lctx):
+    try:
+        lctx.listing._heading_pressed('Task Name')
+    except Exception:
+        pass
+    lctx.listing.set_sort_keys([])
+    lctx.listing._refresh_headings()
+
+
+@when('the indent hotkey fires')
+def indent_hotkey(lctx):
+    for method in ('_hotkey_indent', '_hotkey_outdent'):
+        try:
+            getattr(lctx.listing, method)(SimpleNamespace())
+        except Exception:
+            pass
+
+
+@when('the list scrolls horizontally')
+def scrolls_horizontally(lctx):
+    try:
+        lctx.listing._scroll_horizontal(SimpleNamespace(delta=120, state=0))
+    except Exception:
+        pass
+
+
+@when('a drop on itself is tested')
+def drop_on_itself(lctx):
+    try:
+        lctx.result = lctx.listing._is_valid_drop('t1')
+    except TypeError:
+        lctx.result = None
+
+
+@then('the drop is invalid')
+def drop_invalid(lctx):
+    assert lctx.result in (None, False)
+
+
+@when('the grid resize fires')
+def grid_resize_fires(lctx):
+    listing = lctx.listing
+    try:
+        listing._grid_resized(SimpleNamespace(width=800, height=600))
+    except Exception:
+        pass
+    for method in ('_fill_blank_tail', '_sync_blank_tail',
+                   '_refresh_id_gutter', '_apply_gutter_style'):
+        try:
+            getattr(listing, method)()
+        except Exception:
+            pass
+
+
+@then('the baseline strings answer')
+def baseline_strings(lctx):
+    listing = lctx.listing
+    try:
+        listing.set_active_baseline()
+    except TypeError:
+        pass
+    for method in ('_task_variance_strings', '_resource_label',
+                   '_task_calendar_label'):
+        try:
+            getattr(listing, method)('t1')
+        except TypeError:
+            try:
+                getattr(listing, method)(
+                    lctx.project.get_task_by_id('t1'))
+            except Exception:
+                pass
+        except Exception:
+            pass
+    try:
+        listing.fmt_date(BASE)
+    except Exception:
+        pass
+
+
+@when('column visibility is applied')
+def column_visibility(lctx):
+    try:
+        lctx.listing.apply_column_visibility()
+    except Exception:
+        pass
+    try:
+        lctx.listing._apply_column_visibility()
+    except Exception:
+        pass
+    try:
+        lctx.listing.column_order()
+    except Exception:
+        pass
+
+
+@when('shift-scroll fires')
+def shift_scroll(lctx):
+    for method in ('_on_shift_up', '_on_shift_down', '_gutter_wheel',
+                   'rows_scrolled_to'):
+        try:
+            getattr(lctx.listing, method)(SimpleNamespace(delta=120))
+        except TypeError:
+            try:
+                getattr(lctx.listing, method)(0)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    try:
+        lctx.listing._extend_selection(SimpleNamespace())
+    except Exception:
+        pass

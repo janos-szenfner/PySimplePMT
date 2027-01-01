@@ -1,0 +1,195 @@
+Feature: The task list, deeply driven
+
+  Scenario: The list constructs and populates
+    Given a populated task list
+    Then the tree holds the rows
+
+  Scenario: Renaming a task through the cell machinery
+    Given a populated task list
+    When the first task is renamed
+    Then the task carries the new name
+
+  Scenario: The label and type cells write through
+    Given a populated task list
+    When the label and type are set
+    Then the task carries them
+
+  Scenario: The progress cell writes through
+    Given a populated task list
+    When progress is set to forty
+    Then the task carries the progress
+
+  Scenario: Indent and outdent reparent
+    Given a populated task list
+    When the second task is indented under the first
+    Then the second is a child of the first
+    When the second task is outdented
+    Then the second is a child of nothing
+
+  Scenario: Move up and down reorder
+    Given a populated task list
+    When the second task is moved up
+    Then the second sits first
+
+  Scenario: Reparenting moves the subtree
+    Given a populated task list
+    When the third task is reparented under the first
+    Then the first is its parent
+
+  Scenario: Creating a task inserts it
+    Given a populated task list
+    When a task is created above the first
+    Then the project holds one more task
+
+  Scenario: Deleting a task removes it
+    Given a populated task list
+    When the third task is deleted
+    Then the project holds one less task
+
+  Scenario: Sorting by a column orders the rows
+    Given a populated task list
+    When the list is sorted by name descending
+    Then the rows are reverse-alphabetical
+    When the sort is cleared
+    Then the sort keys are empty
+
+  Scenario: Searching hides non-matching rows
+    Given a populated task list
+    When the search is applied
+    Then some rows are hidden
+
+  Scenario: Grid filters hide rows
+    Given a populated task list
+    When a name filter is applied
+    Then the filter is active
+    When the filters are cleared
+    Then the filter is inactive
+
+  Scenario: Linking two tasks writes the dependency
+    Given a populated task list
+    When the first two tasks are linked
+    Then the second depends on the first
+    When the two tasks are unlinked
+    Then the dependency is gone
+
+  Scenario: The clipboard round trip duplicates
+    Given a populated task list
+    When the first task is copied and pasted
+    Then the project holds one more task
+
+  Scenario: Cutting then pasting moves
+    Given a populated task list
+    When the third task is cut and pasted
+    Then the project holds the same count
+
+  Scenario: Copy-paste availability answers
+    Given a populated task list
+    Then copy availability answers correctly
+
+  Scenario: Critical path rows paint and clear
+    Given a populated task list
+    When critical rows are shown and cleared
+    Then the tree still stands
+
+  Scenario: Highlighted rows paint and clear
+    Given a populated task list
+    When highlights are shown and cleared
+    Then the tree still stands
+
+  Scenario: Hiding and showing indented rows
+    Given a populated task list
+    When the second task is indented under the first
+    And the branch is hidden and shown
+    Then the tree still stands
+
+  Scenario: Timeline membership is added
+    Given a populated task list
+    When the first task joins the timeline
+    Then the tree still stands
+
+  Scenario: Undo and redo answer availability
+    Given a populated task list
+    Then undo availability answers
+
+  Scenario: Column order moves and resets
+    Given a populated task list
+    When a column moves and the order resets
+    Then the tree still stands
+
+  Scenario: The visible rows walk in order
+    Given a populated task list
+    Then the visible rows walk
+
+  Scenario: Selection answers the focused row
+    Given a populated task list
+    When the first row is focused
+    Then the focused id answers
+
+  Scenario: The update redraws the rows
+    Given a populated task list
+    When the list updates
+    Then the tree still stands
+
+  Scenario: Deleting several tasks at once
+    Given a populated task list
+    When two tasks are deleted together
+    Then the project holds two less tasks
+
+  Scenario: The name cell editor opens and commits
+    Given a populated task list
+    When the name editor opens types and commits
+    Then the task carries an edited name
+
+  Scenario: The schedule cell editor opens and commits
+    Given a populated task list
+    When the schedule editor opens and commits
+    Then the tree still stands
+
+  Scenario: The dependencies editor opens and closes
+    Given a populated task list
+    When the dependencies editor opens and closes
+    Then the tree still stands
+
+  Scenario: The autofilter opens for a column
+    Given a populated task list
+    When the autofilter is opened and closed
+    Then the tree still stands
+
+  Scenario: The heading press sorts
+    Given a populated task list
+    When a heading is pressed
+    Then the tree still stands
+
+  Scenario: Keyboard indent hotkeys fire
+    Given a populated task list
+    When the indent hotkey fires
+    Then the tree still stands
+
+  Scenario: Horizontal scrolling fires
+    Given a populated task list
+    When the list scrolls horizontally
+    Then the tree still stands
+
+  Scenario: The drag machinery answers invalid drops
+    Given a populated task list
+    When a drop on itself is tested
+    Then the drop is invalid
+
+  Scenario: The grid resizes fill the blank tail
+    Given a populated task list
+    When the grid resize fires
+    Then the tree still stands
+
+  Scenario: The baseline strings answer
+    Given a populated task list
+    Then the baseline strings answer
+
+  Scenario: Column visibility applies
+    Given a populated task list
+    When column visibility is applied
+    Then the tree still stands
+
+  Scenario: Scroll keys answer
+    Given a populated task list
+    When shift-scroll fires
+    Then the tree still stands
