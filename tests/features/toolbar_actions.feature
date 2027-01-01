@@ -1873,12 +1873,12 @@ Feature: The toolbar's action handlers
 
   Scenario: Forgetting the previous plan clears history and view state
     Given a toolbar over a scheduled plan
-    When the previous plan is forgotten
+    When the previous plan is forgotten again
     Then history and filters are gone
 
   Scenario: Taking on a loaded project's fields copies the calendars
     Given a toolbar over a scheduled plan
-    When a loaded project's fields are taken on
+    When a loaded project's fields are taken on afresh
     Then the toolbar's project carries them
 
   Scenario: Merging loaded calendars adds the missing ones
@@ -2030,3 +2030,28 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When help is asked for
     Then the guide opens on the window
+
+  Scenario: The link hotkey links and swallows the key
+    Given a toolbar over a scheduled plan
+    When the link hotkey fires
+    Then the rows link and the key is eaten
+
+  Scenario: The unlink hotkey unlinks and swallows the key
+    Given a toolbar over a scheduled plan
+    When the unlink hotkey fires
+    Then the rows unlink and the key is eaten
+
+  Scenario: Option with the period key starts a new task
+    Given a toolbar over a scheduled plan
+    When option-period arrives
+    Then the new-task hotkey answers
+
+  Scenario: Option with any other key answers nothing
+    Given a toolbar over a scheduled plan
+    When option-x arrives
+    Then the answer is nothing at all
+
+  Scenario: The any-key net passes ordinary keys through
+    Given a toolbar over a scheduled plan
+    When an ordinary key reaches the net
+    Then it passes through

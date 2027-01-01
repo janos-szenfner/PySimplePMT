@@ -7216,7 +7216,7 @@ def check_plan_stays(tbar):
 # forgetting the old plan, taking on the new one's fields
 # ------------------------------------------------------------------
 
-@when('the previous plan is forgotten')
+@when('the previous plan is forgotten again')
 def forget_previous_plan(tbar, monkeypatch):
     monkeypatch.setattr(tbar.toolbar, '_reset_task_list_plan_state',
                         lambda: None)
@@ -7234,7 +7234,7 @@ def check_forgotten(tbar):
     assert tbar.toolbar._active_highlight is None
 
 
-@when("a loaded project's fields are taken on")
+@when("a loaded project's fields are taken on afresh")
 def take_on_fields(tbar):
     from gantt_app.core.models import Project
     loaded = Project(name='Loaded')
@@ -7476,13 +7476,18 @@ def check_query_routed(tbar):
 @when('a sound query applies')
 def apply_sound_query(tbar):
     _give_counting_list(tbar)
+    matched = []
+    tbar.toolbar.task_list.apply_matching_ids = \
+        lambda ids: (matched.append(list(ids)) or (1, 2))
+    tbar.matched = matched
     tbar.toolbar._apply_query_filter('duration > 5')
 
 
 @then('the grid answers with counts')
 def check_counts(tbar):
-    assert tbar.applied, 'the query never reached the grid'
+    assert tbar.matched, 'the query never reached the grid'
     assert tbar.toolbar._active_query == 'duration > 5'
+    assert tbar.reports
 
 
 @when('a broken query applies')
@@ -7494,7 +7499,7 @@ def apply_broken_query(tbar, monkeypatch):
 
 @then('a warning shows instead')
 def check_warn_instead(tbar):
-    assert tbar.infos
+    assert tbar.reports, 'the parse error was never reported'
     assert not tbar.applied
 
 
@@ -7788,3 +7793,86 @@ def ask_help(tbar, monkeypatch):
 @then('the guide opens on the window')
 def check_guide_opened(tbar):
     assert len(tbar.opened) == 1
+
+
+# ------------------------------------------------------------------
+# the keyboard handlers
+# ------------------------------------------------------------------
+
+@when('the link hotkey fires')
+def link_hotkey(tbar, monkeypatch):
+    linked = []
+    monkeypatch.setattr(tbar.toolbar, 'link_selected',
+                        lambda: linked.append(1))
+    tbar.linked = linked
+    tbar.answer = tbar.toolbar._hotkey_link()
+
+
+@then('the rows link and the key is eaten')
+def check_link_eaten(tbar):
+    assert tbar.linked == [1]
+    assert tbar.answer == 'break'
+
+
+@when('the unlink hotkey fires')
+def unlink_hotkey(tbar, monkeypatch):
+    unlinked = []
+    monkeypatch.setattr(tbar.toolbar, 'unlink_selected',
+                        lambda: unlinked.append(1))
+    tbar.unlinked = unlinked
+    tbar.answer = tbar.toolbar._hotkey_unlink()
+
+
+@then('the rows unlink and the key is eaten')
+def check_unlink_eaten(tbar):
+    assert tbar.unlinked == [1]
+    assert tbar.answer == 'break'
+
+
+def _fake_key_event(keysym='period', char='.', keycode=0, state=0):
+    return SimpleNamespace(keysym=keysym, char=char, keycode=keycode,
+                           state=state)
+
+
+@when('option-period arrives')
+def option_period(tbar, monkeypatch):
+    fired = []
+    monkeypatch.setattr(tbar.toolbar, '_hotkey_new_task',
+                        lambda e=None: fired.append(1) or 'break')
+    tbar.fired = fired
+    event = _fake_key_event()
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'is_key', lambda e, k: k == '.')
+    tbar.answer = tbar.toolbar._alt_key_pressed(event)
+
+
+@then('the new-task hotkey answers')
+def check_new_task_answered(tbar):
+    assert tbar.fired == [1]
+    assert tbar.answer == 'break'
+
+
+@when('option-x arrives')
+def option_x(tbar, monkeypatch):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'is_key', lambda e, k: False)
+    event = _fake_key_event(keysym='x', char='x')
+    tbar.answer = tbar.toolbar._alt_key_pressed(event)
+
+
+@then('the answer is nothing at all')
+def check_answer_nothing2(tbar):
+    assert tbar.answer is None
+
+
+@when('an ordinary key reaches the net')
+def ordinary_key(tbar, monkeypatch):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod, 'is_key', lambda e, k: False)
+    event = _fake_key_event(keysym='a', char='a')
+    tbar.answer = tbar.toolbar._any_key_pressed(event)
+
+
+@then('it passes through')
+def check_passes(tbar):
+    assert tbar.answer is None
