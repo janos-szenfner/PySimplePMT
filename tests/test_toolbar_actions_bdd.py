@@ -9766,3 +9766,69 @@ def save_taken_name(tbar, monkeypatch):
 def check_refusal(tbar):
     assert tbar.boxes['infos']
     assert tbar.written == []
+
+
+# ------------------------------------------------------------------
+# the row-wide click machinery
+# ------------------------------------------------------------------
+
+def _row_with_action(tbar):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    ran = []
+    menu = CTkDropdownMenu(tbar.root, [
+        {'text': 'Act', 'command': lambda: ran.append('fired')}])
+    tbar.root.update_idletasks()
+    tbar.ran = ran
+    return menu
+
+
+def _first_row(menu):
+    rows = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkFrame):
+                rows.append(child)
+            collect(child)
+    collect(menu)
+    return rows
+
+
+@when('a release lands on the row')
+def release_on_row(tbar):
+    menu = _row_with_action(tbar)
+    rows = _first_row(menu)
+    tbar.menu = menu
+    for row in rows:
+        row.event_generate('<ButtonRelease-1>')
+    tbar.root.update()
+
+
+@then("the row's action fires")
+def check_row_action(tbar):
+    assert tbar.ran, 'no row answered the release'
+    tbar.menu.destroy()
+
+
+@when('a press lands on the row entry')
+def press_on_entry(tbar):
+    menu = _row_with_action(tbar)
+    rows = _first_row(menu)
+    tbar.menu = menu
+    buttons = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            collect(child)
+    collect(menu)
+    tbar.buttons = buttons
+    for button in buttons:
+        button.event_generate('<Button-1>')
+    tbar.root.update()
+
+
+@then('the entry knows the pointer is in')
+def check_pointer_in(tbar):
+    assert any(getattr(b, '_mouse_inside', False) for b in tbar.buttons), \
+        'no entry marked the pointer inside'
+    tbar.menu.destroy()
