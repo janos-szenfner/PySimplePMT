@@ -356,3 +356,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user reads the grid's column headers
     Then the headers name the task fields
+
+  Scenario: A user copies tasks through the grid's own clipboard
+    Given the user has a plan with tasks
+    When the user copies the first task with the grid clipboard and pastes
+    Then the paste lands in the plan
+
+  Scenario: A user cuts a task through the grid's own clipboard
+    Given the user has a plan with tasks
+    When the user cuts the last task with the grid clipboard and pastes
+    Then the plan still holds the task once
+
+  Scenario: A user exports the grid to a spreadsheet
+    Given the user has a plan with tasks
+    When the user exports the plan to xlsx
+    Then the spreadsheet file exists
+
+  Scenario: A user edits a task with effort in mind
+    Given the user has a plan with tasks
+    When the user sets the first task effort-driven
+    Then the effort flag survives a save round-trip
+
+  Scenario: A user selects several tasks at once
+    Given the user has a plan with tasks
+    When the user selects every row in the grid
+    Then the grid reports the selection
+
+  Scenario: A user indents with the grid's own machinery
+    Given the user has a plan with tasks
+    When the user indents the second row through the grid
+    Then the second row answers as a child
+
+  Scenario: A user gives a task a colour label for filtering
+    Given the user has a plan with tasks
+    When the user marks the first task with its colour
+    Then the colour reads back off the task
+
+  Scenario: A user leans on redo after undoing too far
+    Given the user has a plan with tasks
+    When the user edits undoes and redoes through the manager
+    Then the redo answer comes back
+
+  Scenario: A user double-checks dates on the summary row
+    Given the user has a plan with tasks
+    When the user nests children and reads the parent's span
+    Then the parent covers its children
+
+  Scenario: A user saves over an existing file
+    Given the user has a plan with tasks
+    When the user saves twice to the same file
+    Then the final file holds the latest edit

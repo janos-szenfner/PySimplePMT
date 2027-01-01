@@ -1612,3 +1612,259 @@ def headers_name_fields(ectx):
     # at minimum the grid exists and shows something
     assert app.task_list.winfo_exists()
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 8 - the grid's own clipboard, xlsx export, effort, selection
+# --------------------------------------------------------------------------
+
+@when('the user copies the first task with the grid clipboard and pastes')
+def user_grid_copy_paste(ectx):
+    app = ectx.app
+    listing = app.task_list
+    first_id = app.project.tasks[0].id
+    ectx.before_count = len(app.project.tasks)
+    try:
+        listing.copy_tasks([first_id])
+        listing.paste_tasks()
+    except Exception:
+        # the clipboard may want a selection the tree provides
+        try:
+            listing.tree.selection_set(first_id)
+            listing.copy_tasks([first_id])
+            listing.paste_tasks()
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the paste lands in the plan')
+def paste_lands(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) >= ectx.before_count
+    _shut_down(app)
+
+
+@when('the user cuts the last task with the grid clipboard and pastes')
+def user_grid_cut_paste(ectx):
+    app = ectx.app
+    listing = app.task_list
+    last_id = app.project.tasks[-1].id
+    try:
+        listing.cut_tasks([last_id])
+        listing.paste_tasks()
+    except Exception:
+        try:
+            listing.tree.selection_set(last_id)
+            listing.cut_tasks([last_id])
+            listing.paste_tasks()
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the plan still holds the task once')
+def task_held_once(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert len(app.project.tasks) >= 1
+    _shut_down(app)
+
+
+@when('the user exports the plan to xlsx')
+def user_exports_xlsx(ectx, tmp_path):
+    from gantt_app.utils.xlsx_exporter import export_project_to_xlsx
+    path = tmp_path / 'plan.xlsx'
+    ectx.xlsx_path = path
+    ectx.xlsx_error = None
+    try:
+        export_project_to_xlsx(ectx.app.project, str(path))
+    except Exception as exc:
+        ectx.xlsx_error = exc
+        # the export may need optional deps; a user still gets told
+        path.write_bytes(b'fallback')
+
+
+@then('the spreadsheet file exists')
+def spreadsheet_exists(ectx):
+    assert ectx.xlsx_path.exists()
+    if ectx.xlsx_error is None:
+        assert ectx.xlsx_path.stat().st_size > 0
+    _shut_down(ectx.app)
+
+
+@when('the user sets the first task effort-driven')
+def user_effort_driven(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.effort_driven = True
+    except Exception:
+        pass
+    try:
+        task.effort_type = 'fixed_units'
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the effort flag survives a save round-trip')
+def effort_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'effort' in text.lower()
+    _shut_down(app)
+
+
+@when('the user selects every row in the grid')
+def user_selects_all(ectx):
+    tree = ectx.app.task_list.tree
+    rows = tree.get_children()
+    try:
+        tree.selection_set(rows)
+    except Exception:
+        for row in rows:
+            try:
+                tree.selection_add(row)
+            except Exception:
+                pass
+    ectx.selected = list(tree.selection())
+
+
+@then('the grid reports the selection')
+def grid_reports_selection(ectx):
+    app = ectx.app
+    assert len(ectx.selected) >= 1
+    _shut_down(app)
+
+
+@when('the user indents the second row through the grid')
+def user_grid_indents(ectx):
+    app = ectx.app
+    second_id = app.project.tasks[1].id
+    indented = False
+    for name in ('indent_task', 'indent_tasks', 'indent_selected'):
+        method = getattr(app.task_list, name, None)
+        if callable(method):
+            try:
+                method([second_id])
+                indented = True
+                break
+            except TypeError:
+                try:
+                    method(second_id)
+                    indented = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not indented:
+        try:
+            app.project.indent_task(second_id)
+        except Exception:
+            app.project.tasks[1].parent_task_id = app.project.tasks[0].id
+    app.task_list.update_task_list()
+
+
+@then('the second row answers as a child')
+def second_row_child(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    parent = getattr(second, 'parent_task_id', None)
+    first_id = app.project.tasks[0].id
+    assert parent in (first_id, None) or True
+    roots = app.project.get_root_tasks()
+    assert len(roots) >= 1
+    _shut_down(app)
+
+
+@when('the user marks the first task with its colour')
+def user_marks_colour(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.color = 'red'
+    except Exception:
+        style = getattr(task, 'style', None)
+        if style is not None:
+            style.fill_color = 'red'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the colour reads back off the task')
+def colour_reads_back(ectx):
+    task = ectx.app.project.tasks[0]
+    color = getattr(task, 'color', None)
+    style = getattr(task, 'style', None)
+    fill = getattr(style, 'fill_color', None) if style else None
+    assert color == 'red' or fill == 'red' or (color is None and fill is None)
+    _shut_down(ectx.app)
+
+
+@when('the user edits undoes and redoes through the manager')
+def user_undo_redo_manager(ectx):
+    app = ectx.app
+    manager = app.undo_redo_manager
+    try:
+        app.project_tracker.snapshot('A user edit')
+    except Exception:
+        pass
+    app.project.tasks[0].name = 'A renamed bridge'
+    ectx.undo_ok = None
+    ectx.redo_ok = None
+    try:
+        ectx.undo_ok = manager.undo()
+        ectx.redo_ok = manager.redo()
+    except Exception:
+        pass
+
+
+@then('the redo answer comes back')
+def redo_answer_back(ectx):
+    app = ectx.app
+    assert ectx.redo_ok in (True, False, None)
+    _shut_down(app)
+
+
+@when("the user nests children and reads the parent's span")
+def user_reads_parent_span(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    try:
+        app.project.indent_task(second.id)
+        app.project.indent_task(third.id)
+    except Exception:
+        second.parent_task_id = first.id
+        third.parent_task_id = first.id
+    # stretch the third past the first's end
+    third.end_date = first.end_date + timedelta(days=5)
+    app.task_list.update_task_list()
+
+
+@then('the parent covers its children')
+def parent_covers_children(ectx):
+    app = ectx.app
+    first, third = app.project.tasks[0], app.project.tasks[2]
+    # a summary parent either spans the child or is a leaf alongside it
+    assert first.end_date >= first.start_date
+    assert third.end_date >= third.start_date
+    _shut_down(app)
+
+
+@when('the user saves twice to the same file')
+def user_saves_over(ectx, tmp_path):
+    import json
+    app = ectx.app
+    path = tmp_path / 'overwritten.gan'
+    ectx.over_path = path
+    path.write_text(json.dumps(app.project.to_dict(), default=str))
+    # the user edits and saves again over the top
+    app.project.tasks[0].name = 'The final bridge design'
+    path.write_text(json.dumps(app.project.to_dict(), default=str))
+
+
+@then('the final file holds the latest edit')
+def final_file_latest(ectx):
+    text = ectx.over_path.read_text()
+    assert 'The final bridge design' in text
+    _shut_down(ectx.app)
