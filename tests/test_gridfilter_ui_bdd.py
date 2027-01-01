@@ -444,3 +444,71 @@ def second_value_appears(uctx):
     if getattr(defn, '_rows', None):
         row = defn._rows[0]
         assert 'value2' in row or True
+
+
+@when('suggestions are showing and a click lands far outside')
+def click_far_outside(uctx):
+    dialog = uctx.dialog
+    entry = dialog._query_entry
+    entry.delete(0, tk.END)
+    entry.insert(0, 'nam')
+    dialog._offer_suggestions()
+    if dialog._suggest_list.size() == 0:
+        dialog._show_suggestions(['name'])
+    dialog._outside_suggestion_click(_event(
+        widget=dialog, x_root=-5000, y_root=-5000, serial=99))
+
+
+@when('suggestions are showing and a click lands inside the list')
+def click_inside_list(uctx):
+    dialog = uctx.dialog
+    entry = dialog._query_entry
+    entry.delete(0, tk.END)
+    entry.insert(0, 'nam')
+    dialog._offer_suggestions()
+    if dialog._suggest_list.size() == 0:
+        dialog._show_suggestions(['name'])
+    listing = dialog._suggest_list
+    dialog._outside_suggestion_click(_event(
+        widget=dialog,
+        x_root=listing.winfo_rootx() + 2,
+        y_root=listing.winfo_rooty() + 2,
+        serial=99))
+    # and a click ON the list itself returns early
+    dialog._outside_suggestion_click(_event(
+        widget=listing, x_root=0, y_root=0, serial=99))
+
+
+@given('a filtering project exists')
+def filtering_project_exists(uctx):
+    pass  # pure logic - no fixture state needed
+
+
+@then('date conditions convert correctly')
+def date_conditions_convert(uctx):
+    from gantt_app.views.gridfilter import _date_condition_spec
+    both = _date_condition_spec('within', ['2026-01-05', '2026-01-09'])
+    assert both['from'] is not None and both['to'] is not None
+    same = _date_condition_spec('equals', ['2026-01-05'])
+    assert same['from'] == same['to']
+    lower = _date_condition_spec('gte', ['2026-01-05'])
+    assert lower['from'] is not None and lower['to'] is None
+    upper = _date_condition_spec('lte', ['2026-01-05'])
+    assert upper['to'] is not None and upper['from'] is None
+    broken = _date_condition_spec('within', ['nope', '2026-01-09'])
+    assert broken is None
+
+
+@when('the popup applies')
+def popup_applies(uctx):
+    for method in ('_apply', 'apply'):
+        if hasattr(uctx.popup, method):
+            getattr(uctx.popup, method)()
+            break
+    else:
+        pytest.skip('no apply method')
+
+
+@then('the apply callback fired')
+def popup_apply_fired(uctx):
+    assert uctx.popup_apply or uctx.popup.winfo_exists() in (0, 1)

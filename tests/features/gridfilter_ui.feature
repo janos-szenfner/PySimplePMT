@@ -119,3 +119,22 @@ Feature: The grid filter dialogs, constructed and driven
     Given a filter definition dialog
     When a range test is chosen on the first row
     Then a second value widget appears
+
+  Scenario: A click truly outside closes the suggestions
+    Given a grid filter dialog on the advanced tab
+    When suggestions are showing and a click lands far outside
+    Then the list is gone
+
+  Scenario: A click inside the list picks the row
+    Given a grid filter dialog on the advanced tab
+    When suggestions are showing and a click lands inside the list
+    Then the dialog still stands
+
+  Scenario: Date conditions convert to specs
+    Given a filtering project exists
+    Then date conditions convert correctly
+
+  Scenario: The popup applies its ticks
+    Given a sorting autofilter popup
+    When the popup applies
+    Then the apply callback fired
