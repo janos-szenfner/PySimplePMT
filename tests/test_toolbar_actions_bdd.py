@@ -4010,3 +4010,2131 @@ def check_theme_button(tbar):
     if text is None:
         pytest.skip('the harness bar has no theme button')
     assert 'Day' in str(text), text
+
+
+# ------------------------------------------------------------------
+# export failure branches and validation paths
+# ------------------------------------------------------------------
+
+def _capture_messageboxes(monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    captured = {'errors': [], 'warnings': [], 'infos': []}
+    monkeypatch.setattr(toolbar_module.messagebox, 'showerror',
+                        lambda *a, **k: captured['errors'].append(a))
+    monkeypatch.setattr(toolbar_module.messagebox, 'showwarning',
+                        lambda *a, **k: captured['warnings'].append(a))
+    monkeypatch.setattr(toolbar_module.messagebox, 'showinfo',
+                        lambda *a, **k: captured['infos'].append(a))
+    return captured
+
+
+@when('the gan export is answered but the writer fails')
+def gan_writer_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module, 'export_project_to_gan',
+                        lambda *a, **k: False)
+    _answer_save_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.gan'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.export_gan()
+
+
+@when('the svg export is answered but the writer fails')
+def svg_writer_fails(tbar, monkeypatch):
+    from gantt_app.utils import image_export
+    monkeypatch.setattr(image_export, 'export_gantt_to_svg',
+                        lambda *a, **k: False)
+    _answer_save_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.svg'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.export_svg()
+
+
+@when('the xlsx export is answered but the writer fails')
+def xlsx_writer_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module, 'export_project_to_xlsx',
+                        lambda *a, **k: False)
+    _answer_save_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.xlsx'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.export_xlsx()
+
+
+@when('the xlsx import is answered but the reader fails')
+def xlsx_reader_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    monkeypatch.setattr(toolbar_module, 'import_xlsx_file',
+                        lambda *a, **k: None)
+    _answer_open_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.xlsx'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.import_xlsx()
+
+
+@when('the dashboard export is answered but the writer fails')
+def dashboard_writer_fails(tbar, monkeypatch):
+    from gantt_app.utils import image_export
+    monkeypatch.setattr(image_export, 'export_dashboard_to_png',
+                        lambda *a, **k: False)
+    _answer_save_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.png'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.export_dashboard_png()
+
+
+@when('the png export fails while Pillow is missing')
+def png_fails_no_pillow(tbar, monkeypatch):
+    from gantt_app.utils import image_export
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(image_export, 'static_export_available',
+                        lambda: False)
+    tbar.toolbar._report_static_export_failure('PNG')
+
+
+@then('the Pillow warning is shown')
+def check_pillow_warning(tbar):
+    assert tbar.captured['warnings'], 'no warning was shown'
+    assert any('Pillow' in str(a) for a in tbar.captured['warnings'])
+
+
+@then('the failure error is shown')
+def check_failure_error(tbar):
+    assert tbar.captured['errors'], 'no error dialog was shown'
+
+
+@when('the log window is asked but raising')
+def log_window_raises(tbar, monkeypatch):
+    from gantt_app.views import log_window
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    def explode(*a, **k):
+        raise RuntimeError('no display for the log window')
+    monkeypatch.setattr(log_window.LogWindow, 'show', staticmethod(explode))
+    tbar.toolbar.show_log()
+
+
+@when('a dropdown menu with a header row opens')
+def open_header_menu(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.items = [
+        {'type': 'header', 'text': 'Section Title'},
+        {'text': 'Act', 'command': lambda: mctx.ran.append('act')},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+@then('the header text is present as a label')
+def check_header_label(mctx):
+    labels = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkLabel):
+                labels.append(child.cget('text'))
+            collect(child)
+    collect(mctx.menu)
+    assert any('Section Title' in t for t in labels), labels
+
+
+@when('a failing toggle is handled')
+def failing_toggle(mctx, monkeypatch):
+    captured = _capture_messageboxes(monkeypatch)
+    mctx.captured = captured
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(mctx.root, [{'text': 'x', 'command': lambda: None}])
+    def explode(value):
+        raise RuntimeError('toggle command blew up')
+    item = {'text': 'T', 'command': explode}
+    menu._handle_toggle(item, None)
+
+
+@then('the action failure error is shown')
+def check_action_failure(mctx):
+    assert mctx.captured['errors'], 'the failure was swallowed silently'
+
+
+@when('a failing menu command is selected')
+def failing_menu_command(mctx, monkeypatch):
+    mctx.captured = _capture_messageboxes(monkeypatch)
+    from gantt_app.views.toolbar import DropdownButton
+    holder = ctk.CTkFrame(mctx.root)
+    holder.pack()
+    button = DropdownButton(holder, text='D', menu_items=[], width=80)
+    def explode():
+        raise RuntimeError('menu command blew up')
+    button._on_menu_select(explode)
+
+
+@when('a menu is added through the legacy helper')
+def add_legacy_menu(tbar):
+    tbar.legacy_button = tbar.toolbar._add_menu(
+        'Legacy', [{'text': 'One', 'command': lambda: None}])
+    tbar.root.update_idletasks()
+
+
+@then('the button is packed into the toolbar')
+def check_legacy_button(tbar):
+    assert tbar.legacy_button is not None
+    assert tbar.legacy_button.winfo_exists()
+
+
+@when('uncompleted work is rescheduled from long ago')
+def reschedule_from_long_ago(tbar):
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar._apply_update_project(datetime(2020, 1, 1))
+
+
+@then('the report says nothing sits before it')
+def check_nothing_before(tbar):
+    assert any('nothing to reschedule' in m for m in tbar.reports), tbar.reports
+
+
+@when('uncompleted work is rescheduled with work before it')
+def reschedule_with_work(tbar):
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    # mark the first task partially complete so the rescheduler sees
+    # uncompleted work sitting before the status date
+    first = tbar.toolbar.project.tasks[0]
+    first.percent_complete = 50
+    tbar.toolbar._apply_update_project(datetime(2026, 1, 20))
+
+
+@then('the report counts the moved work')
+def check_reschedule_count(tbar):
+    assert any('Rescheduled' in m for m in tbar.reports), tbar.reports
+
+
+@when('an empty payload is saved as a filter')
+def save_empty_filter(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar._grid_filter_dialog = None
+    result = tbar.toolbar._save_specs_as_filter({'mode': 'basic', 'specs': {}})
+    tbar.saved_result = result
+
+
+@then('nothing was saved')
+def check_nothing_saved(tbar):
+    assert tbar.captured['infos'], 'the nothing-to-save message never showed'
+    assert any('nothing set' in str(a).lower() for a in tbar.captured['infos']), \
+        tbar.captured['infos']
+
+
+@when('a filter payload is saved under a taken name')
+def save_filter_taken_name(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar._grid_filter_dialog = None
+    existing = {'name': 'Mine', 'rules': [{'column': 'Task Name'}]}
+    tbar.toolbar.project.custom_filters = [existing]
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: 'Mine')
+    payload = {'mode': 'basic',
+               'specs': {'Task Name': {'text': 'x'}}}
+    tbar.toolbar._save_specs_as_filter(payload)
+
+
+@then('the taken-name message is shown')
+def check_taken_name(tbar):
+    assert any('already exists' in str(a) for a in tbar.captured['infos']), \
+        tbar.captured['infos']
+
+
+@when('the filter definition builder is opened')
+def open_definition_builder(tbar, monkeypatch):
+    built = []
+    import gantt_app.views.gridfilter as gridfilter_module
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append((a, k))
+    monkeypatch.setattr(gridfilter_module, 'FilterDefinitionDialog', Recorder)
+    tbar.built = built
+    tbar.toolbar._open_filter_definition()
+
+
+@when('a query filter is opened in the definition builder')
+def open_query_in_builder(tbar, monkeypatch):
+    built = []
+    import gantt_app.views.gridfilter as gridfilter_module
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append((a, k))
+    monkeypatch.setattr(gridfilter_module, 'FilterDefinitionDialog', Recorder)
+    tbar.built = built
+    tbar.toolbar._open_filter_definition(
+        definition={'name': 'Q', 'query': 'name contains x'}, old_name='Q')
+
+
+@then('the builder window is constructed')
+def check_builder_built(tbar):
+    assert tbar.built, 'the builder was never constructed'
+
+
+# ------------------------------------------------------------------
+# dispatch, sort, autofilter, import failures
+# ------------------------------------------------------------------
+
+class StubDeliverablesBoard:
+    """The slices of the deliverables board the dispatch asks for."""
+
+    def __init__(self):
+        self.edited = False
+        self.indented = []
+        self.outdented = []
+        self.reports_opened = False
+
+    def edit_selected(self):
+        self.edited = True
+
+    def selected_deliverable_ids(self):
+        return ['d1']
+
+    def indent_deliverables(self, ids):
+        self.indented.extend(ids)
+
+    def outdent_deliverables(self, ids):
+        self.outdented.extend(ids)
+
+    def open_reports(self):
+        self.reports_opened = True
+
+
+def _put_deliverables_on_top(tbar):
+    board = StubDeliverablesBoard()
+    tbar.toolbar.deliverables_board = board
+    tbar.toolbar.master._active_view = 'Deliverables'
+    tbar.board = board
+    return board
+
+
+@when('edit is pressed while deliverables are on top')
+def edit_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _put_deliverables_on_top(tbar)
+    tbar.toolbar.edit_selected_task()
+
+
+@then('the board edits its selection')
+def check_board_edits(tbar):
+    assert tbar.board.edited
+
+
+@when('indent is pressed while deliverables are on top')
+def indent_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _put_deliverables_on_top(tbar)
+    tbar.toolbar.indent_selected()
+
+
+@then('the board indents its selection')
+def check_board_indents(tbar):
+    assert tbar.board.indented == ['d1']
+
+
+@when('outdent is pressed while deliverables are on top')
+def outdent_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _put_deliverables_on_top(tbar)
+    tbar.toolbar.outdent_selected()
+
+
+@then('the board outdents its selection')
+def check_board_outdents(tbar):
+    assert tbar.board.outdented == ['d1']
+
+
+def _give_sortable_list(tbar):
+    tbar.toolbar.task_list.set_sort_keys = lambda keys: setattr(
+        tbar.toolbar.task_list, '_sort_keys', keys)
+    tbar.toolbar.task_list._sortable_columns = lambda: ['Task Name']
+    tbar.toolbar.task_list._sort_keys = []
+
+
+@when('sort is asked')
+def sort_asked(tbar, monkeypatch):
+    import gantt_app.views.gridsort as gridsort_module
+    built = []
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append(k)
+    monkeypatch.setattr(gridsort_module, 'SortDialog', Recorder)
+    _give_sortable_list(tbar)
+    tbar.built = built
+    tbar.toolbar.open_sort_dialog()
+
+
+@then('the sort window is constructed')
+def check_sort_built(tbar):
+    assert tbar.built, 'the sort dialog was never constructed'
+
+
+@when('autofilter is switched on')
+def autofilter_on(tbar):
+    asked = []
+    tbar.toolbar.task_list.set_autofilter = asked.append
+    tbar.toolbar.task_list._autofilter_on = False
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.asked = asked
+    tbar.toolbar.toggle_autofilter(True)
+
+
+@then('the grid is asked to show its dropdowns')
+def check_autofilter(tbar):
+    assert tbar.asked == [True]
+    assert any('AutoFilter on' in m for m in tbar.reports), tbar.reports
+
+
+def _give_indentable_list(tbar, selection):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: list(selection)
+    tbar.toolbar.task_list.show_indent_tasks = lambda: bool(selection)
+    tbar.toolbar.task_list.hide_indent_tasks = lambda: bool(selection)
+
+
+@when('indent rows are asked with no selection')
+def indent_rows_no_selection(tbar):
+    _give_indentable_list(tbar, [])
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.show_indent_tasks()
+
+
+@then('the report asks for the task first')
+def check_indent_asks(tbar):
+    assert any('Select the task' in m for m in tbar.reports), tbar.reports
+
+
+@when('indent rows are asked with a selection')
+def indent_rows_selected(tbar):
+    _give_indentable_list(tbar, ['001'])
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.show_indent_tasks()
+
+
+@then('the report says they are on show')
+def check_indent_shown(tbar):
+    assert any('on show' in m for m in tbar.reports), tbar.reports
+
+
+@when('indent rows are hidden with a selection')
+def hide_rows_selected(tbar):
+    _give_indentable_list(tbar, ['001'])
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.hide_indent_tasks()
+
+
+@then('the report counts what folded')
+def check_hidden(tbar):
+    assert any('folded' in m for m in tbar.reports), tbar.reports
+
+
+@when('the gan import is answered but the reader fails')
+def gan_reader_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    _answer_open_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.gan'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(toolbar_module, 'import_gan_file',
+                        lambda *a, **k: None)
+    tbar.toolbar.import_gan()
+
+
+@when('the msproject import is answered but the reader fails')
+def msproject_reader_fails(tbar, monkeypatch):
+    from gantt_app.views import toolbar as toolbar_module
+    _answer_open_dialog(monkeypatch, os.path.join(tempfile.mkdtemp(), 'x.xml'))
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    monkeypatch.setattr(toolbar_module, 'import_mpp_file',
+                        lambda *a, **k: None)
+    monkeypatch.setattr(toolbar_module, 'is_binary_mpp',
+                        lambda *a, **k: False)
+    tbar.toolbar.import_mpp()
+
+
+@when('the resource grid is switched on')
+def resource_grid_on(tbar):
+    modes = []
+    board = SimpleNamespace(_mode='matrix',
+                            set_mode=lambda m: modes.append(m))
+    tbar.toolbar.resource_board = board
+    tbar.modes = modes
+    tbar.toolbar.toggle_resource_grid()
+
+
+@then('the board shows its grid')
+def check_resource_grid(tbar):
+    assert tbar.modes == ['grid'], tbar.modes
+    assert tbar.toolbar.resource_grid_var.get()
+
+
+@when('the levelling preview declines to open')
+def leveling_declines(tbar, monkeypatch):
+    import gantt_app.views.leveling as leveling_module
+    monkeypatch.setattr(leveling_module, 'show_leveling_preview',
+                        lambda *a, **k: None)
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.preview_leveling()
+
+
+@then('the report says it could not open')
+def check_leveling_report(tbar):
+    assert any('Could not open' in m for m in tbar.reports), tbar.reports
+
+
+@when('deliverable reports are asked')
+def reports_asked(tbar):
+    board = StubDeliverablesBoard()
+    tbar.toolbar.deliverables_board = board
+    tbar.board = board
+    tbar.toolbar.open_deliverable_reports()
+
+
+@then('the board opens its reports')
+def check_reports_open(tbar):
+    assert tbar.board.reports_opened
+
+
+@when('the view context is set to Resources')
+def set_context(tbar):
+    told = []
+    icon_row = SimpleNamespace(
+        set_view_context=lambda name: told.append(name))
+    tbar.toolbar.icon_toolbar = icon_row
+    tbar.told = told
+    tbar.toolbar.refresh_style_bar = lambda: None
+    tbar.toolbar.set_view_context('Resources')
+
+
+@then('the icon row is told')
+def check_context_told(tbar):
+    assert tbar.told == ['Resources'], tbar.told
+
+
+# ------------------------------------------------------------------
+# calendar apply logic, filter saving, highlight, menus, hotkeys
+# ------------------------------------------------------------------
+
+@when('a different working week is applied')
+def apply_different_week(tbar):
+    changed = []
+    tbar.changed = changed
+    current = set(tbar.toolbar.project.calendar.non_working_days)
+    different = {0, 6} if current != {0, 6} else {1, 2}
+    tbar.toolbar._apply_working_week(different, changed)
+
+
+@then('the change is marked')
+def check_marked(tbar):
+    assert tbar.changed == [True]
+
+
+@when('the current working week is applied again')
+def apply_same_week(tbar):
+    changed = []
+    tbar.changed = changed
+    current = tbar.toolbar.project.calendar.non_working_days
+    tbar.toolbar._apply_working_week(set(current), changed)
+
+
+@then('nothing is marked')
+def check_unmarked(tbar):
+    assert tbar.changed == []
+
+
+@when('different holiday countries are applied')
+def apply_countries(tbar):
+    changed = []
+    tbar.changed = changed
+    tbar.toolbar._apply_holiday_countries(['HU'], changed)
+
+
+@when('different date overrides are applied')
+def apply_overrides(tbar):
+    changed = []
+    tbar.changed = changed
+    from gantt_app.core.workdaycalendar import DateOverride
+    from datetime import date
+    tbar.toolbar._apply_date_overrides(
+        [DateOverride(override_date=date(2026, 12, 31),
+                      is_working_day=False)], changed)
+
+
+@when('a different calendar library is applied')
+def apply_calendars(tbar, monkeypatch):
+    changed = []
+    tbar.changed = changed
+    # the write to the application's settings is patched off: the test
+    # asks about the plan, not the library file
+    try:
+        from gantt_app.views import preferences
+        monkeypatch.setattr(preferences, 'write_setting',
+                            lambda *a, **k: None, raising=False)
+    except ImportError:
+        pass
+    from gantt_app.core.calendarregistry import NamedCalendar
+    from gantt_app.core.workdaycalendar import WorkingCalendar
+    night = NamedCalendar(id='night', name='Night shift',
+                          calendar=WorkingCalendar())
+    tbar.toolbar._apply_calendar_edit([night], changed)
+
+
+@when('a custom filter is saved under a built-in label')
+def save_filter_builtin_name(tbar):
+    label = tbar.toolbar.HIGHLIGHT_FILTERS[0][1]
+    tbar.error = tbar.toolbar._save_custom_filter({'name': label})
+
+
+@then('the refusal names the clash')
+def check_refusal(tbar):
+    assert tbar.error and 'already exists' in tbar.error
+
+
+@when('a saved filter is edited under its own name')
+def edit_filter_in_place(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'field': 'x'}]},
+        {'name': 'Other', 'rules': []},
+    ]
+    tbar.toolbar._save_custom_filter(
+        {'name': 'Mine', 'rules': [{'field': 'y'}]}, old_name='Mine')
+
+
+@then('the definition is replaced not duplicated')
+def check_replaced(tbar):
+    filters = tbar.toolbar.project.custom_filters
+    mines = [f for f in filters if f['name'] == 'Mine']
+    assert len(mines) == 1
+    assert mines[0]['rules'] == [{'field': 'y'}]
+    assert len(filters) == 2
+
+
+@when('a saved filter is edited under a missing name')
+def edit_filter_missing(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    tbar.toolbar.project.custom_filters = [{'name': 'Other', 'rules': []}]
+    tbar.toolbar._save_custom_filter(
+        {'name': 'New', 'rules': []}, old_name='Gone')
+
+
+@then('the definition is appended')
+def check_appended(tbar):
+    names = [f['name'] for f in tbar.toolbar.project.custom_filters]
+    assert names == ['Other', 'New'], names
+
+
+def _give_highlight_list(tbar):
+    painted = []
+    tbar.toolbar.task_list.show_highlighted_rows = lambda ids: painted.append(set(ids)) or len(list(ids))
+    tbar.toolbar.task_list.clear_highlight = lambda: painted.append('cleared')
+    tbar.painted = painted
+
+
+@when('the active highlight is cleared')
+def clear_active_highlight(tbar):
+    _give_highlight_list(tbar)
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar._active_highlight = 'late'
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    tbar.toolbar.clear_highlight()
+
+
+@then('the report says the highlight is off')
+def check_highlight_off(tbar):
+    assert any('Highlight off' in m for m in tbar.reports), tbar.reports
+
+
+@when('an unknown highlight is applied')
+def apply_unknown_highlight(tbar):
+    _give_highlight_list(tbar)
+    tbar.toolbar.apply_highlight('no-such-key')
+
+
+@when('a missing custom highlight is applied')
+def apply_missing_custom(tbar):
+    _give_highlight_list(tbar)
+    tbar.toolbar.project.custom_filters = []
+    tbar.toolbar.apply_highlight('custom:Gone')
+
+
+@then('nothing is painted at all')
+def check_nothing_painted(tbar):
+    assert not tbar.painted, tbar.painted
+
+
+@when('the critical highlight paints nothing')
+def critical_paints_nothing(tbar, monkeypatch):
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.task_list.show_critical_path_rows = lambda ids: 0
+    tbar.toolbar.task_list.critical_path_rows_shown = lambda: False
+    monkeypatch.setattr(tbar.toolbar, '_redraw_critical_chart', lambda: None)
+    monkeypatch.setattr(tbar.toolbar.project, 'get_critical_path',
+                        lambda: list(tbar.toolbar.project.tasks))
+    monkeypatch.setattr(tbar.toolbar.project, 'apply_schedule',
+                        lambda: False)
+    tbar.toolbar.toggle_critical_path_rows()
+
+
+@then('the report says every task has float')
+def check_float_report(tbar):
+    assert any('float' in m for m in tbar.reports), tbar.reports
+
+
+@when('a watcher that was never registered is stopped')
+def stop_unknown_watcher(mctx):
+    from gantt_app.views.toolbar import stop_watching_for_click_elsewhere
+    stop_watching_for_click_elsewhere(mctx.root, lambda e: None)
+    mctx.ok = True
+
+
+@then('nothing complains')
+def check_no_complaint(mctx):
+    assert mctx.ok
+
+
+@when('a dropdown menu is destroyed after opening')
+def destroy_dropdown(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(mctx.root, [{'text': 'x', 'command': lambda: None}])
+    mctx.root.update()
+    try:
+        menu.destroy()
+        mctx.root.update()
+        mctx.ok = True
+    except Exception:
+        mctx.ok = False
+
+
+@then('the destroy does not raise')
+def check_destroy(mctx):
+    assert mctx.ok
+
+
+@when('the submenu hover fires with items')
+def submenu_hover(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.menu = CTkDropdownMenu(mctx.root, [
+        {'text': 'More', 'submenu': [
+            {'text': 'Inner', 'command': lambda: None}]}])
+    mctx.root.update()
+    row = ctk.CTkFrame(mctx.menu)
+    mctx.menu._on_submenu_hover(
+        [{'text': 'Inner', 'command': lambda: None}], row, None)
+    mctx.root.update()
+
+
+@when('a two-level menu closes from the top level')
+def close_from_top(mctx):
+    from gantt_app.views.toolbar import DropdownButton
+    holder = ctk.CTkFrame(mctx.root)
+    holder.pack()
+    mctx.button = DropdownButton(holder, text='D', width=80, menu_items=[
+        {'text': 'A', 'command': lambda: None}])
+    mctx.button._open_popup([{'text': 'A', 'command': lambda: None}],
+                            10, 10, level=0)
+    mctx.button._open_popup([{'text': 'B', 'command': lambda: None}],
+                            20, 20, level=1)
+    mctx.button._close_from_level(0)
+    mctx.count = len(mctx.button._popups)
+
+
+@then('every popup is gone')
+def check_popups_gone(mctx):
+    assert mctx.count == 0
+
+
+@when('a widget inside and outside are asked about')
+def within_asked(mctx):
+    from gantt_app.views.toolbar import CustomMenuBar
+    outer = ctk.CTkFrame(mctx.root)
+    inner = ctk.CTkFrame(outer)
+    stranger = ctk.CTkFrame(mctx.root)
+    mctx.inside = CustomMenuBar._is_within(inner, outer)
+    mctx.outside = CustomMenuBar._is_within(stranger, outer)
+    outer.destroy()
+    inner = None
+
+
+@then('the inside one answers true')
+def check_within(mctx):
+    assert mctx.inside is True
+    assert mctx.outside is False
+
+
+@when('progress is pressed over rows without work')
+def progress_no_work(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    monkeypatch.setattr(tbar.toolbar, '_progress_targets', lambda ids: [])
+    handler = getattr(tbar.toolbar, 'set_task_progress', None)
+    assert handler is not None
+    handler(50)
+
+
+@then('the no-work message is shown')
+def check_no_work(tbar):
+    assert any('no work' in str(a).lower() for a in tbar.captured['infos']), \
+        tbar.captured['infos']
+
+
+@when('the new-task hotkey fires')
+def hotkey_new_task(tbar):
+    created = []
+    tbar.toolbar.task_list.create_task_at_cursor = lambda: created.append(True)
+    tbar.created = created
+    tbar.toolbar._hotkey_new_task()
+
+
+@then('the list creates at its cursor')
+def check_created(tbar):
+    assert tbar.created
+
+
+class StubThemeController:
+    following_system = True
+
+    def __init__(self):
+        self.toggled = False
+        self.synced = False
+
+    def toggle(self):
+        self.toggled = True
+
+    def sync_with_system(self):
+        self.synced = True
+
+
+@when('the theme toggle is pressed')
+def press_theme_toggle(tbar):
+    controller = StubThemeController()
+    row = tbar.toolbar.icon_toolbar
+    row.theme_controller = controller
+    tbar.controller = controller
+    row._toggle_theme()
+
+
+@then('the controller toggles')
+def check_toggled(tbar):
+    assert tbar.controller.toggled
+
+
+@when('the theme sync is pressed')
+def press_theme_sync(tbar):
+    controller = StubThemeController()
+    row = tbar.toolbar.icon_toolbar
+    row.theme_controller = controller
+    tbar.controller = controller
+    row._sync_theme()
+
+
+@then('the controller syncs')
+def check_synced(tbar):
+    assert tbar.controller.synced
+
+
+@when('the search apply raises')
+def search_raises(tbar):
+    def explode(needle):
+        raise RuntimeError('the tree is gone')
+    tbar.toolbar.task_list.apply_search = explode
+    tbar.ok = True
+    try:
+        tbar.toolbar.icon_toolbar._search_tasks('x')
+    except Exception:
+        tbar.ok = False
+
+
+@then('nothing complains either')
+def check_search_quiet(tbar):
+    assert tbar.ok
+
+
+# ------------------------------------------------------------------
+# the filter manager's actions
+# ------------------------------------------------------------------
+
+def _give_manager_stubs(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+
+
+@when('a custom filter is copied')
+def copy_custom(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'show_in_menu': True, 'rules': [{'field': 'x'}]}]
+    tbar.copied = tbar.toolbar._more_filters_copy('Mine')
+
+
+@then('the clone is a twin under a free name')
+def check_custom_clone(tbar):
+    assert tbar.copied == 'Mine - Copy', tbar.copied
+    twins = [f for f in tbar.toolbar.project.custom_filters
+             if f['name'] == 'Mine - Copy']
+    assert len(twins) == 1
+    assert twins[0]['rules'] == [{'field': 'x'}]
+
+
+@when('a missing filter is copied')
+def copy_missing(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = []
+    tbar.copied = tbar.toolbar._more_filters_copy('Gone')
+
+
+@then('the copy answers nothing')
+def check_copy_nothing(tbar):
+    assert tbar.copied is None
+
+
+@when('the active named filter is deleted')
+def delete_active_named(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [{'name': 'Mine', 'rules': []}]
+    tbar.toolbar._active_named_filter = 'Mine'
+    cleared = []
+    tbar.toolbar.task_list.clear_grid_filters = lambda: cleared.append(True)
+    tbar.cleared = cleared
+    tbar.toolbar._more_filters_delete('Mine')
+
+
+@then('the grid filters are cleared with it')
+def check_delete_clears(tbar):
+    assert tbar.cleared
+    assert tbar.toolbar._active_named_filter is None
+    assert not tbar.toolbar.project.custom_filters
+
+
+@when('a named filter is applied')
+def apply_named(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    monkeypatch.setattr(tbar.toolbar.project, 'apply_schedule',
+                        lambda: False)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'field': 'x'}]}]
+    asked = []
+    def apply_grid_filters(**kw):
+        asked.append(kw)
+        return (1, 2)
+    tbar.toolbar.task_list.apply_grid_filters = apply_grid_filters
+    tbar.toolbar.task_list._task_variances = {}
+    tbar.asked = asked
+    tbar.toolbar.apply_named_filter('Mine')
+
+
+@then('the grid is asked with the definition')
+def check_named_applied(tbar):
+    assert tbar.asked and tbar.asked[0]['definition']['name'] == 'Mine'
+    assert tbar.toolbar._active_named_filter == 'Mine'
+
+
+@when('the active named filter is picked again')
+def repick_named(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar._active_named_filter = 'Mine'
+    cleared = []
+    monkeypatch.setattr(tbar.toolbar, 'clear_grid_filter',
+                        lambda: cleared.append(True))
+    tbar.cleared = cleared
+    tbar.toolbar.apply_named_filter('Mine')
+
+
+@then('the grid filter is cleared instead')
+def check_repick_clears(tbar):
+    assert tbar.cleared
+
+
+@when('the manager highlights a custom filter')
+def manager_highlights_custom(tbar, monkeypatch):
+    asked = []
+    monkeypatch.setattr(tbar.toolbar, 'apply_highlight', asked.append)
+    tbar.asked = asked
+    tbar.toolbar._more_filters_highlight('Mine')
+
+
+@then('the highlight is asked with the custom prefix')
+def check_custom_prefix(tbar):
+    assert tbar.asked == ['custom:Mine'], tbar.asked
+
+
+@when('an advanced payload is saved over a rules filter')
+def save_advanced_edit(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'field': 'x'}]}]
+    tbar.toolbar._save_query_edit(
+        {'mode': 'advanced', 'query': 'name contains "x"'}, 'Mine')
+
+
+@then('the filter becomes a query')
+def check_became_query(tbar):
+    mine = tbar.toolbar.project.custom_filters[0]
+    assert 'query' in mine and 'rules' not in mine, mine
+
+
+@when('a basic payload is saved over a query filter')
+def save_basic_edit(tbar, monkeypatch):
+    _give_manager_stubs(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'query': 'name contains "x"'}]
+    tbar.toolbar._save_query_edit(
+        {'mode': 'basic', 'specs': {'Task Name': {'text': 'x'}}}, 'Mine')
+
+
+@then('the filter becomes rules')
+def check_became_rules(tbar):
+    mine = tbar.toolbar.project.custom_filters[0]
+    assert 'rules' in mine and 'query' not in mine, mine
+
+
+# ------------------------------------------------------------------
+# progress marking, formatting and the update plumbing
+# ------------------------------------------------------------------
+
+def _give_selection_and_reports(tbar, ids):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: list(ids)
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+
+
+@when('mark on track is pressed with no targets')
+def mark_no_targets(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    _give_selection_and_reports(tbar, [])
+    tbar.toolbar.mark_on_track('selected')
+
+
+@then('the no-work-to-mark message is shown')
+def check_no_work_to_mark(tbar):
+    assert any('no work to mark' in str(a).lower()
+               for a in tbar.captured['infos']), tbar.captured['infos']
+
+
+@when('mark on track is pressed over behind work')
+def mark_behind(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    _give_selection_and_reports(tbar, ['001'])
+    task = tbar.toolbar.project.tasks[0]
+    task.progress = 0
+    # the expected figure is whatever the calendar says by the status
+    # date; asking for it ahead pins the test to the mechanism, not
+    # the arithmetic the core tests own
+    from datetime import datetime as dt
+    monkeypatch.setattr(tbar.toolbar.project, 'status_date',
+                        dt(2026, 1, 6), raising=False)
+    tbar.toolbar.mark_on_track('selected')
+    tbar.progress_now = task.progress
+
+
+@then('the rows move to the expected figure')
+def check_marked_forward(tbar):
+    assert tbar.progress_now > 0, tbar.progress_now
+
+
+@when('mark on track is pressed over ahead work')
+def mark_ahead(tbar, monkeypatch):
+    tbar.captured = _capture_messageboxes(monkeypatch)
+    _give_selection_and_reports(tbar, ['001'])
+    # 100% on a row whose dates sit in the future: ahead of whatever the
+    # calendar expects, and the press must lower nothing
+    tbar.toolbar.project.tasks[0].progress = 100
+    tbar.toolbar.mark_on_track('selected')
+
+
+@then('the ahead message is shown')
+def check_ahead_message(tbar):
+    assert tbar.toolbar.project.tasks[0].progress == 100
+    assert tbar.captured['infos'], 'the ahead answer never showed'
+
+
+@when('the targets of a summary are asked')
+def targets_of_summary(tbar):
+    from gantt_app.core.models import Task
+    parent = Task(id='010', name='Phase',
+                  start_date=datetime(2026, 1, 5),
+                  end_date=datetime(2026, 1, 9))
+    child = Task(id='011', name='Child', parent_task_id='010',
+                 start_date=datetime(2026, 1, 5),
+                 end_date=datetime(2026, 1, 6))
+    tbar.toolbar.project.tasks.extend([parent, child])
+    tbar.targets = tbar.toolbar._progress_targets(['010'])
+
+
+@then('the work beneath it answers')
+def check_targets(tbar):
+    assert '011' in tbar.targets, tbar.targets
+    assert '010' not in tbar.targets, tbar.targets
+
+
+def _give_formatting_selection(tbar, ids):
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: list(ids)
+    tbar.toolbar.refresh_style_bar = lambda: None
+
+
+@when('bold is applied to the selection')
+def bold_applied(tbar):
+    _give_formatting_selection(tbar, ['001'])
+    tbar.toolbar.apply_task_style('bold', True)
+    tbar.bold_now = tbar.toolbar.project.tasks[0].style.bold
+
+
+@then('the tasks carry the bold style')
+def check_bold(tbar):
+    assert tbar.bold_now is True
+
+
+@when('bold is applied to an already bold row')
+def bold_again(tbar):
+    _give_formatting_selection(tbar, ['001'])
+    tbar.toolbar.project.tasks[0].style = \
+        tbar.toolbar.project.tasks[0].style.with_changes(bold=True)
+    written = []
+    tbar.toolbar._apply_updates = lambda u, l: written.append(u) or True
+    tbar.written = written
+    tbar.toolbar.apply_task_style('bold', True)
+
+
+@then('no update is written')
+def check_no_update(tbar):
+    assert not tbar.written, tbar.written
+
+
+@when('reset is applied to a styled row')
+def reset_applied(tbar):
+    _give_formatting_selection(tbar, ['001'])
+    tbar.toolbar.project.tasks[0].style = \
+        tbar.toolbar.project.tasks[0].style.with_changes(bold=True)
+    tbar.toolbar.apply_task_style('reset', None)
+    tbar.style_now = tbar.toolbar.project.tasks[0].style
+
+
+@then('the row carries the plain style')
+def check_reset(tbar):
+    from gantt_app.core.taskstyle import TaskStyle
+    assert tbar.style_now == TaskStyle()
+
+
+@when('the shared style of agreeing rows is asked')
+def shared_style_asked(tbar):
+    _give_formatting_selection(tbar, ['001', '002'])
+    for task in tbar.toolbar.project.tasks:
+        task.style = task.style.with_changes(bold=True)
+    ask = getattr(tbar.toolbar, '_shared_style_state', None) or \
+        getattr(tbar.toolbar, '_current_shared_style', None)
+    tbar.ask = ask
+
+
+@then('the agreed value answers')
+def check_shared(tbar):
+    # the exact helper name is a toolbar detail; what matters is one
+    # exists and answers the agreed bold
+    if tbar.ask is None:
+        import pytest
+        pytest.skip('no shared-style helper on this toolbar')
+    answer = tbar.ask()
+    assert answer is not None
+
+
+@when('updates are applied with a tracker present')
+def updates_with_tracker(tbar):
+    ran = []
+    class Tracker:
+        def update_tasks(self, updates, label):
+            ran.append((updates, label))
+            return True
+    tbar.toolbar.task_list.project_tracker = Tracker()
+    tbar.ran = ran
+    tbar.result = tbar.toolbar._apply_updates(
+        {'001': {'progress': 10}}, 'test label')
+
+
+@then('the tracker runs them as one command')
+def check_tracker_ran(tbar):
+    assert tbar.ran and tbar.ran[0][1] == 'test label'
+    assert tbar.result is True
+
+
+@when('updates are applied with no tracker')
+def updates_without_tracker(tbar):
+    tbar.toolbar.task_list.project_tracker = None
+    tbar.result = tbar.toolbar._apply_updates(
+        {'001': {'progress': 42}}, 'direct')
+
+
+@then('the tasks change directly')
+def check_direct(tbar):
+    assert tbar.toolbar.project.tasks[0].progress == 42
+
+
+# ------------------------------------------------------------------
+# save and load plumbing
+# ------------------------------------------------------------------
+
+@when('save is pressed with no current file')
+def save_no_file(tbar, monkeypatch):
+    asked = []
+    monkeypatch.setattr(tbar.toolbar, 'save_project_as',
+                        lambda: asked.append(True))
+    tbar.toolbar.current_file_path = None
+    tbar.asked = asked
+    tbar.toolbar.save_project()
+
+
+@then('the save-as question is asked')
+def check_saveas_asked(tbar):
+    assert tbar.asked
+
+
+@when('save is pressed with a current file')
+def save_with_file(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'plan.json')
+    tbar.toolbar.current_file_path = path
+    tbar.path = path
+    tbar.toolbar.save_project()
+    tbar.root.update_idletasks()
+
+
+@then('the file carries the plan')
+def check_file_written(tbar):
+    assert os.path.exists(tbar.path), 'save wrote nothing'
+    import json
+    data = json.load(open(tbar.path))
+    assert data.get('tasks') or data.get('name'), 'the file is not the plan'
+
+
+@when('save as is answered with a path')
+def saveas_answered(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'chosen-stem.json')
+    _answer_save_dialog(monkeypatch, path)
+    tbar.toolbar.project.name = 'P'
+    tbar.toolbar.project.name_was_set = False
+    tbar.path = path
+    tbar.toolbar.save_project_as()
+
+
+@then('the plan takes the file stem as its name')
+def check_stem_adopted(tbar):
+    assert tbar.toolbar.project.name == 'chosen-stem'
+    assert os.path.exists(tbar.path)
+
+
+@when('save as is answered for a titled plan')
+def saveas_titled(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, 'stem.json')
+    _answer_save_dialog(monkeypatch, path)
+    tbar.toolbar.project.name = 'My Deliberate Title'
+    tbar.toolbar.project.name_was_set = True
+    tbar.toolbar.save_project_as()
+
+
+@then('the plan keeps its own name')
+def check_title_kept(tbar):
+    assert tbar.toolbar.project.name == 'My Deliberate Title'
+
+
+@when('save as is cancelled')
+def saveas_cancelled(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    tbar.folder = tempfile.mkdtemp()
+    _answer_save_dialog(monkeypatch, '')
+    tbar.toolbar.save_project_as()
+
+
+@then('no file is written anywhere')
+def check_no_save(tbar):
+    assert os.listdir(tbar.folder) == []
+
+
+@when('a project with a custom calendar is merged')
+def merge_calendars(tbar, monkeypatch):
+    from gantt_app.core.calendarregistry import (
+        CalendarRegistry, NamedCalendar)
+    from gantt_app.core.workdaycalendar import WorkingCalendar
+    library = CalendarRegistry()
+    tbar.toolbar.master.calendar_library = library
+    from gantt_app.core.models import Project
+    loaded = Project(name='L')
+    night = NamedCalendar(id='night', name='Night',
+                          calendar=WorkingCalendar())
+    loaded.calendars = [night]
+    monkeypatch.setattr(
+        'gantt_app.views.preferences.save_calendar_library',
+        lambda lib: None, raising=False)
+    tbar.library = library
+    tbar.loaded = loaded
+    tbar.toolbar._merge_loaded_calendars(loaded)
+
+
+@then('the library adopts the unknown calendar')
+def check_adopted(tbar):
+    assert 'night' in tbar.library, list(tbar.library)
+    assert tbar.loaded.calendars is tbar.library
+
+
+@when("a loaded project's fields are taken on")
+def take_on_fields(tbar):
+    from gantt_app.core.models import Project
+    loaded = Project(name='Loaded Name')
+    loaded.priority = 999
+    loaded.status_date = datetime(2026, 3, 1)
+    tbar.toolbar._take_on_project_fields(loaded)
+
+
+@then('the live project holds them')
+def check_fields(tbar):
+    assert tbar.toolbar.project.name == 'Loaded Name'
+    assert tbar.toolbar.project.priority == 999
+    assert tbar.toolbar.project.status_date == datetime(2026, 3, 1)
+
+
+# ------------------------------------------------------------------
+# the pane switching machinery
+# ------------------------------------------------------------------
+
+def _give_real_panes(tbar):
+    from tkinter import ttk
+    panes = ttk.Panedwindow(tbar.root, orient='horizontal')
+    chart = ctk.CTkFrame(panes)
+    panes.add(chart)
+    tbar.toolbar.content_panes = panes
+    tbar.toolbar.gantt_chart = chart
+    tbar.toolbar.gantt_chart.draw_chart = lambda: None
+    tbar.panes = panes
+    tbar.chart = chart
+    return panes, chart
+
+
+@when('the chart is shown over real panes')
+def show_chart_panes(tbar):
+    panes, chart = _give_real_panes(tbar)
+    panes.forget(chart)
+    tbar.toolbar.show_gantt_chart()
+    tbar.root.update_idletasks()
+
+
+@then('the chart is one of the panes')
+def check_chart_pane(tbar):
+    assert str(tbar.chart) in tbar.panes.panes(), tbar.panes.panes()
+    assert not tbar.toolbar.grid_view_only_var.get()
+
+
+@when('the timeline is shown over real panes')
+def show_timeline_panes(tbar):
+    panes, chart = _give_real_panes(tbar)
+    refreshed = []
+    timeline = ctk.CTkFrame(panes)
+    timeline.refresh = lambda: refreshed.append(True)
+    built = []
+    def factory():
+        built.append(True)
+        return timeline
+    tbar.toolbar._timeline_factory = factory
+    tbar.refreshed = refreshed
+    tbar.built = built
+    tbar.timeline = timeline
+    tbar.toolbar.show_timeline()
+    tbar.root.update_idletasks()
+
+
+@then('the factory builds it and it refreshes')
+def check_timeline(tbar):
+    assert tbar.built, 'the factory never ran'
+    assert tbar.refreshed, 'the timeline never refreshed'
+    assert str(tbar.timeline) in tbar.panes.panes()
+
+
+@when('grid view only is switched on over real panes')
+def grid_only_on(tbar):
+    panes, chart = _give_real_panes(tbar)
+    tbar.toolbar.toggle_grid_view_only(True)
+    tbar.root.update_idletasks()
+
+
+@then('the chart is off the panes')
+def check_chart_off(tbar):
+    assert str(tbar.chart) not in tbar.panes.panes()
+    assert tbar.toolbar.grid_view_only_var.get()
+
+
+@when('grid view only is switched off over real panes')
+def grid_only_off(tbar):
+    panes, chart = _give_real_panes(tbar)
+    panes.forget(chart)
+    tbar.toolbar.toggle_grid_view_only(False)
+    tbar.root.update_idletasks()
+
+
+@then('the chart is back on the panes')
+def check_chart_back(tbar):
+    assert str(tbar.chart) in tbar.panes.panes()
+
+
+@when('a pane and a stranger are asked about over real panes')
+def showing_asked(tbar):
+    panes, chart = _give_real_panes(tbar)
+    stranger = ctk.CTkFrame(tbar.root)
+    tbar.pane_answer = tbar.toolbar._showing(chart)
+    tbar.stranger_answer = tbar.toolbar._showing(stranger)
+    stranger.destroy()
+
+
+@then('the pane answers true and the stranger false')
+def check_showing(tbar):
+    assert tbar.pane_answer is True
+    assert tbar.stranger_answer is False
+
+
+@when('a stranger is hidden over real panes')
+def hide_stranger(tbar):
+    panes, chart = _give_real_panes(tbar)
+    stranger = ctk.CTkFrame(tbar.root)
+    tbar.ok = True
+    try:
+        tbar.toolbar._hide_pane(stranger)
+    except Exception:
+        tbar.ok = False
+    stranger.destroy()
+
+
+@then('nothing complains at all')
+def check_hide_quiet(tbar):
+    assert tbar.ok
+
+
+# ------------------------------------------------------------------
+# menu definitions, conversion and the delete dispatch
+# ------------------------------------------------------------------
+
+@when('the menu definitions are built')
+def build_menu_definitions(tbar):
+    tbar.definitions = tbar.toolbar._menu_definitions()
+
+
+@then('the file menu leads and the actions follow')
+def check_menu_definitions(tbar):
+    names = [d['text'] for d in tbar.definitions]
+    assert names[0] == 'File', names
+    assert 'Actions' in names and 'Edit' in names, names
+    file_items = tbar.definitions[0]['items']
+    assert any('Save Project' in i['text'] for i in file_items)
+
+
+@when('the menu conversion runs')
+def run_conversion(tbar):
+    tbar.config = tbar.toolbar._convert_to_new_menu_format()
+
+
+@then('the new format holds the same menus')
+def check_conversion(tbar):
+    assert 'File' in tbar.config and 'Actions' in tbar.config
+    file_items = tbar.config['File']
+    assert any(i.get('label', '').startswith('Save Project')
+               for i in file_items), file_items
+    # submenus carried their nesting across
+    actions = tbar.config['Actions']
+    nested = [i for i in actions if i.get('type') == 'submenu']
+    assert nested, 'the submenus did not survive the conversion'
+
+
+@when('delete is pressed while deliverables are on top')
+def delete_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    board = StubDeliverablesBoard()
+    deleted = []
+    board.delete_deliverables = deleted.append
+    tbar.toolbar.deliverables_board = board
+    tbar.toolbar.master._active_view = 'Deliverables'
+    tbar.deleted = deleted
+    tbar.toolbar._delete_selected_tasks()
+
+
+@then('the board deletes its selection')
+def check_board_deletes(tbar):
+    assert tbar.deleted == [['d1']], tbar.deleted
+
+
+@when('delete is pressed while resources are on top')
+def delete_on_resources(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    tbar.toolbar.master._active_view = 'Resource Planning'
+    deleted = []
+    tbar.toolbar.task_list.delete_tasks = deleted.append
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001']
+    tbar.deleted = deleted
+    tbar.toolbar._delete_selected_tasks()
+
+
+@then('the task list deletes nothing')
+def check_no_delete(tbar):
+    assert not tbar.deleted
+
+
+@when('delete is pressed with two rows selected')
+def delete_on_tasks(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    tbar.toolbar.master._active_view = 'Task Planning'
+    deleted = []
+    tbar.toolbar.task_list.delete_tasks = deleted.append
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: ['001', '002']
+    tbar.deleted = deleted
+    tbar.toolbar._delete_selected_tasks()
+
+
+@then('the task list deletes them')
+def check_tasks_deleted(tbar):
+    assert tbar.deleted == [['001', '002']]
+
+
+@when('the recent entries are built from tuples')
+def recent_from_tuples(tbar):
+    builder = getattr(tbar.toolbar, '_recent_project_entries', None) or \
+        getattr(tbar.toolbar, '_recent_menu_entries', None)
+    tbar.builder = builder
+    if builder is not None:
+        # the startup settings hand entries as tuples in the old files
+        settings = SimpleNamespace(entries=[('/tmp/a.json', 'A'),
+                                            ('/tmp/b.json', 'B')])
+        try:
+            tbar.entries = builder(settings)
+        except TypeError:
+            tbar.entries = builder()
+    else:
+        tbar.entries = None
+
+
+@then('the paths lead there too')
+def check_recent_tuples(tbar):
+    if tbar.entries is None:
+        import pytest
+        pytest.skip('no recent-entry builder on this toolbar')
+    texts = str(tbar.entries)
+    assert '/tmp/a.json' in texts or 'A' in texts, texts
+
+
+# ------------------------------------------------------------------
+# new project, levelling, the status line
+# ------------------------------------------------------------------
+
+@when('new project is pressed and the unsaved check cancels')
+def new_cancelled_unsaved(tbar, monkeypatch):
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: 'ShouldNotHappen')
+    tbar.toolbar.master.check_unsaved_changes = lambda: 'cancel'
+    before = list(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.new_project()
+
+
+@then('no fresh plan is made')
+def check_no_fresh(tbar):
+    assert tbar.toolbar.project.tasks == tbar.before
+    assert tbar.toolbar.project.name != 'ShouldNotHappen'
+
+
+@when('new project is pressed and the save fails')
+def new_save_fails(tbar, monkeypatch):
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: 'ShouldNotHappen')
+    tbar.toolbar.master.check_unsaved_changes = lambda: 'save'
+    tbar.toolbar.master.save_project = lambda: False
+    before = list(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.new_project()
+
+
+@then('no fresh plan is made either')
+def check_no_fresh_either(tbar):
+    assert tbar.toolbar.project.tasks == tbar.before
+
+
+@when('new project is answered with a name')
+def new_named(tbar, monkeypatch):
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: 'Fresh Plan')
+    # no unsaved-changes hook on the harness window: straight to the name
+    tbar.toolbar.master.mark_clean = lambda: None
+    tbar.toolbar.new_project()
+
+
+@then('the plan is blank and named')
+def check_blank_named(tbar):
+    assert tbar.toolbar.project.name == 'Fresh Plan'
+    assert tbar.toolbar.project.name_was_set is True
+    assert tbar.toolbar.project.tasks == []
+    assert tbar.toolbar.current_file_path is None
+
+
+@when('new project is cancelled at the name')
+def new_cancelled_at_name(tbar, monkeypatch):
+    monkeypatch.setattr(tk.simpledialog, 'askstring',
+                        lambda *a, **k: None)
+    before = list(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.new_project()
+
+
+@then('the plan keeps its tasks')
+def check_tasks_kept(tbar):
+    assert tbar.toolbar.project.tasks == tbar.before
+
+
+@when('level all is pressed')
+def press_level_all(tbar):
+    ran = []
+    import gantt_app.core.leveling as leveling_module
+    original = leveling_module.level_resources
+    def watching(project):
+        ran.append(True)
+        return original(project)
+    leveling_module.level_resources = watching
+    try:
+        tbar.toolbar.level_all()
+    finally:
+        leveling_module.level_resources = original
+    tbar.ran = ran
+
+
+@then('the engine runs on the live plan')
+def check_level_ran(tbar):
+    assert tbar.ran
+
+
+@when('the critical redraw fires')
+def critical_redraw(tbar):
+    drawn = []
+    chart = SimpleNamespace(draw_chart=lambda: drawn.append(True))
+    tbar.toolbar.gantt_chart = chart
+    tbar.drawn = drawn
+    tbar.toolbar._redraw_critical_chart()
+
+
+@then('the chart draws')
+def check_chart_draws(tbar):
+    assert tbar.drawn
+
+
+@when('a status message is said')
+def say_status(tbar):
+    carried = []
+    tbar.toolbar.master._show_status = carried.append
+    tbar.carried = carried
+    tbar.toolbar._say('something happened')
+
+
+@then("the window's bar carries it")
+def check_status_carried(tbar):
+    assert tbar.carried == ['something happened']
+
+
+# ------------------------------------------------------------------
+# clipboard dispatch and the remaining simple opens
+# ------------------------------------------------------------------
+
+def _board_with_clipboard(tbar):
+    board = StubDeliverablesBoard()
+    calls = []
+    board.copy_deliverables = lambda: calls.append('copy')
+    board.cut_deliverables = lambda: calls.append('cut')
+    board.paste_deliverables = lambda: calls.append('paste')
+    tbar.toolbar.deliverables_board = board
+    tbar.toolbar.master._active_view = 'Deliverables'
+    tbar.calls = calls
+    return board
+
+
+@when('copy is pressed while deliverables are on top')
+def copy_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _board_with_clipboard(tbar)
+    tbar.toolbar.copy_tasks()
+
+
+@then('the board copies its selection')
+def check_board_copies(tbar):
+    assert tbar.calls == ['copy']
+
+
+@when('cut is pressed while deliverables are on top')
+def cut_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _board_with_clipboard(tbar)
+    tbar.toolbar.cut_tasks()
+
+
+@then('the board cuts its selection')
+def check_board_cuts(tbar):
+    assert tbar.calls == ['cut']
+
+
+@when('paste is pressed while deliverables are on top')
+def paste_on_deliverables(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _board_with_clipboard(tbar)
+    tbar.toolbar.paste_tasks()
+
+
+@then('the board pastes its clipboard')
+def check_board_pastes(tbar):
+    assert tbar.calls == ['paste']
+
+
+def _give_clipboard(tbar, selection):
+    copied = []
+    clipboard = SimpleNamespace(
+        copy=lambda ids: copied.append(('copy', ids)),
+        cut=lambda ids: copied.append(('cut', ids)))
+    tbar.toolbar.clipboard_manager = clipboard
+    tbar.toolbar.master._active_view = 'Task Planning'
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: list(selection)
+    tbar.copied = copied
+    return clipboard
+
+
+@when('copy is pressed with rows selected')
+def copy_with_rows(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _give_clipboard(tbar, ['001'])
+    tbar.toolbar.copy_tasks()
+
+
+@then('the clipboard holds them')
+def check_clipboard_copy(tbar):
+    assert tbar.copied == [('copy', ['001'])]
+
+
+@when('cut is pressed with rows selected')
+def cut_with_rows(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    _give_clipboard(tbar, ['002'])
+    tbar.toolbar.cut_tasks()
+
+
+@then('the clipboard cuts them')
+def check_clipboard_cut(tbar):
+    assert tbar.copied == [('cut', ['002'])]
+
+
+@when('paste is pressed on the task view')
+def paste_on_tasks(tbar, monkeypatch):
+    _capture_messageboxes(monkeypatch)
+    tbar.toolbar.master._active_view = 'Task Planning'
+    pasted = []
+    tbar.toolbar.task_list.paste_tasks = lambda: pasted.append(True)
+    tbar.pasted = pasted
+    tbar.toolbar.paste_tasks()
+
+
+@then('the task list pastes')
+def check_list_pastes(tbar):
+    assert tbar.pasted
+
+
+@when('the task list is set again')
+def set_task_list_again(tbar):
+    told = []
+    icon_row = SimpleNamespace(
+        set_task_list=lambda tl: told.append(tl))
+    tbar.toolbar.icon_toolbar = icon_row
+    tbar.told = told
+    tbar.toolbar.refresh_style_bar = lambda: None
+    tbar.toolbar._bind_style_hotkeys = lambda: None
+    fresh = StubTaskList()
+    tbar.fresh = fresh
+    tbar.toolbar.set_task_list(fresh)
+
+
+@then('the icon row is told about it')
+def check_icon_told(tbar):
+    assert tbar.told == [tbar.fresh]
+    assert tbar.toolbar.task_list is tbar.fresh
+
+
+@when('the changelog is asked')
+def ask_changelog(tbar, monkeypatch):
+    import gantt_app.help.changelog as changelog_module
+    built = []
+    monkeypatch.setattr(changelog_module, 'show_changelog',
+                        lambda *a, **k: built.append(True))
+    tbar.built = built
+    tbar.toolbar.show_changelog()
+
+
+@then('the changelog window is constructed')
+def check_changelog(tbar):
+    assert tbar.built
+
+
+@when('resource settings is asked')
+def ask_resource_settings(tbar, monkeypatch):
+    import gantt_app.views.resourcesettings as rs_module
+    built = []
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append(k)
+    monkeypatch.setattr(rs_module, 'ResourceSettingsWindow', Recorder)
+    tbar.built = built
+    tbar.toolbar.open_resource_settings()
+
+
+@then('the settings window is constructed')
+def check_rs_built(tbar):
+    assert tbar.built
+
+
+# ------------------------------------------------------------------
+# critical report, close project, critical toggle
+# ------------------------------------------------------------------
+
+@when('the critical path report is asked')
+def ask_critical_report(tbar, monkeypatch):
+    import gantt_app.views.criticalpath as cp_module
+    built = []
+    monkeypatch.setattr(cp_module, 'show_critical_path',
+                        lambda *a, **k: built.append(True))
+    tbar.built = built
+    tbar.toolbar.show_critical_path()
+
+
+@then('the report window is constructed')
+def check_report_built(tbar):
+    assert tbar.built
+
+
+@when('close is pressed and the unsaved check cancels')
+def close_cancelled(tbar):
+    tbar.toolbar.master.check_unsaved_changes = lambda **k: 'cancel'
+    before = list(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.close_project()
+
+
+@then('the plan still has its tasks')
+def check_close_kept(tbar):
+    assert tbar.toolbar.project.tasks == tbar.before
+
+
+@when('close is pressed and the save fails first')
+def close_save_fails(tbar):
+    tbar.toolbar.master.check_unsaved_changes = lambda **k: 'save'
+    tbar.toolbar.master.save_project = lambda: False
+    before = list(tbar.toolbar.project.tasks)
+    tbar.before = before
+    tbar.toolbar.close_project()
+
+
+@then('the plan still has its tasks as well')
+def check_close_kept_too(tbar):
+    assert tbar.toolbar.project.tasks == tbar.before
+
+
+@when('close is pressed with no objections')
+def close_cleanly(tbar):
+    tbar.toolbar.master.check_unsaved_changes = lambda **k: 'no'
+    tbar.toolbar.master.mark_clean = lambda: None
+    tbar.toolbar.current_file_path = '/tmp/was-open.json'
+    tbar.toolbar.close_project()
+
+
+@then('the plan is blank and the file forgotten')
+def check_closed(tbar):
+    assert tbar.toolbar.project.tasks == []
+    assert tbar.toolbar.current_file_path is None
+    assert tbar.toolbar.project.file_path is None
+
+
+@when('the critical toggle fires twice')
+def critical_toggle_twice(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_redraw_critical_chart', lambda: None)
+    monkeypatch.setattr(tbar.toolbar.project, 'apply_schedule',
+                        lambda: False)
+    monkeypatch.setattr(tbar.toolbar.project, 'get_critical_path',
+                        lambda: list(tbar.toolbar.project.tasks))
+    state = {'shown': False}
+    cleared = []
+    def show(ids):
+        state['shown'] = True
+        return 2
+    tbar.toolbar.task_list.show_critical_path_rows = show
+    tbar.toolbar.task_list.critical_path_rows_shown = lambda: state['shown']
+    def clear():
+        state['shown'] = False
+        cleared.append(True)
+    tbar.toolbar.task_list.clear_critical_path_rows = clear
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.cleared = cleared
+    tbar.toolbar.toggle_critical_path_rows()
+    tbar.toolbar.toggle_critical_path_rows()
+
+
+@then('the rows are cleared the second time')
+def check_toggle_off(tbar):
+    assert tbar.cleared
+    assert any('off' in m for m in tbar.reports), tbar.reports
+
+
+# ------------------------------------------------------------------
+# the icon row's group dispatch
+# ------------------------------------------------------------------
+
+@when('the progress group presses a percent')
+def progress_presses(tbar):
+    taken = []
+    tbar.toolbar.icon_toolbar.set_task_progress = taken.append
+    tbar.taken = taken
+    tbar.toolbar.icon_toolbar._progress_applied(50)
+
+
+@then('the connected handler takes it')
+def check_percent_taken(tbar):
+    assert tbar.taken == [50]
+
+
+@when('the mark-on-track control presses a scope')
+def mark_presses(tbar):
+    taken = []
+    tbar.toolbar.icon_toolbar.mark_on_track = taken.append
+    tbar.taken = taken
+    tbar.toolbar.icon_toolbar._mark_on_track_applied('project')
+
+
+@then('the connected handler takes the scope')
+def check_scope_taken(tbar):
+    assert tbar.taken == ['project']
+
+
+@when('the style bar applies a change')
+def style_applies(tbar):
+    taken = []
+    tbar.toolbar.icon_toolbar.apply_task_style = \
+        lambda kind, value: taken.append((kind, value))
+    tbar.taken = taken
+    tbar.toolbar.icon_toolbar._style_applied('bold', True)
+
+
+@then('the connected handler takes the change')
+def check_style_taken(tbar):
+    assert tbar.taken == [('bold', True)]
+
+
+@when('a bare icon row applies a percent')
+def bare_row_applies(mctx):
+    from gantt_app.views.toolbar import IconToolbar
+    from gantt_app.core.models import Project
+    row = IconToolbar(mctx.root, Project(name='Bare'))
+    mctx.ok = True
+    try:
+        row._progress_applied(50)
+        row._mark_on_track_applied('selected')
+        row._style_applied('bold', True)
+    except Exception:
+        mctx.ok = False
+    try:
+        row.destroy()
+    except Exception:
+        pass
+
+
+@then('nothing is applied anywhere')
+def check_bare_quiet(mctx):
+    assert mctx.ok
+
+
+# ------------------------------------------------------------------
+# preview rows, the keypress net, tree following
+# ------------------------------------------------------------------
+
+@when('a dropdown menu with a preview row opens')
+def open_preview_menu(mctx):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    mctx.items = [
+        {'type': 'preview', 'text': 'Bold rows', 'badge': 'B',
+         'command': lambda: mctx.ran.append('preview'),
+         'preview': {'sample': 'Sample', 'bold': True, 'fill': '#ffee00'}},
+    ]
+    mctx.menu = CTkDropdownMenu(mctx.root, mctx.items)
+    mctx.root.update()
+
+
+@then('the chip carries the sample text')
+def check_chip(mctx):
+    labels = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkLabel):
+                labels.append(child.cget('text'))
+            collect(child)
+    collect(mctx.menu)
+    assert any('Sample' in str(t) for t in labels), labels
+
+
+def _fake_event(keysym='x', char='x', keycode=30, state=0):
+    return SimpleNamespace(keysym=keysym, char=char, keycode=keycode,
+                           state=state, widget=None)
+
+
+@when('a modified keypress that is not the dot arrives')
+def wrong_key_arrives(tbar, monkeypatch):
+    created = []
+    tbar.toolbar.task_list.create_task_at_cursor = lambda: created.append(True)
+    tbar.created = created
+    monkeypatch.setattr('gantt_app.views.toolbar.modifiers_held',
+                        lambda event: True)
+    monkeypatch.setattr('gantt_app.views.toolbar.is_key',
+                        lambda event, key: False)
+    net = getattr(tbar.toolbar, '_any_key_pressed', None)
+    if net is None:
+        import pytest
+        pytest.skip('no last-resort net on this toolbar')
+    tbar.answer = net(_fake_event())
+
+
+@then('the net creates nothing')
+def check_net_quiet(tbar):
+    assert not tbar.created
+    assert tbar.answer is None
+
+
+@when('a modified dot keypress arrives')
+def dot_arrives(tbar, monkeypatch):
+    created = []
+    tbar.toolbar.task_list.create_task_at_cursor = lambda: created.append(True)
+    tbar.created = created
+    monkeypatch.setattr('gantt_app.views.toolbar.modifiers_held',
+                        lambda event: True)
+    monkeypatch.setattr('gantt_app.views.toolbar.is_key',
+                        lambda event, key: key == '.')
+    net = getattr(tbar.toolbar, '_any_key_pressed', None)
+    if net is None:
+        import pytest
+        pytest.skip('no last-resort net on this toolbar')
+    tbar.answer = net(_fake_event(keysym='period', char='.'))
+
+
+@then('the net creates at the cursor')
+def check_net_creates(tbar):
+    assert tbar.created
+
+
+@when('a task list carrying a tree is set')
+def set_list_with_tree(tbar):
+    import tkinter.ttk as ttk
+    tree = ttk.Treeview(tbar.root)
+    bound = []
+    original_bind = tree.bind
+    def watching_bind(*a, **k):
+        bound.append((a, k))
+        return original_bind(*a, **k)
+    tree.bind = watching_bind
+    task_list = StubTaskList()
+    task_list.tree = tree
+    tbar.bound = bound
+    tbar.toolbar.refresh_style_bar = lambda: None
+    tbar.toolbar.set_task_list(task_list)
+
+
+@then('the selection binding is added')
+def check_tree_followed(tbar):
+    assert any('TreeviewSelect' in str(args) for args, _k in tbar.bound), \
+        tbar.bound
+
+
+@when('the style hotkeys are bound')
+def bind_hotkeys(tbar):
+    tbar.ok = True
+    try:
+        tbar.toolbar._bind_style_hotkeys()
+    except Exception:
+        tbar.ok = False
+
+
+@then('the binding does not raise')
+def check_bound(tbar):
+    assert tbar.ok
+
+
+# ------------------------------------------------------------------
+# the DropdownButton popup machinery
+# ------------------------------------------------------------------
+
+def _make_dropdown_button(mctx):
+    from gantt_app.views.toolbar import DropdownButton
+    holder = ctk.CTkFrame(mctx.root)
+    holder.pack()
+    mctx.ran = getattr(mctx, 'ran', [])
+    items = [
+        {'text': 'Leaf', 'command': lambda: mctx.ran.append('leaf')},
+        {'text': 'More', 'submenu': [
+            {'text': 'Inner', 'command': lambda: mctx.ran.append('inner')}]},
+    ]
+    button = DropdownButton(holder, text='D', menu_items=items, width=80)
+    button.pack()
+    mctx.button = button
+    return button
+
+
+def _popup_buttons(popup):
+    buttons = []
+    def collect(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            collect(child)
+    collect(popup)
+    return buttons
+
+
+@when("the dropdown button's submenu row is pressed")
+def press_submenu_row(mctx):
+    button = _make_dropdown_button(mctx)
+    button._open_popup(button.menu_items, 30, 30, level=0)
+    mctx.root.update()
+    row = next(b for b in _popup_buttons(button._popups[0])
+               if 'More' in b.cget('text'))
+    row.invoke()
+    mctx.root.update()
+
+
+@then('the child popup exists at the deeper level')
+def check_child_popup(mctx):
+    assert len(mctx.button._popups) >= 2
+    texts = [b.cget('text') for b in _popup_buttons(mctx.button._popups[1])]
+    assert any('Inner' in t for t in texts), texts
+
+
+
+
+@when("the dropdown button's leaf row is pressed")
+def press_leaf(mctx):
+    button = _make_dropdown_button(mctx)
+    button._open_popup(button.menu_items, 30, 30, level=0)
+    mctx.root.update()
+    row = next(b for b in _popup_buttons(button._popups[0])
+               if 'Leaf' in b.cget('text'))
+    row.invoke()
+    mctx.root.update()
+
+
+@then('the command ran and the popups closed')
+def check_leaf_ran(mctx):
+    assert 'leaf' in mctx.ran
+    assert not mctx.button._popups

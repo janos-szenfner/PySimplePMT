@@ -962,3 +962,611 @@ Feature: The toolbar's action handlers
     Given a toolbar with a listening task list
     When the theme control is refreshed
     Then the button carries the controller's caption
+
+  Scenario: A failed gan export is answered with the error
+    Given a toolbar over a scheduled plan
+    When the gan export is answered but the writer fails
+    Then the failure error is shown
+
+  Scenario: A failed svg export is answered with the error
+    Given a toolbar over a scheduled plan
+    When the svg export is answered but the writer fails
+    Then the failure error is shown
+
+  Scenario: A failed xlsx export is answered with the error
+    Given a toolbar over a scheduled plan
+    When the xlsx export is answered but the writer fails
+    Then the failure error is shown
+
+  Scenario: A failed xlsx import is answered with the error
+    Given a toolbar over a scheduled plan
+    When the xlsx import is answered but the reader fails
+    Then the failure error is shown
+
+  Scenario: A failed board export is answered with the error
+    Given a toolbar over a scheduled plan
+    When the dashboard export is answered but the writer fails
+    Then the failure error is shown
+
+  Scenario: An image failure without Pillow warns instead of erroring
+    Given a toolbar over a scheduled plan
+    When the png export fails while Pillow is missing
+    Then the Pillow warning is shown
+
+  Scenario: The log window failing to open is answered with the error
+    Given a toolbar over a scheduled plan
+    When the log window is asked but raising
+    Then the failure error is shown
+
+  Scenario: A header item renders in the menu as a muted label
+    Given a fresh root window
+    When a dropdown menu with a header row opens
+    Then the header text is present as a label
+
+  Scenario: A toggle whose command fails is answered with the error
+    Given a fresh root window
+    When a failing toggle is handled
+    Then the action failure error is shown
+
+  Scenario: A menu command that fails is answered with the error
+    Given a fresh root window
+    When a failing menu command is selected
+    Then the action failure error is shown
+
+  Scenario: The legacy add-menu helper still builds a dropdown button
+    Given a toolbar over a scheduled plan
+    When a menu is added through the legacy helper
+    Then the button is packed into the toolbar
+
+  Scenario: Rescheduling nothing reports there is nothing to move
+    Given a toolbar over a scheduled plan
+    When uncompleted work is rescheduled from long ago
+    Then the report says nothing sits before it
+
+  Scenario: Saving a filter with nothing set is declined
+    Given a toolbar over a scheduled plan
+    When an empty payload is saved as a filter
+    Then nothing was saved
+
+  Scenario: Saving a filter under a taken name is declined
+    Given a toolbar over a scheduled plan
+    When a filter payload is saved under a taken name
+    Then the taken-name message is shown
+
+  Scenario: The filter definition builder opens empty for a new filter
+    Given a toolbar over a scheduled plan
+    When the filter definition builder is opened
+    Then the builder window is constructed
+
+  Scenario: The query definition builder opens for editing
+    Given a toolbar over a scheduled plan
+    When a query filter is opened in the definition builder
+    Then the builder window is constructed
+
+  Scenario: The reschedule moves work and reports the count
+    Given a toolbar over a scheduled plan
+    When uncompleted work is rescheduled with work before it
+    Then the report counts the moved work
+
+  Scenario: Edit pressed on the deliverables tab edits the deliverable
+    Given a toolbar over a scheduled plan
+    When edit is pressed while deliverables are on top
+    Then the board edits its selection
+
+  Scenario: Indent pressed on the deliverables tab indents the deliverable
+    Given a toolbar over a scheduled plan
+    When indent is pressed while deliverables are on top
+    Then the board indents its selection
+
+  Scenario: Outdent pressed on the deliverables tab outdents the deliverable
+    Given a toolbar over a scheduled plan
+    When outdent is pressed while deliverables are on top
+    Then the board outdents its selection
+
+  Scenario: The sort dialog opens over the grid columns
+    Given a toolbar over a scheduled plan
+    When sort is asked
+    Then the sort window is constructed
+
+  Scenario: AutoFilter on dresses the grid and reports
+    Given a toolbar over a scheduled plan
+    When autofilter is switched on
+    Then the grid is asked to show its dropdowns
+
+  Scenario: Showing indented rows without a selection says so
+    Given a toolbar over a scheduled plan
+    When indent rows are asked with no selection
+    Then the report asks for the task first
+
+  Scenario: Showing indented rows opens the folded branches
+    Given a toolbar over a scheduled plan
+    When indent rows are asked with a selection
+    Then the report says they are on show
+
+  Scenario: Hiding indented rows folds the branches away
+    Given a toolbar over a scheduled plan
+    When indent rows are hidden with a selection
+    Then the report counts what folded
+
+  Scenario: A failed gan import is answered with the error
+    Given a toolbar over a scheduled plan
+    When the gan import is answered but the reader fails
+    Then the failure error is shown
+
+  Scenario: A failed msproject import is answered with the error
+    Given a toolbar over a scheduled plan
+    When the msproject import is answered but the reader fails
+    Then the failure error is shown
+
+  Scenario: The resource grid toggle swaps the board's mode
+    Given a toolbar over a scheduled plan
+    When the resource grid is switched on
+    Then the board shows its grid
+
+  Scenario: The levelling preview opening nothing is reported
+    Given a toolbar over a scheduled plan
+    When the levelling preview declines to open
+    Then the report says it could not open
+
+  Scenario: The deliverable reports open through the board
+    Given a toolbar over a scheduled plan
+    When deliverable reports are asked
+    Then the board opens its reports
+
+  Scenario: The view context passes through to the icon row
+    Given a toolbar over a scheduled plan
+    When the view context is set to Resources
+    Then the icon row is told
+
+  Scenario: A changed working week marks the plan moved
+    Given a toolbar over a scheduled plan
+    When a different working week is applied
+    Then the change is marked
+
+  Scenario: The same working week marks nothing
+    Given a toolbar over a scheduled plan
+    When the current working week is applied again
+    Then nothing is marked
+
+  Scenario: New holiday countries mark the plan moved
+    Given a toolbar over a scheduled plan
+    When different holiday countries are applied
+    Then the change is marked
+
+  Scenario: New date overrides mark the plan moved
+    Given a toolbar over a scheduled plan
+    When different date overrides are applied
+    Then the change is marked
+
+  Scenario: An edited calendar library marks the plan moved
+    Given a toolbar over a scheduled plan
+    When a different calendar library is applied
+    Then the change is marked
+
+  Scenario: Saving a filter under a built-in name is refused
+    Given a toolbar over a scheduled plan
+    When a custom filter is saved under a built-in label
+    Then the refusal names the clash
+
+  Scenario: Editing a saved filter replaces it in place
+    Given a toolbar over a scheduled plan
+    When a saved filter is edited under its own name
+    Then the definition is replaced not duplicated
+
+  Scenario: Editing a filter that is gone appends instead
+    Given a toolbar over a scheduled plan
+    When a saved filter is edited under a missing name
+    Then the definition is appended
+
+  Scenario: Clearing a highlight that is on reports it off
+    Given a toolbar over a scheduled plan
+    When the active highlight is cleared
+    Then the report says the highlight is off
+
+  Scenario: Highlighting an unknown key does nothing
+    Given a toolbar over a scheduled plan
+    When an unknown highlight is applied
+    Then nothing is painted at all
+
+  Scenario: Highlighting a custom filter that is gone does nothing
+    Given a toolbar over a scheduled plan
+    When a missing custom highlight is applied
+    Then nothing is painted at all
+
+  Scenario: A critical path with no rows says every task has float
+    Given a toolbar over a scheduled plan
+    When the critical highlight paints nothing
+    Then the report says every task has float
+
+  Scenario: Unregistering a watcher never registered is quiet
+    Given a fresh root window
+    When a watcher that was never registered is stopped
+    Then nothing complains
+
+  Scenario: The dropdown destroy unwatches cleanly
+    Given a fresh root window
+    When a dropdown menu is destroyed after opening
+    Then the destroy does not raise
+
+  Scenario: Hovering a submenu row opens the submenu
+    Given a fresh root window
+    When the submenu hover fires with items
+    Then a second menu exists
+
+  Scenario: Closing from a level drops the deeper popups
+    Given a fresh root window
+    When a two-level menu closes from the top level
+    Then every popup is gone
+
+  Scenario: The within test answers for nested widgets
+    Given a fresh root window
+    When a widget inside and outside are asked about
+    Then the inside one answers true
+
+  Scenario: A progress press with no work under the rows says so
+    Given a toolbar over a scheduled plan
+    When progress is pressed over rows without work
+    Then the no-work message is shown
+
+  Scenario: The hotkey creates a task at the cursor
+    Given a toolbar over a scheduled plan
+    When the new-task hotkey fires
+    Then the list creates at its cursor
+
+  Scenario: The theme toggle hands the flip to the controller
+    Given a toolbar over a scheduled plan
+    When the theme toggle is pressed
+    Then the controller toggles
+
+  Scenario: The theme sync hands the decision back
+    Given a toolbar over a scheduled plan
+    When the theme sync is pressed
+    Then the controller syncs
+
+  Scenario: A search that fails is logged not raised
+    Given a toolbar over a scheduled plan
+    When the search apply raises
+    Then nothing complains either
+
+  Scenario: Copying a custom filter clones its definition
+    Given a toolbar over a scheduled plan
+    When a custom filter is copied
+    Then the clone is a twin under a free name
+
+  Scenario: Copying a filter that is gone answers nothing
+    Given a toolbar over a scheduled plan
+    When a missing filter is copied
+    Then the copy answers nothing
+
+  Scenario: Deleting the active named filter clears the grid
+    Given a toolbar over a scheduled plan
+    When the active named filter is deleted
+    Then the grid filters are cleared with it
+
+  Scenario: Applying a named filter filters the grid
+    Given a toolbar over a scheduled plan
+    When a named filter is applied
+    Then the grid is asked with the definition
+
+  Scenario: Re-picking the active named filter clears it
+    Given a toolbar over a scheduled plan
+    When the active named filter is picked again
+    Then the grid filter is cleared instead
+
+  Scenario: The manager's highlight of a custom goes through the prefix
+    Given a toolbar over a scheduled plan
+    When the manager highlights a custom filter
+    Then the highlight is asked with the custom prefix
+
+  Scenario: An advanced edit saves the query back
+    Given a toolbar over a scheduled plan
+    When an advanced payload is saved over a rules filter
+    Then the filter becomes a query
+
+  Scenario: A basic edit saves the rules back
+    Given a toolbar over a scheduled plan
+    When a basic payload is saved over a query filter
+    Then the filter becomes rules
+
+  Scenario: Mark on track with no work says there is nothing to mark
+    Given a toolbar over a scheduled plan
+    When mark on track is pressed with no targets
+    Then the no-work-to-mark message is shown
+
+  Scenario: Mark on track brings the behind rows forward
+    Given a toolbar over a scheduled plan
+    When mark on track is pressed over behind work
+    Then the rows move to the expected figure
+
+  Scenario: Mark on track over work already ahead lowers nothing
+    Given a toolbar over a scheduled plan
+    When mark on track is pressed over ahead work
+    Then the ahead message is shown
+
+  Scenario: The progress targets reach under a summary
+    Given a toolbar over a scheduled plan
+    When the targets of a summary are asked
+    Then the work beneath it answers
+
+  Scenario: Formatting applies through the batch update
+    Given a toolbar over a scheduled plan
+    When bold is applied to the selection
+    Then the tasks carry the bold style
+
+  Scenario: Formatting a row already carrying it writes nothing
+    Given a toolbar over a scheduled plan
+    When bold is applied to an already bold row
+    Then no update is written
+
+  Scenario: Reset formatting clears the row's style
+    Given a toolbar over a scheduled plan
+    When reset is applied to a styled row
+    Then the row carries the plain style
+
+  Scenario: The style targets answer what every row agrees on
+    Given a toolbar over a scheduled plan
+    When the shared style of agreeing rows is asked
+    Then the agreed value answers
+
+  Scenario: The undoable update runs through the tracker when there is one
+    Given a toolbar over a scheduled plan
+    When updates are applied with a tracker present
+    Then the tracker runs them as one command
+
+  Scenario: The undoable update writes directly without a tracker
+    Given a toolbar over a scheduled plan
+    When updates are applied with no tracker
+    Then the tasks change directly
+
+  Scenario: Save with nowhere to write asks instead
+    Given a toolbar over a scheduled plan
+    When save is pressed with no current file
+    Then the save-as question is asked
+
+  Scenario: Save with a current file writes back to it
+    Given a toolbar over a scheduled plan
+    When save is pressed with a current file
+    Then the file carries the plan
+
+  Scenario: Save as adopts the file stem for an unnamed plan
+    Given a toolbar over a scheduled plan
+    When save as is answered with a path
+    Then the plan takes the file stem as its name
+
+  Scenario: Save as leaves a deliberate title alone
+    Given a toolbar over a scheduled plan
+    When save as is answered for a titled plan
+    Then the plan keeps its own name
+
+  Scenario: Save as cancelled writes nothing
+    Given a toolbar over a scheduled plan
+    When save as is cancelled
+    Then no file is written anywhere
+
+  Scenario: The loaded calendars are adopted into the library
+    Given a toolbar over a scheduled plan
+    When a project with a custom calendar is merged
+    Then the library adopts the unknown calendar
+
+  Scenario: The taken-on fields replace the plan's own
+    Given a toolbar over a scheduled plan
+    When a loaded project's fields are taken on
+    Then the live project holds them
+
+  Scenario: Showing the chart puts it back in the panes
+    Given a toolbar over a scheduled plan
+    When the chart is shown over real panes
+    Then the chart is one of the panes
+
+  Scenario: Showing the timeline builds it the first time
+    Given a toolbar over a scheduled plan
+    When the timeline is shown over real panes
+    Then the factory builds it and it refreshes
+
+  Scenario: Grid view only hides every other pane
+    Given a toolbar over a scheduled plan
+    When grid view only is switched on over real panes
+    Then the chart is off the panes
+
+  Scenario: Grid view only off brings the chart back
+    Given a toolbar over a scheduled plan
+    When grid view only is switched off over real panes
+    Then the chart is back on the panes
+
+  Scenario: The showing test answers for a pane and a stranger
+    Given a toolbar over a scheduled plan
+    When a pane and a stranger are asked about over real panes
+    Then the pane answers true and the stranger false
+
+  Scenario: Hiding a stranger pane is a no-op
+    Given a toolbar over a scheduled plan
+    When a stranger is hidden over real panes
+    Then nothing complains at all
+
+  Scenario: The menu definitions build the full tree
+    Given a toolbar over a scheduled plan
+    When the menu definitions are built
+    Then the file menu leads and the actions follow
+
+  Scenario: The menu conversion carries the items across
+    Given a toolbar over a scheduled plan
+    When the menu conversion runs
+    Then the new format holds the same menus
+
+  Scenario: Delete pressed on the deliverables tab deletes there
+    Given a toolbar over a scheduled plan
+    When delete is pressed while deliverables are on top
+    Then the board deletes its selection
+
+  Scenario: Delete pressed off the task view does nothing
+    Given a toolbar over a scheduled plan
+    When delete is pressed while resources are on top
+    Then the task list deletes nothing
+
+  Scenario: Delete pressed on the task view deletes the selection
+    Given a toolbar over a scheduled plan
+    When delete is pressed with two rows selected
+    Then the task list deletes them
+
+
+  Scenario: New project with unsaved changes cancelled stops
+    Given a toolbar over a scheduled plan
+    When new project is pressed and the unsaved check cancels
+    Then no fresh plan is made
+
+  Scenario: New project with a failed save stops too
+    Given a toolbar over a scheduled plan
+    When new project is pressed and the save fails
+    Then no fresh plan is made either
+
+  Scenario: New project with a name blanks the plan
+    Given a toolbar over a scheduled plan
+    When new project is answered with a name
+    Then the plan is blank and named
+
+  Scenario: New project cancelled at the name box keeps the plan
+    Given a toolbar over a scheduled plan
+    When new project is cancelled at the name
+    Then the plan keeps its tasks
+
+  Scenario: Levelling the whole plan runs the engine
+    Given a toolbar over a scheduled plan
+    When level all is pressed
+    Then the engine runs on the live plan
+
+  Scenario: The critical redraw asks the chart to draw
+    Given a toolbar over a scheduled plan
+    When the critical redraw fires
+    Then the chart draws
+
+  Scenario: The status line routes to the window's own bar
+    Given a toolbar over a scheduled plan
+    When a status message is said
+    Then the window's bar carries it
+
+  Scenario: Copy on the deliverables tab copies deliverables
+    Given a toolbar over a scheduled plan
+    When copy is pressed while deliverables are on top
+    Then the board copies its selection
+
+  Scenario: Cut on the deliverables tab cuts deliverables
+    Given a toolbar over a scheduled plan
+    When cut is pressed while deliverables are on top
+    Then the board cuts its selection
+
+  Scenario: Paste on the deliverables tab pastes deliverables
+    Given a toolbar over a scheduled plan
+    When paste is pressed while deliverables are on top
+    Then the board pastes its clipboard
+
+  Scenario: Copy with a clipboard copies the selection
+    Given a toolbar over a scheduled plan
+    When copy is pressed with rows selected
+    Then the clipboard holds them
+
+  Scenario: Cut with a clipboard cuts the selection
+    Given a toolbar over a scheduled plan
+    When cut is pressed with rows selected
+    Then the clipboard cuts them
+
+  Scenario: Paste hands the press to the task list
+    Given a toolbar over a scheduled plan
+    When paste is pressed on the task view
+    Then the task list pastes
+
+  Scenario: Setting the task list follows its selection
+    Given a toolbar over a scheduled plan
+    When the task list is set again
+    Then the icon row is told about it
+
+  Scenario: The changelog opens through the toolbar
+    Given a toolbar over a scheduled plan
+    When the changelog is asked
+    Then the changelog window is constructed
+
+  Scenario: Resource settings opens through the toolbar
+    Given a toolbar over a scheduled plan
+    When resource settings is asked
+    Then the settings window is constructed
+
+  Scenario: The critical path report opens over the settled plan
+    Given a toolbar over a scheduled plan
+    When the critical path report is asked
+    Then the report window is constructed
+
+  Scenario: Close project cancelled at the unsaved check keeps the plan
+    Given a toolbar over a scheduled plan
+    When close is pressed and the unsaved check cancels
+    Then the plan still has its tasks
+
+  Scenario: Close project with a failed save keeps the plan too
+    Given a toolbar over a scheduled plan
+    When close is pressed and the save fails first
+    Then the plan still has its tasks as well
+
+  Scenario: Close project with no objections blanks the plan
+    Given a toolbar over a scheduled plan
+    When close is pressed with no objections
+    Then the plan is blank and the file forgotten
+
+  Scenario: The critical toggle off clears the rows
+    Given a toolbar over a scheduled plan
+    When the critical toggle fires twice
+    Then the rows are cleared the second time
+
+  Scenario: The progress group hands its percent through
+    Given a toolbar over a scheduled plan
+    When the progress group presses a percent
+    Then the connected handler takes it
+
+  Scenario: The mark-on-track control hands its scope through
+    Given a toolbar over a scheduled plan
+    When the mark-on-track control presses a scope
+    Then the connected handler takes the scope
+
+  Scenario: The style bar hands its change through
+    Given a toolbar over a scheduled plan
+    When the style bar applies a change
+    Then the connected handler takes the change
+
+  Scenario: An unconnected row says so instead of applying
+    Given a fresh root window
+    When a bare icon row applies a percent
+    Then nothing is applied anywhere
+
+  Scenario: A preview row renders its badge and chip
+    Given a fresh root window
+    When a dropdown menu with a preview row opens
+    Then the chip carries the sample text
+
+  Scenario: The last-resort net ignores keys that are not the shortcut
+    Given a toolbar over a scheduled plan
+    When a modified keypress that is not the dot arrives
+    Then the net creates nothing
+
+  Scenario: The last-resort net catches the modified dot
+    Given a toolbar over a scheduled plan
+    When a modified dot keypress arrives
+    Then the net creates at the cursor
+
+  Scenario: Setting a task list with a tree follows its selection
+    Given a toolbar over a scheduled plan
+    When a task list carrying a tree is set
+    Then the selection binding is added
+
+  Scenario: The style hotkeys bind to the window
+    Given a toolbar over a scheduled plan
+    When the style hotkeys are bound
+    Then the binding does not raise
+
+  Scenario: A submenu row press opens the child popup
+    Given a fresh root window
+    When the dropdown button's submenu row is pressed
+    Then the child popup exists at the deeper level
+
+
+
+  Scenario: A leaf press closes the menu and runs the command
+    Given a fresh root window
+    When the dropdown button's leaf row is pressed
+    Then the command ran and the popups closed
