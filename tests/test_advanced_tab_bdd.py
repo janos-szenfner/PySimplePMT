@@ -350,3 +350,272 @@ def blue_bracket(layout):
     marks = _markers(layout, "constraint_bracket")
     assert marks
     assert marks[0]["color"] == cr.CONSTRAINT_BLUE
+
+
+# ---------------------------------------------------------------------------
+# Reload, mixed state and blur validation
+# ---------------------------------------------------------------------------
+
+def _dressed_task():
+    return Task(show_in_timeline=True, id="9", name="Dressed", start_date=BASE,
+                end_date=BASE + timedelta(days=4),
+                deadline=BASE + timedelta(days=9),
+                constraint_type="MSO",
+                constraint_date=BASE + timedelta(days=2),
+                effort_type="Fixed Duration",
+                effort_driven=True,
+                ignores_resource_calendars=True)
+
+
+@when("values are reloaded from a dressed task")
+def reload_dressed(tab):
+    tab.set_values(_dressed_task())
+
+
+@then("the deadline box shows the new deadline")
+def deadline_box_shows(tab):
+    assert tab.deadline_entry.get().strip() != ""
+
+
+@then("the constraint dropdown shows the new constraint")
+def constraint_shows_new(tab):
+    from gantt_app.views.advanced_tab import CONSTRAINT_LABELS
+    assert tab.constraint_var.get() == CONSTRAINT_LABELS["MSO"]
+
+
+@when("values are reloaded from a bare task")
+def reload_bare(tab):
+    bare = Task(show_in_timeline=True, id="8", name="Bare", start_date=BASE)
+    tab.set_values(bare)
+
+
+@then("the deadline box is empty")
+def deadline_box_empty(tab):
+    assert tab.deadline_entry.get().strip() == ""
+
+
+@then("the constraint dropdown shows the NA label")
+def constraint_shows_na(tab):
+    from gantt_app.views.advanced_tab import CONSTRAINT_LABELS
+    assert tab.constraint_var.get() == CONSTRAINT_LABELS["NA"]
+
+
+@when("the tab is marked mixed")
+def mark_mixed_step(tab):
+    tab.mark_mixed()
+
+
+@then("the constraint dropdown shows the various label")
+def constraint_shows_mixed(tab):
+    from gantt_app.views.advanced_tab import MIXED_LABEL
+    assert tab.constraint_var.get() == MIXED_LABEL
+
+
+@when("a constraint is set and then reverted")
+def set_and_revert(tab):
+    from gantt_app.views.advanced_tab import CONSTRAINT_LABELS
+    tab.constraint_var.set(CONSTRAINT_LABELS["MSO"])
+    tab.constraint_date_entry.set_date(BASE + timedelta(days=2))
+    tab.revert_to_na()
+
+
+@then("the constraint date box is empty")
+def constraint_date_empty(tab):
+    assert tab.constraint_date_entry.get().strip() == ""
+
+
+@when("the deadline box is blurred with an impossible date")
+def blur_impossible(tab):
+    entry = tab.deadline_entry
+    tab._clear(entry)
+    entry.entry.insert(0, "2026-02-30")
+    tab._last_valid["deadline"] = "2026-09-05"
+    tab._validate_on_blur(entry, "deadline")
+
+
+@then("the box returns to the last good text")
+def box_restored(tab):
+    assert tab.deadline_entry.get().strip() == "2026-09-05"
+
+
+@when("the deadline box is blurred with a good date")
+def blur_good(tab):
+    entry = tab.deadline_entry
+    tab._clear(entry)
+    entry.entry.insert(0, "2026-10-01")
+    tab._validate_on_blur(entry, "deadline")
+
+
+@then("the box keeps the good date")
+def box_kept(tab):
+    assert tab.deadline_entry.get().strip() == "2026-10-01"
+
+
+@when("the deadline box is blurred empty")
+def blur_empty(tab):
+    entry = tab.deadline_entry
+    tab._clear(entry)
+    tab._validate_on_blur(entry, "deadline")
+
+
+@then("no error is marked")
+def no_error(tab):
+    tip = getattr(tab.deadline_entry.entry, "tooltip_widget", None)
+    assert tip is None or not getattr(tip, "text", "")
+
+
+@then("painting a destroyed entry does not raise")
+def paint_dead(tab):
+    entry = tab.deadline_entry
+    entry.entry.destroy()
+    tab._paint(entry, enabled=False)
+    tab._clear_error(entry)
+
+
+# ---------------------------------------------------------------------------
+# The conflict dialogs
+# ---------------------------------------------------------------------------
+
+def _conflict(with_preds=True):
+    return {
+        "constraint_type": "MFO",
+        "constraint_date": BASE + timedelta(days=6),
+        "reason": "predecessor",
+        "predecessors": [(1, "Dig"), (2, "Pour")] if with_preds else [],
+    }
+
+
+@pytest.fixture
+def conflict_ctx(ctx):
+    if not HAVE_DISPLAY:
+        pytest.skip("needs a display")
+    import customtkinter as ctk
+    root = ctk.CTk()
+    root.withdraw()
+    ctx["root"] = root
+    yield ctx
+    try:
+        for stray in list(root.winfo_children()):
+            try:
+                stray.destroy()
+            except tk.TclError:
+                pass
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+@given("a conflict dialog with predecessors")
+def conflict_dialog_preds(conflict_ctx):
+    from gantt_app.views.advanced_tab import ConstraintConflictDialog
+    conflict_ctx["dialog"] = ConstraintConflictDialog(
+        conflict_ctx["root"], _conflict(with_preds=True))
+    conflict_ctx["root"].update_idletasks()
+
+
+@when("keep is pressed")
+def press_keep(conflict_ctx):
+    conflict_ctx["dialog"]._keep()
+
+
+@then("the result is keep")
+def result_keep(conflict_ctx):
+    assert conflict_ctx["dialog"].result == "keep"
+
+
+@when("remove is pressed")
+def press_remove(conflict_ctx):
+    conflict_ctx["dialog"]._remove()
+
+
+@then("the result is remove")
+def result_remove(conflict_ctx):
+    assert conflict_ctx["dialog"].result == "remove"
+
+
+@when("the dialog close is pressed")
+def press_close(conflict_ctx):
+    conflict_ctx["dialog"]._cancel()
+
+
+@then("the result is cancel")
+def result_cancel(conflict_ctx):
+    assert conflict_ctx["dialog"].result == "cancel"
+
+
+@given("a conflict dialog without predecessors")
+def conflict_dialog_bare(conflict_ctx):
+    from gantt_app.views.advanced_tab import ConstraintConflictDialog
+    conflict_ctx["dialog"] = ConstraintConflictDialog(
+        conflict_ctx["root"], _conflict(with_preds=False))
+    conflict_ctx["root"].update_idletasks()
+
+
+@then("it builds with no remove button")
+def no_remove_button(conflict_ctx):
+    import customtkinter as ctk
+    buttons = []
+
+    def walk(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkButton):
+                buttons.append(child)
+            walk(child)
+    walk(conflict_ctx["dialog"])
+    labels = [b.cget("text") for b in buttons]
+    assert "Remove Predecessors" not in labels
+    assert "Keep Constraint" in labels
+
+
+@when("ask is answered by a timer on the conflict dialog")
+def conflict_ask_timed(conflict_ctx):
+    from gantt_app.views.advanced_tab import ConstraintConflictDialog
+    root = conflict_ctx["root"]
+    # drop the fixture-built one; ask builds its own
+    conflict_ctx["dialog"].destroy()
+
+    def click_keep():
+        for window in root.winfo_children():
+            if isinstance(window, ConstraintConflictDialog):
+                window._keep()
+                return
+    root.after(60, click_keep)
+    conflict_ctx["answer"] = ConstraintConflictDialog.ask(
+        root, _conflict(with_preds=True))
+    root.update_idletasks()
+
+
+@then("the conflict answer is keep")
+def conflict_answer_keep(conflict_ctx):
+    assert conflict_ctx["answer"] == "keep"
+
+
+@given("an effort conflict dialog")
+def effort_dialog(conflict_ctx):
+    from gantt_app.core.effort import EditConflict
+    from gantt_app.views.advanced_tab import EffortConflictDialog
+    conflict = EditConflict(effort_type="Fixed Duration",
+                            fixed="duration",
+                            options=("work", "units"))
+    conflict_ctx["dialog"] = EffortConflictDialog(conflict_ctx["root"], conflict)
+    conflict_ctx["root"].update_idletasks()
+
+
+@when("an effort variable is chosen")
+def choose_effort_var(conflict_ctx):
+    conflict_ctx["dialog"]._choose("work")
+
+
+@then("the effort result is that variable")
+def effort_result_var(conflict_ctx):
+    assert conflict_ctx["dialog"].result == "work"
+
+
+@when("the effort dialog is cancelled")
+def cancel_effort(conflict_ctx):
+    conflict_ctx["dialog"]._cancel()
+
+
+@then("the effort result is None")
+def effort_result_none(conflict_ctx):
+    assert conflict_ctx["dialog"].result is None

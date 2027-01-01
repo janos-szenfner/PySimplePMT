@@ -116,3 +116,79 @@ Feature: Task Editor Advanced tab - deadline and constraint
   Scenario: A Start No Earlier Than constraint shows a blue bracket
     Given a chart task with a "SNET" constraint
     Then there is a blue bracket marker
+
+  Scenario: set_values reloads a fully dressed task
+    Given an Advanced tab for a task
+    When values are reloaded from a dressed task
+    Then the deadline box shows the new deadline
+    And the constraint dropdown shows the new constraint
+
+  Scenario: set_values handles a bare task
+    Given an Advanced tab for a task
+    When values are reloaded from a bare task
+    Then the deadline box is empty
+    And the constraint dropdown shows the NA label
+
+  Scenario: mark_mixed shows the various label
+    Given an Advanced tab for a task
+    When the tab is marked mixed
+    Then the constraint dropdown shows the various label
+
+  Scenario: revert_to_na clears the constraint
+    Given an Advanced tab for a task
+    When a constraint is set and then reverted
+    Then the constraint dropdown shows the NA label
+    And the constraint date box is empty
+
+  Scenario: Blurring an impossible date restores the last good one
+    Given an Advanced tab for a task
+    When the deadline box is blurred with an impossible date
+    Then the box returns to the last good text
+
+  Scenario: Blurring a good date keeps it
+    Given an Advanced tab for a task
+    When the deadline box is blurred with a good date
+    Then the box keeps the good date
+
+  Scenario: Blurring an empty box is allowed
+    Given an Advanced tab for a task
+    When the deadline box is blurred empty
+    Then no error is marked
+
+  Scenario: The paint survives a dead entry
+    Given an Advanced tab for a task
+    Then painting a destroyed entry does not raise
+
+  Scenario: The constraint conflict dialog keeps
+    Given a conflict dialog with predecessors
+    When keep is pressed
+    Then the result is keep
+
+  Scenario: The constraint conflict dialog removes
+    Given a conflict dialog with predecessors
+    When remove is pressed
+    Then the result is remove
+
+  Scenario: The constraint conflict dialog cancels on close
+    Given a conflict dialog with predecessors
+    When the dialog close is pressed
+    Then the result is cancel
+
+  Scenario: The constraint conflict dialog without predecessors
+    Given a conflict dialog without predecessors
+    Then it builds with no remove button
+
+  Scenario: The constraint conflict ask roundtrip
+    Given a conflict dialog with predecessors
+    When ask is answered by a timer on the conflict dialog
+    Then the conflict answer is keep
+
+  Scenario: The effort conflict dialog builds and chooses
+    Given an effort conflict dialog
+    When an effort variable is chosen
+    Then the effort result is that variable
+
+  Scenario: The effort conflict dialog cancels
+    Given an effort conflict dialog
+    When the effort dialog is cancelled
+    Then the effort result is None
