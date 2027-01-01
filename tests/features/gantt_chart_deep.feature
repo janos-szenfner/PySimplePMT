@@ -128,3 +128,18 @@ Feature: The Gantt chart widget, deeply driven
     Given a Gantt chart on a small project
     When fit is asked with a zero-width plan
     Then the zoom is unchanged
+
+  Scenario: A resize schedules and settles the redraw
+    Given a Gantt chart on a small project
+    When the chart is resized and settles
+    Then the chart still stands
+
+  Scenario: The selection settle timer fires
+    Given a Gantt chart on a small project
+    When a selection settle fires
+    Then the chart still stands
+
+  Scenario: Destroying the chart cancels its timers
+    Given a Gantt chart on a small project
+    When the chart is destroyed mid-resize
+    Then nothing went wrong

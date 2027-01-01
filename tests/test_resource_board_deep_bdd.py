@@ -256,3 +256,35 @@ def theme_applied(bctx):
 def board_shown(bctx):
     bctx.board.on_shown()
     bctx.board.focus_view()
+
+
+@when('a wheel arrives with the pointer over the heatmap')
+def wheel_pointer_over(bctx, monkeypatch):
+    board = bctx.board
+    monkeypatch.setattr(board, '_pointer_over_heatmap', lambda: True)
+    board._on_heatmap_wheel(SimpleNamespace(delta=120, state=0))
+    board._on_heatmap_wheel(SimpleNamespace(delta=-240, state=0))
+
+
+@when('a shift-wheel arrives over the heatmap')
+def shift_wheel(bctx, monkeypatch):
+    board = bctx.board
+    monkeypatch.setattr(board, '_pointer_over_heatmap', lambda: True)
+    board._on_heatmap_wheel(SimpleNamespace(delta=120, state=0x0001))
+
+
+@when('a button wheel event arrives')
+def button_wheel(bctx, monkeypatch):
+    board = bctx.board
+    monkeypatch.setattr(board, '_pointer_over_heatmap', lambda: True)
+    board._on_heatmap_wheel(SimpleNamespace(delta=0, num=4, state=0))
+    board._on_heatmap_wheel(SimpleNamespace(delta=0, num=5, state=0))
+    # the cold-pointer path answers an empty string
+    monkeypatch.setattr(board, '_pointer_over_heatmap', lambda: False)
+    assert board._on_heatmap_wheel(
+        SimpleNamespace(delta=120, state=0)) == ''
+    # and the TclError guard answers False
+    def broken():
+        raise tk.TclError('gone')
+    monkeypatch.setattr(board, 'winfo_containing', broken)
+    assert board._pointer_over_heatmap() is False

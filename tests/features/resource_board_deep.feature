@@ -93,3 +93,18 @@ Feature: The resource board, deeply driven
     Given a resourced board
     When the board is shown
     Then the board stands
+
+  Scenario: The heatmap wheel scrolls when the pointer is over it
+    Given a resourced board
+    When a wheel arrives with the pointer over the heatmap
+    Then the board stands
+
+  Scenario: The shift-wheel scrolls horizontally
+    Given a resourced board
+    When a shift-wheel arrives over the heatmap
+    Then the board stands
+
+  Scenario: The button-style wheel events answer
+    Given a resourced board
+    When a button wheel event arrives
+    Then the board stands

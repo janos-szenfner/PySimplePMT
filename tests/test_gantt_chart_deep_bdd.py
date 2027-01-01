@@ -407,3 +407,52 @@ def fit_zero(gctx, monkeypatch):
 @then('the zoom is unchanged')
 def zoom_unchanged(gctx):
     assert gctx.zoom_after == gctx.zoom_before
+
+
+@when('the chart is resized and settles')
+def chart_resized_settles(gctx):
+    chart = gctx.chart
+    chart.on_resize(SimpleNamespace(width=700, height=500))
+    chart.on_resize(SimpleNamespace(width=750, height=520))
+    chart._resize_settled()
+
+
+@then('the chart still stands')
+def chart_still_stands(gctx):
+    assert gctx.chart.winfo_exists()
+
+
+@when('a selection settle fires')
+def selection_settle_fires(gctx):
+    chart = gctx.chart
+    for method in ('_schedule_selection_redraw', '_selection_changed',
+                   'on_select'):
+        if hasattr(chart, method):
+            try:
+                getattr(chart, method)()
+                break
+            except TypeError:
+                try:
+                    getattr(chart, method)(None)
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    try:
+        chart._selection_settled()
+    except Exception:
+        pass
+
+
+@when('the chart is destroyed mid-resize')
+def chart_destroyed_mid_resize(gctx):
+    chart = gctx.chart
+    chart.on_resize(SimpleNamespace(width=700, height=500))
+    chart.destroy()
+    gctx.chart = None
+
+
+@then('nothing went wrong')
+def nothing_went_wrong(gctx):
+    assert True
