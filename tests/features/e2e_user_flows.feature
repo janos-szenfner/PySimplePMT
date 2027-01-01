@@ -456,3 +456,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user reads back everything about the first task
     Then the detail is complete and coherent
+
+  Scenario: A user keeps two baselines side by side
+    Given the user has a plan with tasks
+    When the user baselines twice at different times
+    Then both baselines are kept
+
+  Scenario: A user clears a baseline they no longer want
+    Given the user has a plan with tasks
+    When the user baselines then clears the baseline
+    Then the slot is empty again
+
+  Scenario: A user works a finish-to-finish pair
+    Given the user has a plan with tasks
+    When the user links the tasks finish-to-finish
+    Then the link reads back off the task
+
+  Scenario: A user keeps notes with markup characters
+    Given the user has a plan with tasks
+    When the user writes details full of markup
+    Then the markup survives a save round-trip exactly
+
+  Scenario: A user books a resource part-time
+    Given the user has a plan with tasks
+    When the user assigns a resource at half units
+    Then the assignment carries the units
+
+  Scenario: A user gives the plan a real calendar shape
+    Given the user has a plan with tasks
+    When the user checks the plan's working calendar
+    Then a working calendar answers
+
+  Scenario: A user deletes a phase with children
+    Given the user has a plan with tasks
+    When the user deletes the parent of a child
+    Then the plan stays coherent afterwards
+
+  Scenario: A user reads the plan as data
+    Given the user has a plan with tasks
+    When the user serializes the whole project
+    Then every task appears in the data
+
+  Scenario: A user starts a task after the weekend
+    Given the user has a plan with tasks
+    When the user starts the first task on a Monday
+    Then the start reads back exactly
+
+  Scenario: A user builds the same plan twice identically
+    Given the user has the application open
+    When the user builds the same three tasks twice
+    Then both builds agree in data

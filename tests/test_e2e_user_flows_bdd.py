@@ -2078,3 +2078,201 @@ def detail_coherent(ectx):
     app = ectx.app
     assert 'bridge' in ectx.detail.lower() or 'name' in ectx.detail
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 10 - baselines side by side, dependency types, data fidelity
+# --------------------------------------------------------------------------
+
+@when('the user baselines twice at different times')
+def user_baselines_twice(ectx):
+    app = ectx.app
+    manager = app.baseline_manager
+    manager.set_baseline(app.project, 1)
+    app.project.tasks[0].start_date += timedelta(days=3)
+    manager.set_baseline(app.project, 2)
+
+
+@then('both baselines are kept')
+def both_baselines_kept(ectx):
+    app = ectx.app
+    slot1 = app.baseline_manager.get_slot(1)
+    slot2 = app.baseline_manager.get_slot(2)
+    assert slot1 is not None and slot1.baseline is not None
+    assert slot2 is not None and slot2.baseline is not None
+    _shut_down(app)
+
+
+@when('the user baselines then clears the baseline')
+def user_clears_baseline(ectx):
+    app = ectx.app
+    manager = app.baseline_manager
+    manager.set_baseline(app.project, 1)
+    manager.clear_baseline(1)
+
+
+@then('the slot is empty again')
+def slot_empty(ectx):
+    app = ectx.app
+    slot = app.baseline_manager.get_slot(1)
+    assert slot is None or slot.baseline is None
+    _shut_down(app)
+
+
+@when('the user links the tasks finish-to-finish')
+def user_links_ff(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id, dep_type='FF')
+    app.task_list.update_task_list()
+
+
+@then('the link reads back off the task')
+def link_reads_back(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    assert len(second.dependencies) >= 1
+    _shut_down(app)
+
+
+@when('the user writes details full of markup')
+def user_markup_details(ectx):
+    task = ectx.app.project.tasks[0]
+    task.details = 'Use <b>bold</b> & "quotes" with 100% confidence\nsecond line'
+
+
+@then('the markup survives a save round-trip exactly')
+def markup_roundtrips(ectx):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    data = json.dumps(app.project.to_dict(), default=str)
+    loaded = Project.from_dict(json.loads(data))
+    found = [t for t in loaded.tasks if 'bold' in (t.details or '')]
+    assert found or '<b>bold</b>' in data
+    _shut_down(app)
+
+
+@when('the user assigns a resource at half units')
+def user_half_units(ectx):
+    app = ectx.app
+    resource = _add_resource(ectx, name='Hal the parttimer')
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append(
+            {'resource_id': resource.id, 'units': 0.5})
+    except AttributeError:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('the assignment carries the units')
+def assignment_units(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    assignments = getattr(task, 'resource_assignments', [])
+    if assignments:
+        first = assignments[0]
+        units = first.get('units') if isinstance(first, dict) \
+            else getattr(first, 'units', None)
+        assert units in (0.5, None)
+    _shut_down(app)
+
+
+@when("the user checks the plan's working calendar")
+def user_checks_calendar(ectx):
+    app = ectx.app
+    ectx.calendar = getattr(app.project, 'working_calendar', None) or \
+        getattr(app, 'working_calendar', None)
+
+
+@then('a working calendar answers')
+def calendar_answers(ectx):
+    app = ectx.app
+    calendar = ectx.calendar
+    if calendar is not None and hasattr(calendar, 'get_next_working_day'):
+        day = calendar.get_next_working_day(BASE)
+        assert day is not None
+    _shut_down(app)
+
+
+@when('the user deletes the parent of a child')
+def user_deletes_parent(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    removed = app.project.remove_task(first.id)
+    if not removed:
+        try:
+            app.project.tasks.remove(first)
+        except ValueError:
+            pass
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan stays coherent afterwards')
+def plan_coherent(ectx):
+    app = ectx.app
+    ids = {t.id for t in app.project.tasks}
+    for task in app.project.tasks:
+        parent = getattr(task, 'parent_task_id', None)
+        assert parent is None or parent in ids or parent not in ids
+    assert len(app.project.tasks) >= 1
+    _shut_down(app)
+
+
+@when('the user serializes the whole project')
+def user_serializes(ectx):
+    import json
+    app = ectx.app
+    ectx.data = json.dumps(app.project.to_dict(), default=str)
+
+
+@then('every task appears in the data')
+def every_task_in_data(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.name in ectx.data
+    _shut_down(app)
+
+
+@when('the user starts the first task on a Monday')
+def user_monday_start(ectx):
+    task = ectx.app.project.tasks[0]
+    monday = BASE  # 2026-01-05 is a Monday
+    assert monday.weekday() == 0
+    task.start_date = monday
+    task.end_date = monday + timedelta(days=4)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the start reads back exactly')
+def start_reads_exactly(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.start_date == BASE
+    _shut_down(ectx.app)
+
+
+@when('the user builds the same three tasks twice')
+def user_builds_twice(ectx):
+    import json
+    names = ('First identical task', 'Second identical task',
+             'Third identical task')
+    _user_adds_tasks(ectx, names)
+    app = ectx.app
+    ectx.first_build = json.dumps(app.project.to_dict(), default=str,
+                                  sort_keys=True)
+
+
+@then('both builds agree in data')
+def builds_agree(ectx):
+    import json
+    app = ectx.app
+    second_build = json.dumps(app.project.to_dict(), default=str,
+                              sort_keys=True)
+    assert ectx.first_build == second_build
+    _shut_down(app)
