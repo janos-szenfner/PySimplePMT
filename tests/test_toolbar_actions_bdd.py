@@ -7365,3 +7365,235 @@ def set_mode(tbar):
 @then('the controller receives the mode')
 def check_mode(tbar):
     assert tbar.modes == ['dark']
+
+
+# ------------------------------------------------------------------
+# the filter-definition builders' validation
+# ------------------------------------------------------------------
+
+def _capture_infos(tbar, monkeypatch):
+    import gantt_app.views.toolbar as tbmod
+    infos = []
+    monkeypatch.setattr(tbmod.messagebox, 'showinfo',
+                        lambda *a, **k: infos.append(a[1] if len(a) > 1 else ''))
+    tbar.infos = infos
+
+
+@when('the query definition is asked of an empty box')
+def empty_query_def(tbar, monkeypatch):
+    _capture_infos(tbar, monkeypatch)
+    tbar.answer = tbar.toolbar._query_filter_definition({'query': '  '})
+
+
+@then('no definition answers and a warning shows')
+def check_no_def_warn(tbar):
+    assert tbar.answer is None
+    assert tbar.infos
+
+
+@when('the query definition is asked of a broken query')
+def broken_query_def(tbar, monkeypatch):
+    _capture_infos(tbar, monkeypatch)
+    tbar.answer = tbar.toolbar._query_filter_definition(
+        {'query': 'and and or ((('})
+
+
+@then('no definition answers with a parse warning')
+def check_no_def_parse(tbar):
+    assert tbar.answer is None
+    assert tbar.infos
+
+
+@when('the query definition is asked of a sound query')
+def sound_query_def(tbar, monkeypatch):
+    _capture_infos(tbar, monkeypatch)
+    tbar.answer = tbar.toolbar._query_filter_definition(
+        {'query': 'duration > 5'})
+
+
+@then('the definition carries the query')
+def check_def_carries(tbar):
+    assert tbar.answer is not None
+    assert tbar.answer['query'] == 'duration > 5'
+    assert tbar.answer['show_in_menu'] is True
+
+
+@when('the rules definition is asked of empty specs')
+def empty_rules_def(tbar, monkeypatch):
+    _capture_infos(tbar, monkeypatch)
+    tbar.answer = tbar.toolbar._rules_filter_definition({'specs': {}})
+
+
+@then('no definition answers at all')
+def check_no_rules_def(tbar):
+    assert tbar.answer is None
+    assert tbar.infos
+
+
+# ------------------------------------------------------------------
+# applying grid filters and queries
+# ------------------------------------------------------------------
+
+def _give_counting_list(tbar):
+    applied = []
+    tbar.toolbar.task_list.apply_grid_filters = \
+        lambda specs, variances=None: (applied.append(dict(specs)) or (1, 2))
+    tbar.toolbar._refresh_toggle_states = lambda: None
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.applied = applied
+    tbar.reports = reports
+
+
+@when('a basic filter payload applies')
+def apply_basic(tbar):
+    _give_counting_list(tbar)
+    tbar.toolbar._apply_grid_filters(
+        {'specs': {'Task Name': {'op': 'contains', 'value': 'x'}}})
+
+
+@then('the grid receives the specs')
+def check_specs_received(tbar):
+    assert tbar.applied == [{'Task Name': {'op': 'contains', 'value': 'x'}}]
+    assert tbar.toolbar._active_named_filter is None
+    assert tbar.reports
+
+
+@when('an advanced payload applies')
+def apply_advanced(tbar, monkeypatch):
+    routed = []
+    monkeypatch.setattr(tbar.toolbar, '_apply_query_filter',
+                        lambda q: routed.append(q))
+    tbar.routed = routed
+    tbar.toolbar._apply_grid_filters({'mode': 'advanced', 'query': 'd > 1'})
+
+
+@then('the query path takes it')
+def check_query_routed(tbar):
+    assert tbar.routed == ['d > 1']
+
+
+@when('a sound query applies')
+def apply_sound_query(tbar):
+    _give_counting_list(tbar)
+    tbar.toolbar._apply_query_filter('duration > 5')
+
+
+@then('the grid answers with counts')
+def check_counts(tbar):
+    assert tbar.applied, 'the query never reached the grid'
+    assert tbar.toolbar._active_query == 'duration > 5'
+
+
+@when('a broken query applies')
+def apply_broken_query(tbar, monkeypatch):
+    _capture_infos(tbar, monkeypatch)
+    _give_counting_list(tbar)
+    tbar.toolbar._apply_query_filter('and and (((')
+
+
+@then('a warning shows instead')
+def check_warn_instead(tbar):
+    assert tbar.infos
+    assert not tbar.applied
+
+
+# ------------------------------------------------------------------
+# the pane-switching machinery
+# ------------------------------------------------------------------
+
+def _give_three_panes(tbar):
+    from tkinter import ttk
+    panes = ttk.Panedwindow(tbar.root, orient=tk.HORIZONTAL)
+    panes.pack(fill='both', expand=True)
+    tbar.toolbar.content_panes = panes
+    chart = ctk.CTkFrame(tbar.root)
+    dash = ctk.CTkFrame(tbar.root)
+    tbar.toolbar.gantt_chart = chart
+    tbar.toolbar.dashboard_frame = dash
+    tbar.toolbar.grid_view_only_var = tk.BooleanVar(value=False)
+    return panes, chart, dash
+
+
+@when('the chart is asked to show')
+def ask_chart_show(tbar):
+    panes, chart, dash = _give_three_panes(tbar)
+    panes.add(dash, weight=1)
+    tbar.panes = panes
+    tbar.chart = chart
+    tbar.toolbar.show_gantt_chart()
+
+
+@then('the chart is on the panes alone')
+def check_chart_alone(tbar):
+    slaves = [str(s) for s in tbar.panes.panes()]
+    assert str(tbar.chart) in slaves
+    assert len(slaves) == 1
+    assert tbar.toolbar.grid_view_only_var.get() is False
+
+
+@when('the timeline is asked to show')
+def ask_timeline_show(tbar):
+    panes, chart, dash = _give_three_panes(tbar)
+    panes.add(chart, weight=1)
+    refreshed = []
+    frame = ctk.CTkFrame(tbar.root)
+    frame.refresh = lambda: refreshed.append(1)
+    tbar.toolbar.timeline_frame = None
+    tbar.toolbar._timeline_factory = lambda: frame
+    tbar.refreshed = refreshed
+    tbar.frame = frame
+    tbar.panes = panes
+    tbar.toolbar.show_timeline()
+
+
+@then('the factory builds it and it refreshes')
+def check_timeline_built(tbar):
+    assert tbar.toolbar.timeline_frame is tbar.frame
+    slaves = [str(s) for s in tbar.panes.panes()]
+    assert str(tbar.frame) in slaves
+    assert tbar.refreshed == [1]
+
+
+@when('the timeline is asked with no factory')
+def ask_timeline_no_factory(tbar):
+    panes, chart, dash = _give_three_panes(tbar)
+    tbar.toolbar.timeline_frame = None
+    if hasattr(tbar.toolbar, '_timeline_factory'):
+        tbar.toolbar._timeline_factory = None
+    tbar.toolbar.show_timeline()
+
+
+@then('nothing is built')
+def check_nothing_built(tbar):
+    assert tbar.toolbar.timeline_frame is None
+
+
+@when('grid-only is switched on')
+def grid_only_on(tbar):
+    panes, chart, dash = _give_three_panes(tbar)
+    panes.add(chart, weight=1)
+    tbar.panes = panes
+    tbar.toolbar.toggle_grid_view_only()
+
+
+@then('no pane shows beside the grid')
+def check_no_pane(tbar):
+    assert len(tbar.panes.panes()) == 0
+    assert tbar.toolbar.grid_view_only_var.get() is True
+
+
+@when('grid-only is switched back off')
+def grid_only_off(tbar):
+    panes, chart, dash = _give_three_panes(tbar)
+    tbar.panes = panes
+    tbar.chart = chart
+    tbar.toolbar.grid_view_only_var.set(True)
+    tbar.toolbar.toggle_grid_view_only()
+
+
+@then('the chart shows again')
+def check_chart_back(tbar):
+    slaves = [str(s) for s in tbar.panes.panes()]
+    assert str(tbar.chart) in slaves
+    assert tbar.toolbar.grid_view_only_var.get() is False

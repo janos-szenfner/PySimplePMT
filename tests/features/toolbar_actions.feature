@@ -1910,3 +1910,68 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the theme mode is set through the toolbar
     Then the controller receives the mode
+
+  Scenario: An empty query box answers no definition
+    Given a toolbar over a scheduled plan
+    When the query definition is asked of an empty box
+    Then no definition answers and a warning shows
+
+  Scenario: A broken query answers no definition
+    Given a toolbar over a scheduled plan
+    When the query definition is asked of a broken query
+    Then no definition answers with a parse warning
+
+  Scenario: A sound query answers its definition
+    Given a toolbar over a scheduled plan
+    When the query definition is asked of a sound query
+    Then the definition carries the query
+
+  Scenario: Empty rules answer no definition
+    Given a toolbar over a scheduled plan
+    When the rules definition is asked of empty specs
+    Then no definition answers at all
+
+  Scenario: Applying a basic grid filter narrows the rows
+    Given a toolbar over a scheduled plan
+    When a basic filter payload applies
+    Then the grid receives the specs
+
+  Scenario: Applying an advanced payload routes to the query
+    Given a toolbar over a scheduled plan
+    When an advanced payload applies
+    Then the query path takes it
+
+  Scenario: Applying a sound query narrows the rows
+    Given a toolbar over a scheduled plan
+    When a sound query applies
+    Then the grid answers with counts
+
+  Scenario: Applying a broken query warns and keeps the rows
+    Given a toolbar over a scheduled plan
+    When a broken query applies
+    Then a warning shows instead
+
+  Scenario: Showing the chart hides the other panes
+    Given a toolbar over a scheduled plan
+    When the chart is asked to show
+    Then the chart is on the panes alone
+
+  Scenario: The first timeline showing builds the frame
+    Given a toolbar over a scheduled plan
+    When the timeline is asked to show
+    Then the factory builds it and it refreshes
+
+  Scenario: A timeline without a factory stays hidden
+    Given a toolbar over a scheduled plan
+    When the timeline is asked with no factory
+    Then nothing is built
+
+  Scenario: Grid-only hides every right-hand pane
+    Given a toolbar over a scheduled plan
+    When grid-only is switched on
+    Then no pane shows beside the grid
+
+  Scenario: Leaving grid-only brings the chart back
+    Given a toolbar over a scheduled plan
+    When grid-only is switched back off
+    Then the chart shows again
