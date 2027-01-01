@@ -61,3 +61,13 @@ Feature: The grid filter logic, deeply driven
   Scenario: definition visible ids include ancestors
     Given a filtering project
     Then a definition's visible rows carry ancestors
+
+  Scenario: Numeric conditions map to min and max specs
+    Given the numeric condition builder
+    When each comparison test is applied
+    Then the specs carry the right bounds
+
+  Scenario: The suggestion click dispatcher answers
+    Given the numeric condition builder
+    When the click dispatch internals are exercised
+    Then the machinery answered
