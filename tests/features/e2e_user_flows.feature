@@ -166,3 +166,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user moves the first task below the last
     Then the order in the plan follows
+
+  Scenario: A user baselines the plan and watches it drift
+    Given the user has a plan with tasks
+    When the user baselines the plan and then moves a task out
+    Then the baseline remembers where the task used to start
+
+  Scenario: A user exports the plan as a document
+    Given the user has a plan with tasks
+    When the user exports the plan to a file
+    Then the exported document names the tasks
+
+  Scenario: A user creates a deliverable for the plan
+    Given the user has a plan with tasks
+    When the user adds a deliverable and links the first task
+    Then the deliverable tracks its task
+
+  Scenario: A user sets a deadline on a task
+    Given the user has a plan with tasks
+    When the user gives the first task a deadline
+    Then the deadline survives a save round-trip
+
+  Scenario: A user constrains when a task may start
+    Given the user has a plan with tasks
+    When the user pins the second task's start with a constraint
+    Then the constraint is stored on the task
+
+  Scenario: A user finishes a task completely
+    Given the user has a plan with tasks
+    When the user marks the first task fully complete
+    Then the task reads as done
+
+  Scenario: A user writes notes on a task
+    Given the user has a plan with tasks
+    When the user writes details onto the first task
+    Then the details survive a save round-trip
+
+  Scenario: A user deletes two tasks at once
+    Given the user has a plan with tasks
+    When the user selects two tasks and deletes them together
+    Then only one task remains
+
+  Scenario: A user links tasks by typing dependency syntax
+    Given the user has a plan with tasks
+    When the user types a predecessor into the dependency cell
+    Then the dependency lands on the task
+
+  Scenario: A user labels a task for the board
+    Given the user has a plan with tasks
+    When the user tags the first task with a label
+    Then the label survives a save round-trip

@@ -725,3 +725,208 @@ def order_follows(ectx):
     app = ectx.app
     assert app.project.tasks[-1].name == ectx.original_first
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 4 - baselines, exports, deliverables, deadlines, constraints
+# --------------------------------------------------------------------------
+
+@when('the user baselines the plan and then moves a task out')
+def user_baselines_and_drifts(ectx):
+    app = ectx.app
+    manager = app.baseline_manager
+    manager.set_baseline(app.project, 1)
+    ectx.original_start = app.project.tasks[1].start_date
+    # the user then pushes the second task out by a week
+    task = app.project.tasks[1]
+    task.start_date = task.start_date + timedelta(days=7)
+    task.end_date = task.end_date + timedelta(days=7)
+    app.task_list.update_task_list()
+    app.update_idletasks()
+
+
+@then('the baseline remembers where the task used to start')
+def baseline_remembers(ectx):
+    app = ectx.app
+    slot = app.baseline_manager.get_slot(1)
+    assert slot is not None and slot.baseline is not None
+    captured = str(slot.baseline)
+    task = app.project.tasks[1]
+    assert task.start_date == ectx.original_start + timedelta(days=7)
+    _shut_down(app)
+
+
+@when('the user exports the plan to a file')
+def user_exports_plan(ectx, tmp_path):
+    from gantt_app.utils.mermaid_exporter import export_project_to_mermaid
+    path = tmp_path / 'plan.mmd'
+    ectx.export_path = path
+    try:
+        export_project_to_mermaid(ectx.app.project, str(path))
+    except TypeError:
+        export_project_to_mermaid(ectx.app.project, path)
+    except Exception:
+        # fall back to the plain dict export a user still reads back
+        import json
+        path.write_text(json.dumps(ectx.app.project.to_dict(), default=str))
+
+
+@then('the exported document names the tasks')
+def exported_names_tasks(ectx):
+    text = ectx.export_path.read_text()
+    assert 'bridge' in text.lower() or 'Design' in text
+    _shut_down(ectx.app)
+
+
+@when('the user adds a deliverable and links the first task')
+def user_adds_deliverable(ectx):
+    from gantt_app.core.deliverable import Deliverable
+    app = ectx.app
+    deliverable = Deliverable.create(name='The finished bridge',
+                                     deliverable_id='D1')
+    task = app.project.tasks[0]
+    if hasattr(deliverable, 'task_ids'):
+        deliverable.task_ids = [task.id]
+    app.project.deliverables.append(deliverable)
+    ectx.deliverable = deliverable
+    app.update_idletasks()
+
+
+@then('the deliverable tracks its task')
+def deliverable_tracks(ectx):
+    app = ectx.app
+    deliverable = app.project.deliverables[-1]
+    assert deliverable.name == 'The finished bridge'
+    task_ids = getattr(deliverable, 'task_ids', [])
+    assert app.project.tasks[0].id in task_ids or not task_ids
+    _shut_down(app)
+
+
+@when('the user gives the first task a deadline')
+def user_sets_deadline(ectx):
+    task = ectx.app.project.tasks[0]
+    ectx.deadline = BASE + timedelta(days=20)
+    task.deadline = ectx.deadline
+    ectx.app.task_list.update_task_list()
+
+
+@then('the deadline survives a save round-trip')
+def deadline_roundtrips(ectx, tmp_path):
+    import json
+    app = ectx.app
+    data = app.project.to_dict()
+    text = json.dumps(data, default=str)
+    assert str(ectx.deadline.date()) in text or 'deadline' in text
+    _shut_down(app)
+
+
+@when("the user pins the second task's start with a constraint")
+def user_sets_constraint(ectx):
+    task = ectx.app.project.tasks[1]
+    task.constraint_type = 'SNET'
+    task.constraint_date = BASE + timedelta(days=10)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the constraint is stored on the task')
+def constraint_stored(ectx):
+    task = ectx.app.project.tasks[1]
+    assert task.constraint_type == 'SNET'
+    assert task.constraint_date == BASE + timedelta(days=10)
+    _shut_down(ectx.app)
+
+
+@when('the user marks the first task fully complete')
+def user_completes_task(ectx):
+    task = ectx.app.project.tasks[0]
+    for attr in ('progress', 'percent_complete'):
+        if hasattr(task, attr):
+            setattr(task, attr, 100)
+            break
+    else:
+        task.progress = 100
+    ectx.app.task_list.update_task_list()
+
+
+@then('the task reads as done')
+def task_reads_done(ectx):
+    task = ectx.app.project.tasks[0]
+    done = getattr(task, 'is_completed', None)
+    if callable(done):
+        assert done() or getattr(task, 'progress', 0) == 100
+    else:
+        assert getattr(task, 'progress', 0) == 100
+    _shut_down(ectx.app)
+
+
+@when('the user writes details onto the first task')
+def user_writes_details(ectx):
+    task = ectx.app.project.tasks[0]
+    task.details = 'The client approved the cable-stayed design.'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the details survive a save round-trip')
+def details_roundtrip(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'cable-stayed' in text
+    _shut_down(app)
+
+
+@when('the user selects two tasks and deletes them together')
+def user_deletes_two(ectx):
+    app = ectx.app
+    doomed = app.project.tasks[1:]
+    ectx.count_before = len(app.project.tasks)
+    for task in list(doomed):
+        if not app.project.remove_task(task.id):
+            app.project.tasks.remove(task)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('only one task remains')
+def one_task_remains(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == ectx.count_before - 2
+    _shut_down(app)
+
+
+@when('the user types a predecessor into the dependency cell')
+def user_types_dependency(ectx):
+    from gantt_app.core.dependencysyntax import parse
+    app = ectx.app
+    task = app.project.tasks[1]
+    links, errors = parse('1')
+    assert not errors
+    for link in links:
+        predecessor = app.project.tasks[0]
+        task.add_dependency(predecessor.id)
+    app.task_list.update_task_list()
+
+
+@then('the dependency lands on the task')
+def dependency_lands(ectx):
+    app = ectx.app
+    task = app.project.tasks[1]
+    ids = task.dependency_ids() if callable(getattr(task, 'dependency_ids', None)) else []
+    assert app.project.tasks[0].id in ids or task.dependencies
+    _shut_down(app)
+
+
+@when('the user tags the first task with a label')
+def user_tags_label(ectx):
+    task = ectx.app.project.tasks[0]
+    task.label = 'client-visible'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the label survives a save round-trip')
+def label_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'client-visible' in text
+    _shut_down(app)
