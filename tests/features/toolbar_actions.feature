@@ -2055,3 +2055,88 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When an ordinary key reaches the net
     Then it passes through
+
+  Scenario: Opening a submenu places it beside the row
+    Given a toolbar over a scheduled plan
+    When a submenu opens for a row
+    Then a submenu window exists
+
+  Scenario: Closing the submenu destroys the window
+    Given a toolbar over a scheduled plan
+    When the open submenu is closed
+    Then the submenu window is gone
+
+  Scenario: The conversion treats a typeless item as an action
+    Given a toolbar over a scheduled plan
+    When a typeless item is converted
+    Then it becomes a plain action
+
+  Scenario: Watching the same handler twice registers it once
+    Given a toolbar over a scheduled plan
+    When the same dismissal handler watches twice
+    Then one registration stands
+
+  Scenario: Unwatching removes the handler from the window
+    Given a toolbar over a scheduled plan
+    When a watched handler is unwatched
+    Then the window forgets it
+
+  Scenario: Unwatching a handler never registered is tolerated
+    Given a toolbar over a scheduled plan
+    When an unknown handler is unwatched
+    Then nothing complains
+
+  Scenario: A click outside the menu dismisses it
+    Given a toolbar over a scheduled plan
+    When a click lands outside the open menu
+    Then the menu closes
+
+  Scenario: A click inside the menu leaves it open
+    Given a toolbar over a scheduled plan
+    When a click lands inside the open menu
+    Then the menu survives
+
+  Scenario: A click without a widget answers nothing
+    Given a toolbar over a scheduled plan
+    When a widgetless click arrives
+    Then the menu stays as it was
+
+  Scenario: A dropdown button opens its popup
+    Given a toolbar over a scheduled plan
+    When the dropdown button shows its menu
+    Then a popup is on screen
+
+  Scenario: Pressing the button again closes the popup
+    Given a toolbar over a scheduled plan
+    When the dropdown button shows its menu twice
+    Then no popup remains
+
+  Scenario: A submenu row opens a second level
+    Given a toolbar over a scheduled plan
+    When the submenu row is pressed
+    Then two popup levels stand
+
+  Scenario: Closing from a level keeps the shallower popup
+    Given a toolbar over a scheduled plan
+    When the deeper level closes
+    Then the first popup survives
+
+  Scenario: A click outside the button's menu closes it
+    Given a toolbar over a scheduled plan
+    When a click lands beyond the popup
+    Then the button's menu closes
+
+  Scenario: Selecting a menu item closes the menu and runs the command
+    Given a toolbar over a scheduled plan
+    When a menu item is selected
+    Then the command runs after the close
+
+  Scenario: A failing menu command answers with an error dialog
+    Given a toolbar over a scheduled plan
+    When a failing menu item is selected
+    Then the failure dialog shows
+
+  Scenario: Duplicate filter names earn numeric suffixes
+    Given a toolbar over a scheduled plan
+    When two same-named filters are uniquified
+    Then the second carries a suffix

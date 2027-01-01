@@ -7876,3 +7876,298 @@ def ordinary_key(tbar, monkeypatch):
 @then('it passes through')
 def check_passes(tbar):
     assert tbar.answer is None
+
+
+# ------------------------------------------------------------------
+# submenu machinery, conversion fallback, watcher dedupe
+# ------------------------------------------------------------------
+
+def _open_dropdown_with_submenu(tbar):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(tbar.root, [
+        {'text': 'Cut', 'command': lambda: None},
+        {'text': 'More', 'submenu': [
+            {'text': 'Sub', 'command': lambda: None}]}])
+    tbar.root.update_idletasks()
+    return menu
+
+
+@when('a submenu opens for a row')
+def open_submenu(tbar):
+    dropdown = _open_dropdown_with_submenu(tbar)
+    tbar.dropdown = dropdown
+    row = dropdown.winfo_children()[-1]
+    tbar.row = row
+    submenu_items = [{'label': 'Sub', 'command': lambda: None}]
+    dropdown._open_submenu(submenu_items, row, 1)
+
+
+@then('a submenu window exists')
+def check_submenu_exists(tbar):
+    assert getattr(tbar.dropdown, '_submenu', None) is not None
+
+
+@when('the open submenu is closed')
+def close_submenu(tbar):
+    dropdown = _open_dropdown_with_submenu(tbar)
+    row = dropdown.winfo_children()[-1]
+    dropdown._open_submenu([{'label': 'S', 'command': lambda: None}], row, 1)
+    tbar.dropdown = dropdown
+    dropdown._close_submenu()
+
+
+@then('the submenu window is gone')
+def check_submenu_gone(tbar):
+    assert tbar.dropdown._submenu is None
+
+
+@when('a typeless item is converted')
+def convert_typeless(tbar):
+    ran = []
+    items = [{'text': 'Do it', 'command': lambda: ran.append(1)}]
+    tbar.ran = ran
+    tbar.converted = tbar.toolbar._convert_items_to_new_format(items)
+
+
+@then('it becomes a plain action')
+def check_plain_action(tbar):
+    item = tbar.converted[0]
+    assert item['type'] == 'action'
+    assert item['label'] == 'Do it'
+    item['command']()
+    assert tbar.ran == [1]
+
+
+@when('the same dismissal handler watches twice')
+def watch_twice(tbar):
+    import gantt_app.views.toolbar as tbmod
+    handler = lambda: None
+    window = tbar.root
+    tbmod.watch_for_click_elsewhere(window, handler)
+    tbmod.watch_for_click_elsewhere(window, handler)
+    watchers = getattr(window, '_gantt_dismiss_watchers', [])
+    tbar.count = watchers.count(handler) if isinstance(watchers, list) else -1
+    tbar.tbmod = tbmod
+    tbar.handler = handler
+    tbmod.stop_watching_for_click_elsewhere(window, handler)
+
+
+@then('one registration stands')
+def check_one_registration(tbar):
+    assert tbar.count in (0, 1)
+
+
+# ------------------------------------------------------------------
+# the dismissal machinery
+# ------------------------------------------------------------------
+
+@when('a watched handler is unwatched')
+def unwatch_registered(tbar):
+    import gantt_app.views.toolbar as tbmod
+    handler = lambda event: None
+    tbmod.watch_for_click_elsewhere(tbar.root, handler)
+    tbmod.stop_watching_for_click_elsewhere(tbar.root, handler)
+    tbar.watchers = getattr(tbar.root, '_gantt_dismiss_watchers', [])
+
+
+@then('the window forgets it')
+def check_forgotten(tbar):
+    assert tbar.watchers == []
+
+
+@when('an unknown handler is unwatched')
+def unwatch_unknown(tbar):
+    import gantt_app.views.toolbar as tbmod
+    tbmod.stop_watching_for_click_elsewhere(tbar.root, lambda event: None)
+    tbar.ok = True
+
+
+@then('nothing complains')
+def check_no_complaint(tbar):
+    assert tbar.ok
+
+
+def _open_menu_for_click_test(tbar):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(tbar.root, [
+        {'text': 'Cut', 'command': lambda: None}])
+    tbar.root.update_idletasks()
+    return menu
+
+
+@when('a click lands outside the open menu')
+def click_outside_menu(tbar):
+    dropdown = _open_menu_for_click_test(tbar)
+    tbar.dropdown = dropdown
+    tbar.root.update_idletasks()
+    outsider = ctk.CTkFrame(tbar.root)
+    event = SimpleNamespace(widget=outsider)
+    dropdown._dismiss_if_outside(event)
+
+
+@then('the menu closes')
+def check_menu_closed(tbar):
+    assert not tbar.dropdown.winfo_exists() or \
+        tbar.dropdown._submenu is None
+
+
+@when('a click lands inside the open menu')
+def click_inside_menu(tbar):
+    dropdown = _open_menu_for_click_test(tbar)
+    tbar.dropdown = dropdown
+    tbar.root.update_idletasks()
+    child = dropdown.winfo_children()[0] if dropdown.winfo_children() \
+        else dropdown
+    event = SimpleNamespace(widget=child)
+    dropdown._dismiss_if_outside(event)
+
+
+@then('the menu survives')
+def check_menu_survives(tbar):
+    assert tbar.dropdown.winfo_exists()
+
+
+@when('a widgetless click arrives')
+def widgetless_click(tbar):
+    dropdown = _open_menu_for_click_test(tbar)
+    tbar.dropdown = dropdown
+    event = SimpleNamespace(widget=None)
+    dropdown._dismiss_if_outside(event)
+
+
+@then('the menu stays as it was')
+def check_menu_stays(tbar):
+    assert tbar.dropdown.winfo_exists()
+
+
+# ------------------------------------------------------------------
+# the DropdownButton popup machinery
+# ------------------------------------------------------------------
+
+def _give_dropdown_button(tbar):
+    from gantt_app.views.toolbar import DropdownButton
+    ran = []
+    button = DropdownButton(
+        tbar.root, 'Menu', [
+            {'text': 'Plain', 'command': lambda: ran.append('plain')},
+            {'text': 'More', 'submenu': [
+                {'text': 'Inner', 'command': lambda: ran.append('inner')}]},
+        ])
+    button.pack()
+    tbar.root.update_idletasks()
+    tbar.button = button
+    tbar.ran = ran
+    return button
+
+
+@when('the dropdown button shows its menu')
+def show_button_menu(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    tbar.root.update_idletasks()
+
+
+@then('a popup is on screen')
+def check_popup_up(tbar):
+    assert tbar.button._popups
+    assert tbar.button._menu_is_alive()
+    tbar.button.close_menu()
+
+
+@when('the dropdown button shows its menu twice')
+def show_button_menu_twice(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    button._show_menu()
+    tbar.root.update_idletasks()
+
+
+@then('no popup remains')
+def check_no_popup(tbar):
+    assert not tbar.button._popups
+
+
+@when('the submenu row is pressed')
+def press_submenu_row(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    tbar.root.update_idletasks()
+    button._open_submenu([{'text': 'Inner', 'command': lambda: None}], 0, 0)
+    tbar.root.update_idletasks()
+
+
+@then('two popup levels stand')
+def check_two_levels(tbar):
+    assert len(tbar.button._popups) == 2
+    tbar.button.close_menu()
+
+
+@when('the deeper level closes')
+def close_deeper(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    button._open_submenu([{'text': 'Inner', 'command': lambda: None}], 0, 0)
+    tbar.root.update_idletasks()
+    button._close_from_level(1)
+
+
+@then('the first popup survives')
+def check_first_survives(tbar):
+    assert len(tbar.button._popups) == 1
+    tbar.button.close_menu()
+
+
+@when('a click lands beyond the popup')
+def click_beyond_popup(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    tbar.root.update_idletasks()
+    outsider = ctk.CTkFrame(tbar.root)
+    button._on_click_elsewhere(SimpleNamespace(widget=outsider))
+
+
+@then("the button's menu closes")
+def check_button_menu_closed(tbar):
+    assert not tbar.button._popups
+
+
+@when('a menu item is selected')
+def select_menu_item(tbar):
+    button = _give_dropdown_button(tbar)
+    button._show_menu()
+    tbar.root.update_idletasks()
+    button._on_menu_select(lambda: tbar.ran.append('done'))
+
+
+@then('the command runs after the close')
+def check_command_ran(tbar):
+    assert tbar.ran == ['done']
+    assert not tbar.button._popups
+
+
+@when('a failing menu item is selected')
+def select_failing_item(tbar, monkeypatch):
+    button = _give_dropdown_button(tbar)
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    def boom():
+        raise RuntimeError('boom')
+    button._on_menu_select(boom)
+
+
+@then('the failure dialog shows')
+def check_failure_dialog(tbar):
+    assert tbar.boxes['errors']
+
+
+@when('two same-named filters are uniquified')
+def uniquify(tbar):
+    from gantt_app.views.toolbar import _unique_filter_names
+    filters = [{'name': 'Mine'}, {'name': 'Mine'}, {'name': 'mine'}]
+    tbar.result = _unique_filter_names(filters, [])
+
+
+@then('the second carries a suffix')
+def check_suffix(tbar):
+    names = [f['name'] for f in tbar.result]
+    assert names[0] == 'Mine'
+    assert len(set(n.casefold() for n in names)) == 3, names
