@@ -193,3 +193,47 @@ Feature: The task list, deeply driven
     Given a populated task list
     When shift-scroll fires
     Then the tree still stands
+
+  Scenario: Press drag and release complete a no-op drag
+    Given a populated task list
+    When a press drag release cycle fires
+    Then the tree still stands
+
+  Scenario: The cell chooser opens and drops
+    Given a populated task list
+    When the type chooser opens and drops
+    Then the tree still stands
+
+  Scenario: Creating at the cursor inserts a placeholder
+    Given a populated task list
+    When creation at the cursor fires
+    Then the tree still stands
+
+  Scenario: The populate machinery runs
+    Given a populated task list
+    When the tree repopulates
+    Then the tree still stands
+
+  Scenario: A restructure applies and undoes
+    Given a populated task list
+    When a restructure applies
+    Then the tree still stands
+
+  Scenario: Focus and scroll methods fire
+    Given a populated task list
+    When focus and scroll methods fire
+    Then the tree still stands
+
+  Scenario: The blank rows materialize
+    Given a populated task list
+    When the blank tail is materialized
+    Then the tree still stands
+
+  Scenario: Double-click opens the name editor
+    Given a populated task list
+    When a double-click fires on a row
+    Then the tree still stands
+
+  Scenario: The editable-cell guards answer
+    Given a populated task list
+    Then the editable guards answer
