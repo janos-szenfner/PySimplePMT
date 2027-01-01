@@ -9388,3 +9388,167 @@ def creation_cancelled(tbar, monkeypatch):
 @then('nothing is saved')
 def check_nothing_saved(tbar):
     assert tbar.saved == []
+
+
+# ------------------------------------------------------------------
+# the filter-manager's actions
+# ------------------------------------------------------------------
+
+@when('the manager applies a built-in')
+def manager_apply_builtin(tbar, monkeypatch):
+    matched = []
+    tbar.toolbar.task_list.apply_matching_ids = \
+        lambda ids: matched.append(set(ids))
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_report', lambda *a, **k: None)
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.matched = matched
+    tbar.toolbar._more_filters_apply(key)
+
+
+@then('the grid takes the matching rows')
+def check_grid_took(tbar):
+    assert tbar.matched, 'the matches never reached the grid'
+    assert tbar.toolbar._active_named_filter is None
+
+
+@when('the manager applies a custom')
+def manager_apply_custom(tbar, monkeypatch):
+    named = []
+    monkeypatch.setattr(tbar.toolbar, 'apply_named_filter',
+                        lambda name: named.append(name))
+    tbar.named = named
+    tbar.toolbar._more_filters_apply('Custom One')
+
+
+@then('the named filter path takes it')
+def check_named_took(tbar):
+    assert tbar.named == ['Custom One']
+
+
+@when('the manager highlights a custom')
+def manager_highlight_custom(tbar, monkeypatch):
+    painted = []
+    monkeypatch.setattr(tbar.toolbar, 'apply_highlight',
+                        lambda key: painted.append(key))
+    tbar.painted = painted
+    tbar.toolbar._more_filters_highlight('Custom One')
+
+
+@then('the custom key is painted')
+def check_custom_painted(tbar):
+    assert tbar.painted == ['custom:Custom One']
+
+
+@when('the manager edits a query filter')
+def manager_edit_query(tbar, monkeypatch):
+    opened = []
+    monkeypatch.setattr(tbar.toolbar, '_open_query_editor',
+                        lambda d, old_name: opened.append(('query', old_name)))
+    monkeypatch.setattr(tbar.toolbar, '_open_filter_definition',
+                        lambda d=None, old_name=None: opened.append(('rules', old_name)))
+    tbar.opened = opened
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Q', 'query': 'duration > 1'}]
+    tbar.toolbar._more_filters_edit('Q')
+
+
+@then('the query editor opens')
+def check_query_editor_opened(tbar):
+    assert tbar.opened == [('query', 'Q')]
+
+
+@when('the manager edits a rules filter')
+def manager_edit_rules(tbar, monkeypatch):
+    opened = []
+    monkeypatch.setattr(tbar.toolbar, '_open_query_editor',
+                        lambda d, old_name: opened.append(('query', old_name)))
+    monkeypatch.setattr(tbar.toolbar, '_open_filter_definition',
+                        lambda d=None, old_name=None: opened.append(('rules', old_name)))
+    tbar.opened = opened
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'R', 'rules': [{'column': 'Task Name'}]}]
+    tbar.toolbar._more_filters_edit('R')
+
+
+@then('the definition builder opens')
+def check_builder_opened(tbar):
+    assert tbar.opened == [('rules', 'R')]
+
+
+# ------------------------------------------------------------------
+# the manager's copy and delete
+# ------------------------------------------------------------------
+
+def _give_filter_store(tbar, monkeypatch):
+    saved = []
+    monkeypatch.setattr(tbar.toolbar, '_save_custom_filter',
+                        lambda d: saved.append(d))
+    monkeypatch.setattr(tbar.toolbar, '_unique_filter_name',
+                        lambda base: base + ' - Copy')
+    return saved
+
+
+@when('the manager copies a custom filter')
+def copy_custom(tbar, monkeypatch):
+    tbar.saved = _give_filter_store(tbar, monkeypatch)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': [{'column': 'Task Name'}]}]
+    tbar.answer = tbar.toolbar._more_filters_copy('Mine')
+
+
+@then('a twin is saved')
+def check_twin_saved(tbar):
+    assert tbar.saved, 'no clone was saved'
+    assert tbar.answer == 'Mine - Copy'
+
+
+@when('the manager copies a built-in')
+def copy_builtin(tbar, monkeypatch):
+    tbar.saved = _give_filter_store(tbar, monkeypatch)
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.toolbar.HIGHLIGHT_FILTER_RULES = dict(
+        getattr(tbar.toolbar, 'HIGHLIGHT_FILTER_RULES', {}))
+    tbar.toolbar.HIGHLIGHT_FILTER_RULES[key] = [{'column': 'x'}]
+    tbar.answer = tbar.toolbar._more_filters_copy(key)
+
+
+@then('the clone carries the rules')
+def check_clone_rules(tbar):
+    assert tbar.saved, 'no clone was saved'
+    assert tbar.saved[0]['rules'] == [{'column': 'x'}]
+
+
+@when('the manager deletes a filter')
+def delete_filter(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_report', lambda *a, **k: None)
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': []}, {'name': 'Other', 'rules': []}]
+    tbar.toolbar._more_filters_delete('Mine')
+
+
+@then('the set no longer holds it')
+def check_deleted(tbar):
+    names = [d['name'] for d in tbar.toolbar.project.custom_filters]
+    assert names == ['Other']
+
+
+@when('the manager deletes the active filter')
+def delete_active(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_report', lambda *a, **k: None)
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    cleared = []
+    tbar.toolbar.task_list.clear_grid_filters = lambda: cleared.append(1)
+    tbar.toolbar.project.custom_filters = [{'name': 'Mine', 'rules': []}]
+    tbar.toolbar._active_named_filter = 'Mine'
+    tbar.cleared = cleared
+    tbar.toolbar._more_filters_delete('Mine')
+
+
+@then('the grid filters clear too')
+def check_grid_cleared(tbar):
+    assert tbar.toolbar._active_named_filter is None
+    assert tbar.cleared == [1]

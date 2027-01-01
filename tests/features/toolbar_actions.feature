@@ -2457,3 +2457,48 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the creation dialog is cancelled
     Then nothing is saved
+
+  Scenario: The manager's apply on a built-in filters the grid
+    Given a toolbar over a scheduled plan
+    When the manager applies a built-in
+    Then the grid takes the matching rows
+
+  Scenario: The manager's apply on a custom names it
+    Given a toolbar over a scheduled plan
+    When the manager applies a custom
+    Then the named filter path takes it
+
+  Scenario: The manager's highlight on a custom prefixes it
+    Given a toolbar over a scheduled plan
+    When the manager highlights a custom
+    Then the custom key is painted
+
+  Scenario: The manager's edit routes a query filter to the editor
+    Given a toolbar over a scheduled plan
+    When the manager edits a query filter
+    Then the query editor opens
+
+  Scenario: The manager's edit routes a rules filter to the builder
+    Given a toolbar over a scheduled plan
+    When the manager edits a rules filter
+    Then the definition builder opens
+
+  Scenario: Copying a custom filter clones it under a fresh name
+    Given a toolbar over a scheduled plan
+    When the manager copies a custom filter
+    Then a twin is saved
+
+  Scenario: Copying a built-in clones its underlying rules
+    Given a toolbar over a scheduled plan
+    When the manager copies a built-in
+    Then the clone carries the rules
+
+  Scenario: Deleting a filter takes it out of the saved set
+    Given a toolbar over a scheduled plan
+    When the manager deletes a filter
+    Then the set no longer holds it
+
+  Scenario: Deleting the active named filter clears its application
+    Given a toolbar over a scheduled plan
+    When the manager deletes the active filter
+    Then the grid filters clear too
