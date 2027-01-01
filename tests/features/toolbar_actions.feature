@@ -1975,3 +1975,58 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When grid-only is switched back off
     Then the chart shows again
+
+  Scenario: A successful PNG export announces itself
+    Given a toolbar over a scheduled plan
+    When the PNG export succeeds
+    Then a success dialog shows
+
+  Scenario: A failed PNG export reports honestly
+    Given a toolbar over a scheduled plan
+    When the PNG export fails
+    Then the failure is reported
+
+  Scenario: A successful PDF export announces itself
+    Given a toolbar over a scheduled plan
+    When the PDF export succeeds
+    Then a success dialog shows for it
+
+  Scenario: A failed PDF export reports honestly
+    Given a toolbar over a scheduled plan
+    When the PDF export fails
+    Then the failure is reported too
+
+  Scenario: A cancelled PNG export does nothing
+    Given a toolbar over a scheduled plan
+    When the PNG export dialog is cancelled
+    Then nothing exports
+
+  Scenario: An unreadable binary project file gets the kind answer
+    Given a toolbar over a scheduled plan
+    When a binary project file will not read
+    Then the way forward is explained
+
+  Scenario: The legacy theme toggle reaches the controller
+    Given a toolbar over a scheduled plan
+    When the legacy theme toggle fires
+    Then the controller flips
+
+  Scenario: Resource Information opens with the project's pool
+    Given a toolbar over a scheduled plan
+    When resource settings open
+    Then the window receives the repository
+
+  Scenario: Copy with an empty selection copies nothing
+    Given a toolbar over a scheduled plan
+    When copy fires with nothing selected
+    Then the clipboard stays empty
+
+  Scenario: A failing search is logged and the box hears nothing
+    Given a toolbar over a scheduled plan
+    When the search itself raises
+    Then no count is reported
+
+  Scenario: The help button opens the user guide
+    Given a toolbar over a scheduled plan
+    When help is asked for
+    Then the guide opens on the window

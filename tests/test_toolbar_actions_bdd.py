@@ -7597,3 +7597,194 @@ def check_chart_back(tbar):
     slaves = [str(s) for s in tbar.panes.panes()]
     assert str(tbar.chart) in slaves
     assert tbar.toolbar.grid_view_only_var.get() is False
+
+
+# ------------------------------------------------------------------
+# PNG/PDF export paths, the binary-mpp answer
+# ------------------------------------------------------------------
+
+def _give_chart_exporter(tbar, monkeypatch, result, path='/tmp/out.img',
+                         fmt='png'):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod.filedialog, 'asksaveasfilename',
+                        lambda **kw: path)
+    calls = []
+    chart = SimpleNamespace()
+    setattr(chart, f'export_to_{fmt}', lambda p: calls.append(p) or result)
+    tbar.toolbar.gantt_chart = chart
+    tbar.calls = calls
+    return _capture_messageboxes(monkeypatch)
+
+
+@when('the PNG export succeeds')
+def png_success(tbar, monkeypatch):
+    tbar.boxes = _give_chart_exporter(tbar, monkeypatch, True)
+    monkeypatch.setattr(tbar.toolbar, '_report', lambda *a, **k: None)
+    tbar.toolbar.export_png()
+
+
+@then('a success dialog shows')
+def check_success_png(tbar):
+    assert tbar.calls, 'the export never ran'
+    assert tbar.boxes.get('infos'), 'no success dialog'
+
+
+@when('the PNG export fails')
+def png_failure(tbar, monkeypatch):
+    tbar.boxes = _give_chart_exporter(tbar, monkeypatch, False)
+    reported = []
+    monkeypatch.setattr(tbar.toolbar, '_report_static_export_failure',
+                        lambda fmt: reported.append(fmt))
+    tbar.reported = reported
+    tbar.toolbar.export_png()
+
+
+@then('the failure is reported')
+def check_failure_png(tbar):
+    assert tbar.reported == ['PNG']
+    assert not tbar.boxes.get('infos')
+
+
+@when('the PDF export succeeds')
+def pdf_success(tbar, monkeypatch):
+    tbar.boxes = _give_chart_exporter(tbar, monkeypatch, True, fmt='pdf')
+    tbar.toolbar.export_pdf()
+
+
+@then('a success dialog shows for it')
+def check_success_pdf(tbar):
+    assert tbar.boxes.get('infos')
+
+
+@when('the PDF export fails')
+def pdf_failure(tbar, monkeypatch):
+    tbar.boxes = _give_chart_exporter(tbar, monkeypatch, False, fmt='pdf')
+    reported = []
+    monkeypatch.setattr(tbar.toolbar, '_report_static_export_failure',
+                        lambda fmt: reported.append(fmt))
+    tbar.reported = reported
+    tbar.toolbar.export_pdf()
+
+
+@then('the failure is reported too')
+def check_failure_pdf(tbar):
+    assert tbar.reported == ['PDF']
+
+
+@when('the PNG export dialog is cancelled')
+def png_cancelled(tbar, monkeypatch):
+    tbar.boxes = _give_chart_exporter(tbar, monkeypatch, True, path='')
+    tbar.toolbar.export_png()
+
+
+@then('nothing exports')
+def check_nothing_exported(tbar):
+    assert not tbar.calls
+
+
+@when('a binary project file will not read')
+def binary_mpp_unreadable(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    target = tmp_path / 'plan.mpp'
+    target.write_bytes(b'x')
+    monkeypatch.setattr(tbmod.filedialog, 'askopenfilename',
+                        lambda **kw: str(target))
+    monkeypatch.setattr(tbmod, 'import_mpp_file', lambda p: None)
+    monkeypatch.setattr(tbmod, 'is_binary_mpp', lambda p: True)
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    tbar.toolbar.import_mpp()
+
+
+@then('the way forward is explained')
+def check_way_forward(tbar):
+    assert tbar.boxes.get('infos'), 'the kind answer never showed'
+    assert not tbar.boxes.get('errors'), 'an error dialog showed instead'
+
+
+# ------------------------------------------------------------------
+# legacy theme toggle, resource settings, empty-copy guard
+# ------------------------------------------------------------------
+
+@when('the legacy theme toggle fires')
+def legacy_toggle(tbar):
+    calls = []
+    tbar.toolbar.theme_controller = SimpleNamespace(
+        toggle=lambda: calls.append('toggle'))
+    tbar.calls = calls
+    tbar.toolbar.toggle_theme()
+
+
+@then('the controller flips')
+def check_flipped(tbar):
+    assert tbar.calls == ['toggle']
+
+
+@when('resource settings open')
+def open_settings(tbar, monkeypatch):
+    import gantt_app.views.resourcesettings as rs
+    captured = {}
+    class FakeWindow:
+        def __init__(self, master, repository, **kwargs):
+            captured.update(repository=repository, kwargs=kwargs)
+    monkeypatch.setattr(rs, 'ResourceSettingsWindow', FakeWindow)
+    tbar.captured = captured
+    tbar.toolbar.open_resource_settings()
+
+
+@then('the window receives the repository')
+def check_repository(tbar):
+    assert tbar.captured['repository'] is \
+        tbar.toolbar.project.resource_repository
+    assert 'on_save' in tbar.captured['kwargs']
+    assert 'on_changed' in tbar.captured['kwargs']
+
+
+@when('copy fires with nothing selected')
+def copy_empty(tbar):
+    copied = []
+    tbar.toolbar.clipboard_manager = SimpleNamespace(
+        copy=lambda ids: copied.append(ids))
+    tbar.toolbar.task_list.get_selected_task_ids = lambda: []
+    tbar.copied = copied
+    tbar.toolbar.copy_tasks()
+
+
+@then('the clipboard stays empty')
+def check_clipboard_empty(tbar):
+    assert tbar.copied == []
+
+
+# ------------------------------------------------------------------
+# the search failure guard and the help button
+# ------------------------------------------------------------------
+
+@when('the search itself raises')
+def search_raises(tbar):
+    def boom(needle):
+        raise RuntimeError('boom')
+    tbar.toolbar.task_list.apply_search = boom
+    tbar.toolbar.icon_toolbar.task_list = tbar.toolbar.task_list
+    reported = []
+    box = SimpleNamespace(report=lambda s, t: reported.append(1))
+    tbar.toolbar.icon_toolbar.search_box = box
+    tbar.reported = reported
+    tbar.toolbar.icon_toolbar._search_tasks('x')
+
+
+@then('no count is reported')
+def check_no_count(tbar):
+    assert tbar.reported == []
+
+
+@when('help is asked for')
+def ask_help(tbar, monkeypatch):
+    import gantt_app.help.userguide as ug
+    opened = []
+    monkeypatch.setattr(ug, 'show_user_guide', lambda w: opened.append(w))
+    tbar.opened = opened
+    tbar.toolbar.icon_toolbar.show_help()
+
+
+@then('the guide opens on the window')
+def check_guide_opened(tbar):
+    assert len(tbar.opened) == 1
