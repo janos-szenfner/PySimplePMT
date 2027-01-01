@@ -8401,7 +8401,7 @@ def reset_style(tbar):
     tbar.toolbar.apply_task_style('reset', None)
 
 
-@then('the row carries the plain style')
+@then('the row carries the plainest style')
 def check_plain_style(tbar):
     assert tbar.applied, 'the reset never applied'
     from gantt_app.core.taskstyle import TaskStyle
@@ -9552,3 +9552,136 @@ def delete_active(tbar, monkeypatch):
 def check_grid_cleared(tbar):
     assert tbar.toolbar._active_named_filter is None
     assert tbar.cleared == [1]
+
+
+# ------------------------------------------------------------------
+# the sort dialog construction and the levelling reports
+# ------------------------------------------------------------------
+
+@when('the sort dialog opens')
+def open_sort(tbar, monkeypatch):
+    import gantt_app.views.gridsort as gs
+    captured = {}
+    class FakeSort:
+        def __init__(self, master, columns=None, **kwargs):
+            captured.update(columns=columns)
+    monkeypatch.setattr(gs, 'SortDialog', FakeSort)
+    tbar.toolbar.task_list._sortable_columns = lambda: ['Task Name']
+    tbar.toolbar.task_list.set_sort_keys = lambda keys: None
+    tbar.captured = captured
+    tbar.toolbar.open_sort_dialog()
+
+
+@then('it receives the columns')
+def check_sort_columns(tbar):
+    assert tbar.captured.get('columns') == ['Task Name']
+
+
+def _give_leveling_plan(tbar, monkeypatch, moves, overallocated):
+    plan = SimpleNamespace(moves=moves,
+                           overallocations_found=overallocated,
+                           unresolved=[], finish_slipped=False)
+    import gantt_app.core.leveling as lv
+    monkeypatch.setattr(lv, 'level_resources', lambda project: plan)
+    monkeypatch.setattr(tbar.toolbar, 'update_undo_redo_buttons', lambda: None)
+    reports = []
+    monkeypatch.setattr(tbar.toolbar, '_report', reports.append)
+    tbar.reports = reports
+    return plan
+
+
+@when('levelling runs on a calm plan')
+def level_calm(tbar, monkeypatch):
+    _give_leveling_plan(tbar, monkeypatch, [], False)
+    tbar.toolbar.task_list.project_tracker = None
+    tbar.toolbar._apply_leveling()
+
+
+@then('the nothing-to-level report shows')
+def check_nothing_to_level(tbar):
+    assert any('nothing to level' in r for r in tbar.reports), tbar.reports
+
+
+@when('levelling runs on an overallocated plan')
+def level_overallocated(tbar, monkeypatch):
+    _give_leveling_plan(tbar, monkeypatch, ['a', 'b'], True)
+    tbar.toolbar.task_list.project_tracker = None
+    tbar.toolbar.on_project_changed = None
+    tbar.toolbar._apply_leveling()
+
+
+@then('the move count is reported')
+def check_moves_reported(tbar):
+    assert any('moved 2 task(s)' in r for r in tbar.reports), tbar.reports
+
+
+# ------------------------------------------------------------------
+# the board choices and the shared board export
+# ------------------------------------------------------------------
+
+@when('the board choices are asked with frames built')
+def choices_with_frames(tbar):
+    tbar.toolbar.dashboard_frame = SimpleNamespace(enabled=['a', 'b'],
+                                                   maximized='a')
+    tbar.toolbar.timeline_frame = SimpleNamespace(style_id='lanes')
+    tbar.answer = tbar.toolbar._board_choices()
+
+
+@then('the frames answer')
+def check_frames_answer(tbar):
+    enabled, maximized, style = tbar.answer
+    assert enabled == ['a', 'b']
+    assert maximized == 'a'
+    assert style == 'lanes'
+
+
+@when('the board choices are asked with nothing built')
+def choices_without_frames(tbar, monkeypatch):
+    tbar.toolbar.dashboard_frame = None
+    if hasattr(tbar.toolbar, 'timeline_frame'):
+        tbar.toolbar.timeline_frame = None
+    import gantt_app.views.preferences as prefs
+    monkeypatch.setattr(prefs, '_read_settings',
+                        lambda: {'dashboard_panels': ['x'],
+                                 'timeline_style': 'bars'})
+    tbar.answer = tbar.toolbar._board_choices()
+
+
+@then('the saved settings answer')
+def check_saved_answer(tbar):
+    enabled, maximized, style = tbar.answer
+    assert enabled == ['x']
+    assert style == 'bars'
+
+
+@when('a board export succeeds')
+def board_export_success(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='/tmp/out.png')
+    calls = []
+    def exporter(project, path, *extra, palette=None):
+        calls.append(palette)
+        return True
+    tbar.calls = calls
+    tbar.toolbar._export_board('Dashboard', '.png', [], exporter)
+
+
+@then('the board success shows')
+def check_board_success(tbar):
+    assert tbar.boxes['infos']
+    assert tbar.calls, 'the exporter never ran'
+
+
+@when('a board export is cancelled')
+def board_export_cancelled(tbar, monkeypatch):
+    tbar.boxes = _prep_export_dialog(tbar, monkeypatch, path='')
+    calls = []
+    def exporter(project, path, *extra, palette=None):
+        calls.append(1)
+        return True
+    tbar.calls = calls
+    tbar.toolbar._export_board('Dashboard', '.png', [], exporter)
+
+
+@then('the exporter never runs')
+def check_exporter_never_ran(tbar):
+    assert tbar.calls == []

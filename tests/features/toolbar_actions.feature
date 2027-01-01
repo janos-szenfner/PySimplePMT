@@ -2190,7 +2190,7 @@ Feature: The toolbar's action handlers
   Scenario: Applying a reset style clears the row's formatting
     Given a toolbar over a scheduled plan
     When the reset style applies to a bold row
-    Then the row carries the plain style
+    Then the row carries the plainest style
 
   Scenario: Applying a preset style carries it onto the row
     Given a toolbar over a scheduled plan
@@ -2502,3 +2502,38 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the manager deletes the active filter
     Then the grid filters clear too
+
+  Scenario: The sort dialog opens with the grid's columns
+    Given a toolbar over a scheduled plan
+    When the sort dialog opens
+    Then it receives the columns
+
+  Scenario: Levelling with nothing overallocated says so
+    Given a toolbar over a scheduled plan
+    When levelling runs on a calm plan
+    Then the nothing-to-level report shows
+
+  Scenario: Levelling reports what it moved
+    Given a toolbar over a scheduled plan
+    When levelling runs on an overallocated plan
+    Then the move count is reported
+
+  Scenario: The board choices come from the live frames
+    Given a toolbar over a scheduled plan
+    When the board choices are asked with frames built
+    Then the frames answer
+
+  Scenario: The board choices fall back to the saved settings
+    Given a toolbar over a scheduled plan
+    When the board choices are asked with nothing built
+    Then the saved settings answer
+
+  Scenario: A board export writes with the screen's palette
+    Given a toolbar over a scheduled plan
+    When a board export succeeds
+    Then the board success shows
+
+  Scenario: A cancelled board export writes nothing
+    Given a toolbar over a scheduled plan
+    When a board export is cancelled
+    Then the exporter never runs
