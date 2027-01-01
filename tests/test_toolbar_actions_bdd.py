@@ -10191,3 +10191,176 @@ def check_gan_rows_reported(tbar):
     assert not getattr(tbar, 'import_failed', False)
     assert any('1' in str(text) or 'task' in str(text).lower()
                for text in tbar.infos.get('infos', [])), tbar.infos
+
+
+# ------------------------------------------------------------------
+# hide indent, hotkeys, levelling aftermath
+# ------------------------------------------------------------------
+
+def _stub_indent_list(tbar, selected, folded):
+    class StubList:
+        def get_selected_task_ids(self):
+            return list(selected)
+        def hide_indent_tasks(self):
+            return folded
+    tbar.toolbar.task_list = StubList()
+    return tbar.toolbar
+
+
+@when('hide indent runs with a folding selection')
+def hide_indent_folding(tbar):
+    toolbar = _stub_indent_list(tbar, ['1'], True)
+    reported = []
+    toolbar._report = lambda text: reported.append(text)
+    tbar.reported = reported
+    toolbar.hide_indent_tasks()
+
+
+@then('the fold report shows')
+def check_fold_report(tbar):
+    assert any('folded' in text.lower() for text in tbar.reported), tbar.reported
+
+
+@when('hide indent runs with nothing selected')
+def hide_indent_empty(tbar):
+    toolbar = _stub_indent_list(tbar, [], False)
+    reported = []
+    toolbar._report = lambda text: reported.append(text)
+    tbar.reported = reported
+    toolbar.hide_indent_tasks()
+
+
+@then('the report asks for a row')
+def check_select_report(tbar):
+    assert any('select' in text.lower() for text in tbar.reported), tbar.reported
+
+
+@when('the new task hotkey fires')
+def fire_new_task_hotkey(tbar):
+    created = []
+    class StubList:
+        def create_task_at_cursor(self):
+            created.append(1)
+    tbar.toolbar.task_list = StubList()
+    tbar.created = created
+    tbar.toolbar._hotkey_new_task()
+
+
+@then('a creation at the cursor ran')
+def check_cursor_creation(tbar):
+    assert tbar.created == [1]
+
+
+class _FakePlan:
+    def __init__(self, moves, overallocated=False):
+        self.moves = moves
+        self.overallocations_found = overallocated
+        self.unresolved = []
+        self.finish_slipped = False
+
+
+@when('levelling finds nothing to move')
+def level_no_moves(tbar, monkeypatch):
+    from gantt_app.core import leveling
+    monkeypatch.setattr(leveling, 'level_resources',
+                        lambda project: _FakePlan([], False))
+    reported = []
+    tbar.toolbar._report = lambda text: reported.append(text)
+    tbar.toolbar.update_undo_redo_buttons = lambda: None
+    tbar.reported = reported
+    tbar.toolbar._apply_leveling()
+
+
+@then('the report says nothing was overallocated')
+def check_quiet_report(tbar):
+    assert any('overallocated' in text.lower() for text in tbar.reported), tbar.reported
+
+
+@when('levelling moves two rows')
+def level_two_moves(tbar, monkeypatch):
+    from gantt_app.core import leveling
+    monkeypatch.setattr(leveling, 'level_resources',
+                        lambda project: _FakePlan([('t1', 2), ('t2', 3)], True))
+    reported = []
+    tbar.toolbar._report = lambda text: reported.append(text)
+    tbar.toolbar.update_undo_redo_buttons = lambda: None
+    tbar.reported = reported
+    tbar.toolbar._apply_leveling()
+
+
+@then('the report mentions the moves')
+def check_moves_report(tbar):
+    assert any('level' in text.lower() or 'move' in text.lower() or 'delay' in text.lower()
+               for text in tbar.reported), tbar.reported
+
+
+# ------------------------------------------------------------------
+# the style-resolution machinery
+# ------------------------------------------------------------------
+
+@when('the style is asked with nothing selected')
+def style_no_selection(tbar):
+    tbar.toolbar._selected_task_ids = lambda: []
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('no style answer comes back')
+def check_no_style(tbar):
+    assert tbar.answer is None
+
+
+def _select_real_rows(tbar, count):
+    tasks = tbar.toolbar.project.tasks[:count]
+    ids = [task.id for task in tasks]
+    tbar.toolbar._selected_task_ids = lambda: list(ids)
+    return tasks
+
+
+@when('two bold rows are asked together')
+def two_bold_rows(tbar):
+    import dataclasses
+    tasks = _select_real_rows(tbar, 2)
+    for task in tasks:
+        task.style = dataclasses.replace(task.style, bold=True)
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('the shared style is bold')
+def check_shared_bold(tbar):
+    assert tbar.answer is not None
+    assert tbar.answer.bold is True
+
+
+@when('a bold and a plain row are asked together')
+def mixed_rows(tbar):
+    import dataclasses
+    tasks = _select_real_rows(tbar, 2)
+    tasks[0].style = dataclasses.replace(tasks[0].style, bold=True)
+    tasks[1].style = dataclasses.replace(tasks[1].style, bold=False)
+    tbar.answer = tbar.toolbar._selected_style()
+
+
+@then('the shared style is not bold')
+def check_not_bold(tbar):
+    assert tbar.answer is not None
+    assert tbar.answer.bold is False
+
+
+@when('the bold hotkey fires with a live bar')
+def bold_hotkey_live(tbar, monkeypatch):
+    applied = []
+    monkeypatch.setattr(tbar.toolbar, 'apply_task_style',
+                        lambda kind, on: applied.append((kind, on)))
+    class Bar:
+        enabled = True
+        _bold_on = False
+    class Icons:
+        style_bar = Bar()
+    tbar.toolbar.icon_toolbar = Icons()
+    tbar.applied = applied
+    tbar.toolbar._hotkey_style('bold')
+
+
+@then('the emphasis change is applied')
+def check_emphasis_applied(tbar):
+    assert tbar.applied == [('bold', True)], tbar.applied

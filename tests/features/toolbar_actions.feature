@@ -2670,3 +2670,48 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When a good GAN file imports
     Then the success reports the rows
+
+  Scenario: Hide indent folds the selected rows children away
+    Given a toolbar over a scheduled plan
+    When hide indent runs with a folding selection
+    Then the fold report shows
+
+  Scenario: Hide indent without a selection asks for one
+    Given a toolbar over a scheduled plan
+    When hide indent runs with nothing selected
+    Then the report asks for a row
+
+  Scenario: The new-task hotkey creates at the cursor
+    Given a toolbar over a scheduled plan
+    When the new task hotkey fires
+    Then a creation at the cursor ran
+
+  Scenario: Levelling with no moves reports a quiet plan
+    Given a toolbar over a scheduled plan
+    When levelling finds nothing to move
+    Then the report says nothing was overallocated
+
+  Scenario: Levelling moves report the count
+    Given a toolbar over a scheduled plan
+    When levelling moves two rows
+    Then the report mentions the moves
+
+  Scenario: The selected style is nothing without a selection
+    Given a toolbar over a scheduled plan
+    When the style is asked with nothing selected
+    Then no style answer comes back
+
+  Scenario: Agreeing rows share their emphasis
+    Given a toolbar over a scheduled plan
+    When two bold rows are asked together
+    Then the shared style is bold
+
+  Scenario: Disagreeing rows share no emphasis
+    Given a toolbar over a scheduled plan
+    When a bold and a plain row are asked together
+    Then the shared style is not bold
+
+  Scenario: The style hotkey applies to the selection
+    Given a toolbar over a scheduled plan
+    When the bold hotkey fires with a live bar
+    Then the emphasis change is applied
