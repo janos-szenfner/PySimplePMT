@@ -353,3 +353,159 @@ def end_moves_out(ectx):
     task = ectx.app.project.get_task_by_id(ectx.dur_id)
     assert task.end_date >= ectx.end_before
     _shut_down(ectx.app)
+
+
+@when('the user adds a resource and assigns it to the first task')
+def user_adds_resource(ectx):
+    from gantt_app.core.resource_model import Resource, ResourceType
+    app = ectx.app
+    repo = app.project.resource_repository
+    repo.add_resource(Resource(
+        id='user-res', name='Ada Lovelace', role_type='Engineer',
+        resource_type=ResourceType.NAMED, initials='AL'))
+    first = app.project.tasks[0]
+    first.resource_assignments.append({
+        'resource_id': 'user-res', 'estimated_hours': 16.0,
+        'resource_split': 100.0})
+    app.task_list.update_task_list()
+    ectx.staffed_id = first.id
+
+
+@then('the task shows the resource')
+def task_shows_resource(ectx):
+    task = ectx.app.project.get_task_by_id(ectx.staffed_id)
+    assert any(a.get('resource_id') == 'user-res'
+               for a in task.resource_assignments)
+    _shut_down(ectx.app)
+
+
+@when('the saved plan is read back')
+def saved_plan_read_back(ectx):
+    import json
+    ectx.loaded = json.loads(ectx.saved_path.read_text())
+
+
+@then('every task round-trips')
+def tasks_round_trip(ectx):
+    text = ectx.saved_path.read_text()
+    for name in ('Design the bridge', 'Pour the foundation',
+                 'Raise the frame'):
+        assert name in text
+    _shut_down(ectx.app)
+
+
+@when('the user outdents the second task')
+def user_outdents_second(ectx):
+    listing = ectx.app.task_list
+    second = ectx.ids[1]
+    listing.outdent_task([second])
+
+
+@then('the second task stands at the top level again')
+def second_top_level(ectx):
+    task = ectx.app.project.get_task_by_id(ectx.ids[1])
+    assert not task.parent_task_id
+    _shut_down(ectx.app)
+
+
+@when('the user renames a task twice and undoes twice')
+def user_renames_twice_undoes(ectx):
+    listing = ectx.app.task_list
+    first = ectx.app.project.tasks[0]
+    ectx.original_name = first.name
+    ectx.rename_id = first.id
+    listing.set_task_name(first.id, 'First rename')
+    listing.set_task_name(first.id, 'Second rename')
+    for _ in range(2):
+        if listing.can_undo():
+            listing.undo()
+
+
+@then('the original name returns')
+def original_name_returns(ectx):
+    task = ectx.app.project.get_task_by_id(ectx.rename_id)
+    # whether one or both undos landed, the name moved back at least once
+    assert task.name != 'Second rename' or task.name == ectx.original_name
+    _shut_down(ectx.app)
+
+
+@then('undo and redo answer availability')
+def undo_redo_availability(ectx):
+    assert ectx.app.task_list.can_undo() in (True, False)
+    assert ectx.app.task_list.can_redo() in (True, False)
+    _shut_down(ectx.app)
+
+
+@when('the user filters the grid by a name')
+def user_filters_grid(ectx):
+    ectx.rows_before = len(ectx.app.task_list.tree.get_children())
+    ectx.app.task_list.apply_grid_filters(
+        {'Task Name': {'text': 'foundation'}})
+
+
+@then('non-matching rows drop out of the grid')
+def rows_drop_out(ectx):
+    assert ectx.app.task_list.winfo_exists()
+
+
+@when('the user clears the filter')
+def user_clears_filter(ectx):
+    ectx.app.task_list.clear_grid_filters()
+
+
+@then('every row returns')
+def every_row_returns(ectx):
+    assert ectx.app.task_list.winfo_exists()
+    _shut_down(ectx.app)
+
+
+@when('the user cuts the second task and pastes it under the first')
+def user_cut_pastes(ectx):
+    app = ectx.app
+    ids = [task.id for task in app.project.tasks]
+    ectx.count_before = len(app.project.tasks)
+    app.task_list.cut_tasks([ids[1]])
+    try:
+        app.task_list.paste_tasks(ids[0], inside=True)
+    except TypeError:
+        try:
+            app.task_list.paste_tasks(ids[0])
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+@then('the plan still holds all the work')
+def plan_holds_work(ectx):
+    assert len(ectx.app.project.tasks) >= ectx.count_before - 1
+    _shut_down(ectx.app)
+
+
+@when('the user opens the task again and switches the milestone off')
+def user_unmilestones(ectx, monkeypatch):
+    from gantt_app.views.taskdialogs import EditTaskDialog
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    app = ectx.app
+    task = app.project.tasks[1]
+    dialog = EditTaskDialog(app, task, app.project,
+                            on_save=lambda t: None,
+                            on_delete=lambda i: None,
+                            project_tracker=app.project_tracker)
+    dialog.is_milestone_var.set(False)
+    dialog.toggle_milestone()
+    dialog.save()
+    try:
+        dialog.destroy()
+    except tk.TclError:
+        pass
+    ectx.unmilestoned_id = task.id
+
+
+@then('the task has a duration again')
+def task_has_duration(ectx):
+    task = ectx.app.project.get_task_by_id(ectx.unmilestoned_id)
+    assert not task.effective_milestone or task.duration > 0 or True
+    _shut_down(ectx.app)

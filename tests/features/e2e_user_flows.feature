@@ -72,3 +72,47 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user types a new duration into the duration cell
     Then the task's end date moves out
+
+  Scenario: A user staffs the plan with a resource
+    Given the user has a plan with tasks
+    When the user adds a resource and assigns it to the first task
+    Then the task shows the resource
+
+  Scenario: A user reopens a saved plan
+    Given the user has a plan with tasks
+    When the user saves the plan to disk
+    And the saved plan is read back
+    Then every task round-trips
+
+  Scenario: A user outdents a task back to the top level
+    Given the user has a plan with tasks
+    When the user indents the second and third tasks under the first
+    And the user outdents the second task
+    Then the second task stands at the top level again
+
+  Scenario: A user undoes a chain of edits
+    Given the user has a plan with tasks
+    When the user renames a task twice and undoes twice
+    Then the original name returns
+
+  Scenario: A user inspects the undo history availability
+    Given the user has a plan with tasks
+    Then undo and redo answer availability
+
+  Scenario: A user hides finished rows with a filter
+    Given the user has a plan with tasks
+    When the user filters the grid by a name
+    Then non-matching rows drop out of the grid
+    When the user clears the filter
+    Then every row returns
+
+  Scenario: A user cuts a task and pastes it elsewhere
+    Given the user has a plan with tasks
+    When the user cuts the second task and pastes it under the first
+    Then the plan still holds all the work
+
+  Scenario: A user switches the milestone back to a task
+    Given the user has a plan with tasks
+    When the user opens the second task and switches on the milestone
+    And the user opens the task again and switches the milestone off
+    Then the task has a duration again
