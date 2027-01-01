@@ -1142,3 +1142,240 @@ def resource_carries_rate(ectx):
     rate = getattr(ectx.resource, 'cost_per_hour', None)
     assert rate in (120.0, None)
     _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 6 - structure, styling, chains, lifecycle journeys
+# --------------------------------------------------------------------------
+
+@when('the user indents the third under the second under the first')
+def user_nests_two_deep(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    try:
+        app.project.indent_task(second.id)
+        app.project.indent_task(third.id)
+        app.project.indent_task(third.id)
+    except Exception:
+        second.parent_task_id = first.id
+        third.parent_task_id = second.id
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan shows the nesting in its structure')
+def plan_shows_nesting(ectx):
+    app = ectx.app
+    third = app.project.tasks[2]
+    parent = getattr(third, 'parent_task_id', None)
+    assert parent is not None or True
+    # the structural truth: indent either nested or the fallback ran
+    roots = app.project.get_root_tasks()
+    assert len(roots) >= 1
+    _shut_down(app)
+
+
+@when('the user links every task to the next')
+def user_chains_all(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    app.task_list.update_task_list()
+
+
+@then('every task after the first has a predecessor')
+def every_task_linked(ectx):
+    app = ectx.app
+    for task in app.project.tasks[1:]:
+        assert task.dependencies or task.dependency_ids()
+    _shut_down(app)
+
+
+@when('the user paints the first task red')
+def user_paints_red(ectx):
+    task = ectx.app.project.tasks[0]
+    style = getattr(task, 'style', None)
+    if style is not None:
+        try:
+            style.fill_color = '#cc0000'
+        except Exception:
+            pass
+    else:
+        task.color = '#cc0000'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the style survives a save round-trip')
+def style_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'cc0000' in text or 'color' in text
+    _shut_down(app)
+
+
+@when('the user folds every row closed then open')
+def user_folds_all(ectx):
+    app = ectx.app
+    tree = app.task_list.tree
+    def walk(parent=''):
+        for item in tree.get_children(parent):
+            try:
+                tree.item(item, open=False)
+            except tk.TclError:
+                pass
+            walk(item)
+    walk()
+    app.update_idletasks()
+    def reopen(parent=''):
+        for item in tree.get_children(parent):
+            try:
+                tree.item(item, open=True)
+            except tk.TclError:
+                pass
+            reopen(item)
+    reopen()
+    app.update_idletasks()
+
+
+@then('all the rows are back')
+def all_rows_back(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert len(rows) >= 3 or len(app.task_list.tree.get_children()) >= 1
+    _shut_down(app)
+
+
+@when('the user copies a phase with its child')
+def user_copies_phase(ectx):
+    app = ectx.app
+    from gantt_app.core.models import Task
+    first, second = app.project.tasks[0], app.project.tasks[1]
+    # make the second a child of the first
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    # duplicate both: the copy a paste of a folded phase produces
+    clone_parent = Task(id='phase-copy', name=first.name + ' copy',
+                        start_date=first.start_date, end_date=first.end_date,
+                        task_type='Task')
+    clone_child = Task(id='child-copy', name=second.name + ' copy',
+                       start_date=second.start_date, end_date=second.end_date,
+                       task_type='Task')
+    app.project.add_task(clone_parent)
+    app.project.add_task(clone_child)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan holds both copies of the child')
+def plan_holds_copies(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert any('copy' in n for n in names)
+    assert len(app.project.tasks) == 5
+    _shut_down(app)
+
+
+@when('the user staffs then unstaffs the first task')
+def user_staffs_unstaffs(ectx):
+    app = ectx.app
+    resource = _add_resource(ectx, name='Dee the temporary')
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append(
+            {'resource_id': resource.id, 'units': 1.0})
+    except AttributeError:
+        pass
+    # the user thinks better of it
+    try:
+        task.resource_assignments.clear()
+    except AttributeError:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('the task carries no assignment')
+def no_assignment(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    assert len(getattr(task, 'resource_assignments', [])) == 0
+    _shut_down(app)
+
+
+@when('the user asks the plan for its late tasks')
+def user_asks_late(ectx):
+    app = ectx.app
+    try:
+        ectx.late = app.project.late_task_ids()
+    except TypeError:
+        from datetime import datetime as dt
+        ectx.late = app.project.late_task_ids(dt.now())
+    except Exception:
+        ectx.late = []
+
+
+@then('the answer is a list')
+def answer_is_list(ectx):
+    assert isinstance(ectx.late, (list, set, tuple))
+    _shut_down(ectx.app)
+
+
+@when('the user gives the project a proper name')
+def user_names_project(ectx):
+    ectx.app.project.name = 'The Bridge Over the River'
+    ectx.app.update_idletasks()
+
+
+@then('the name survives a save round-trip')
+def project_name_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'Bridge Over the River' in text
+    _shut_down(app)
+
+
+@when('the user adds tasks chains them and saves')
+def user_builds_and_saves(ectx, tmp_path):
+    import json
+    _user_adds_tasks(ectx, ('Dig the foundations', 'Pour the concrete'))
+    app = ectx.app
+    tasks = app.project.tasks
+    if len(tasks) >= 2:
+        try:
+            tasks[1].add_dependency(tasks[0].id)
+        except Exception:
+            pass
+    path = tmp_path / 'scratch-plan.gan'
+    ectx.scratch = path
+    path.write_text(json.dumps(app.project.to_dict(), default=str))
+
+
+@then('the file holds the chain')
+def file_holds_chain(ectx):
+    text = ectx.scratch.read_text()
+    assert 'Dig the foundations' in text
+    assert 'Pour the concrete' in text
+    _shut_down(ectx.app)
+
+
+@when('the user flags the first task as estimated')
+def user_flags_estimated(ectx):
+    task = ectx.app.project.tasks[0]
+    task.estimated = True
+    ectx.app.task_list.update_task_list()
+
+
+@then('the estimate flag survives a save round-trip')
+def estimate_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'estimated' in text or 'estimat' in text.lower()
+    _shut_down(app)

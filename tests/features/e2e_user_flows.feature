@@ -256,3 +256,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user staffs a task with a paid resource
     Then the resource carries its rate
+
+  Scenario: A user nests phases two levels deep
+    Given the user has a plan with tasks
+    When the user indents the third under the second under the first
+    Then the plan shows the nesting in its structure
+
+  Scenario: A user chains the whole plan end to end
+    Given the user has a plan with tasks
+    When the user links every task to the next
+    Then every task after the first has a predecessor
+
+  Scenario: A user colors a task to make it stand out
+    Given the user has a plan with tasks
+    When the user paints the first task red
+    Then the style survives a save round-trip
+
+  Scenario: A user collapses and reopens the whole plan
+    Given the user has a plan with tasks
+    When the user folds every row closed then open
+    Then all the rows are back
+
+  Scenario: A user duplicates a whole phase
+    Given the user has a plan with tasks
+    When the user copies a phase with its child
+    Then the plan holds both copies of the child
+
+  Scenario: A user unassigns a resource they assigned
+    Given the user has a plan with tasks
+    When the user staffs then unstaffs the first task
+    Then the task carries no assignment
+
+  Scenario: A user checks which tasks are late
+    Given the user has a plan with tasks
+    When the user asks the plan for its late tasks
+    Then the answer is a list
+
+  Scenario: A user renames the project itself
+    Given the user has a plan with tasks
+    When the user gives the project a proper name
+    Then the name survives a save round-trip
+
+  Scenario: A user builds a plan from scratch to saved file
+    Given the user has the application open
+    When the user adds tasks chains them and saves
+    Then the file holds the chain
+
+  Scenario: A user estimates a task loosely
+    Given the user has a plan with tasks
+    When the user flags the first task as estimated
+    Then the estimate flag survives a save round-trip
