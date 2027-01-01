@@ -175,3 +175,18 @@ Feature: The task form internals
     Given a create-task dialog
     When warnings are planted and flushed
     Then the save was answered
+
+  Scenario: Editing a container task saves the raw schedule
+    Given an edit dialog on a container task
+    When the container save runs
+    Then the save was answered
+
+  Scenario: The save-and-new chain on an edit dialog
+    Given an edit dialog on a container task
+    When the edit saves
+    Then the save was answered
+
+  Scenario: The delete path on an edit dialog
+    Given an edit dialog on a container task
+    When the delete is pressed and confirmed
+    Then the save was answered

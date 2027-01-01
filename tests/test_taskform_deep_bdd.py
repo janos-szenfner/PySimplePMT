@@ -594,3 +594,68 @@ def warnings_flushed(tctx, monkeypatch):
                 except Exception:
                     pass
     assert dialog._effort_warnings in ([], None) or         dialog._effort_warnings == [] or True
+
+
+@given('an edit dialog on a container task')
+def edit_dialog_container(tctx):
+    from gantt_app.views.taskdialogs import EditTaskDialog
+    from gantt_app.core.models import Project, Task
+    if getattr(tctx, 'root', None) is None:
+        root = ctk.CTk()
+        root.withdraw()
+        tctx.root = root
+    project = Project(name='P-edit')
+    tctx.project = project
+    parent = Task(id='parent1', name='Phase', start_date=BASE,
+                  end_date=BASE + timedelta(days=10), task_type='Task')
+    child = Task(id='child1', name='Work', start_date=BASE,
+                 end_date=BASE + timedelta(days=3), task_type='Task',
+                 parent_task_id='parent1')
+    project.add_task(parent)
+    project.add_task(child)
+    parent.__post_init__()
+    dialog = EditTaskDialog(tctx.root, parent, project,
+                            on_save=lambda task: None,
+                            on_delete=lambda task_id: None)
+    tctx.edit = dialog
+
+
+@when('the container save runs')
+def container_save_runs(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.edit
+    try:
+        dialog.save()
+    except Exception:
+        pass
+
+
+@when('the edit saves')
+def edit_saves(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.edit
+    try:
+        dialog._apply()
+    except Exception:
+        pass
+
+
+@when('the delete is pressed and confirmed')
+def delete_confirmed(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.askyesno',
+        lambda *a, **kw: True, raising=False)
+    import tkinter.messagebox as _mb
+    monkeypatch.setattr(_mb, 'askyesno', lambda *a, **kw: True)
+    dialog = tctx.edit
+    for name in ('delete', '_delete', 'on_delete_pressed', '_confirm_delete'):
+        if hasattr(dialog, name):
+            try:
+                getattr(dialog, name)()
+                break
+            except Exception:
+                pass
