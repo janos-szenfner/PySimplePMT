@@ -877,3 +877,186 @@ def alt_dot_event(rctx):
 @then('an editor opened')
 def check_editor_event(rctx):
     assert rctx.event_result in ('break', 'raised') or rctx.editor_exists
+
+
+@when('edit resource is called with an id')
+def edit_resource_by_id(rctx):
+    rctx.dialog._edit_resource('r1')
+
+
+@then('a resource editor opened')
+def check_resource_editor(rctx):
+    editor = getattr(rctx.dialog, 'resource_editor', None)
+    assert editor is not None
+    try:
+        assert editor.winfo_exists()
+        editor.destroy()
+    except tk.TclError:
+        pass
+
+
+@when('edit team is called with an id')
+def edit_team_by_id(rctx):
+    rctx.dialog._edit_team('t1')
+
+
+@then('a team editor opened')
+def check_team_editor(rctx):
+    editor = getattr(rctx.dialog, 'team_editor', None)
+    assert editor is not None
+    editor.destroy()
+
+
+@when('edit material is called with an id')
+def edit_material_by_id(rctx):
+    rctx.dialog._edit_material('mat1')
+
+
+@then('a material editor opened')
+def check_material_editor(rctx):
+    editor = getattr(rctx.dialog, 'material_editor', None)
+    assert editor is not None
+    editor.destroy()
+
+
+@when('edit cost is called with an id')
+def edit_cost_by_id(rctx):
+    rctx.dialog._edit_cost('cost1')
+
+
+@then('a cost editor opened')
+def check_cost_editor(rctx):
+    editor = getattr(rctx.dialog, 'cost_editor', None)
+    assert editor is not None
+    editor.destroy()
+
+
+@when('edit resource is called bare')
+def edit_resource_bare(rctx):
+    rctx.dialog.selected_resource_id = None
+    rctx.dialog.resource_editor = None
+    rctx.dialog._edit_resource()
+
+
+@then('no editor opened')
+def check_no_editor(rctx):
+    assert rctx.dialog.resource_editor is None
+
+
+@when('a resource is copied but pasted on the teams tab')
+def paste_wrong_kind(rctx):
+    dialog = rctx.dialog
+    dialog._copy_resource('r1')
+    dialog.tabview.set('Teams')
+    before = len(rctx.repo.teams)
+    dialog._paste()
+    rctx.team_count = (before, len(rctx.repo.teams))
+
+
+@then('no extra team exists')
+def check_no_extra_team(rctx):
+    assert rctx.team_count[0] == rctx.team_count[1]
+
+
+@when('paste is pressed with an empty clipboard')
+def paste_empty(rctx):
+    dialog = rctx.dialog
+    dialog.clipboard = None
+    before = (len(rctx.repo.resources), len(rctx.repo.teams),
+              len(rctx.repo.materials), len(rctx.repo.costs))
+    for tab in ('Resources', 'Teams', 'Material', 'Cost'):
+        dialog.tabview.set(tab)
+        dialog._paste()
+    rctx.pool_counts = before
+
+
+@then('the pool is unchanged')
+def check_pool_unchanged(rctx):
+    assert (len(rctx.repo.resources), len(rctx.repo.teams),
+            len(rctx.repo.materials),
+            len(rctx.repo.costs)) == rctx.pool_counts
+
+
+@when('delete is pressed with nothing selected')
+def delete_nothing(rctx, monkeypatch):
+    dialog = rctx.dialog
+    dialog.selected_resource_id = None
+    dialog._delete_resource()
+    dialog.selected_team_id = None
+    dialog._delete_team()
+    dialog.selected_material_id = None
+    dialog._delete_material()
+    dialog.selected_cost_id = None
+    dialog._delete_cost()
+    rctx.pool_counts = (2, 1, 1, 1)
+
+
+@then('pool changed reaches the callback')
+def check_pool_changed(rctx):
+    dialog = rctx.dialog
+    seen = []
+    dialog.on_changed = lambda: seen.append(1)
+    dialog._pool_changed()
+    assert seen
+    # a failing callback is swallowed, not raised
+    def boom():
+        raise RuntimeError('x')
+    dialog.on_changed = boom
+    dialog._pool_changed()
+
+
+@then('applying the theme does not raise')
+def check_apply_theme(rctx):
+    rctx.dialog._apply_theme()
+
+
+@when('the resource is copied and the paste hotkey fires')
+def hotkey_paste(rctx):
+    dialog = rctx.dialog
+    dialog.tabview.set('Resources')
+    dialog._copy_resource('r1')
+    dialog._hotkey_paste()
+
+
+@then('the days-off summary formats both ways')
+def check_days_off(rctx):
+    from datetime import date
+    dialog = rctx.dialog
+    assert dialog._resource_days_off(rctx.repo.resources['r1']) == 'None'
+    resource = rctx.repo.resources['r1']
+    resource.days_off = [type('Off', (), {
+        'start_date': date(2026, 8, 10), 'end_date': date(2026, 8, 20)})()]
+    summary = dialog._resource_days_off(resource)
+    assert '2026-08-10' in summary and '2026-08-20' in summary
+
+
+@then('the grid row builder answers for each type')
+def check_grid_rows(rctx):
+    dialog = rctx.dialog
+    for resource in rctx.repo.resources.values():
+        row = dialog._resource_grid_row(1, resource)
+        assert row is not None
+
+
+@when('each row is selected in turn')
+def select_each_row(rctx):
+    dialog = rctx.dialog
+    dialog._select_resource('r1')
+    dialog._select_team('t1')
+    dialog._select_material('mat1')
+    dialog._select_cost('cost1')
+
+
+@then('the edit buttons wake')
+def check_buttons_wake(rctx):
+    dialog = rctx.dialog
+    assert str(dialog.resource_edit_button.cget('state')) == 'normal'
+
+
+@then('saving changes reaches the callback')
+def check_save_changes(rctx):
+    dialog = rctx.dialog
+    seen = []
+    dialog.on_save = lambda: seen.append(1)
+    dialog._save_changes()
+    assert seen

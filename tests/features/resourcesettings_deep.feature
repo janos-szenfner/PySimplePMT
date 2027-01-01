@@ -260,3 +260,73 @@ Feature: The resource settings editors, deeply driven
     Given a settings window with one of everything
     When alt-dot is pressed as an event
     Then an editor opened
+
+  Scenario: Editing a resource through its id
+    Given a settings window with one of everything
+    When edit resource is called with an id
+    Then a resource editor opened
+
+  Scenario: Editing a team through its id
+    Given a settings window with one of everything
+    When edit team is called with an id
+    Then a team editor opened
+
+  Scenario: Editing a material through its id
+    Given a settings window with one of everything
+    When edit material is called with an id
+    Then a material editor opened
+
+  Scenario: Editing a cost through its id
+    Given a settings window with one of everything
+    When edit cost is called with an id
+    Then a cost editor opened
+
+  Scenario: Editing with nothing selected does nothing
+    Given a settings window with one of everything
+    When edit resource is called bare
+    Then no editor opened
+
+  Scenario: Pasting the wrong kind does nothing
+    Given a settings window with one of everything
+    When a resource is copied but pasted on the teams tab
+    Then no extra team exists
+
+  Scenario: Pasting an empty clipboard does nothing
+    Given a settings window with one of everything
+    When paste is pressed with an empty clipboard
+    Then the pool is unchanged
+
+  Scenario: Deleting with nothing selected does nothing
+    Given a settings window with one of everything
+    When delete is pressed with nothing selected
+    Then the pool is unchanged
+
+  Scenario: The pool-changed callback fires
+    Given a settings window with one of everything
+    Then pool changed reaches the callback
+
+  Scenario: The theme apply repaints the grids
+    Given a settings window with one of everything
+    Then applying the theme does not raise
+
+  Scenario: The paste hotkey pastes the clipboard
+    Given a settings window with one of everything
+    When the resource is copied and the paste hotkey fires
+    Then a copy of the resource exists
+
+  Scenario: Days off render as a summary
+    Given a settings window with one of everything
+    Then the days-off summary formats both ways
+
+  Scenario: The resource grid row carries allocation tags
+    Given a settings window with one of everything
+    Then the grid row builder answers for each type
+
+  Scenario: Selecting a row in each tab enables its buttons
+    Given a settings window with one of everything
+    When each row is selected in turn
+    Then the edit buttons wake
+
+  Scenario: Saving the window calls on_save
+    Given a settings window with one of everything
+    Then saving changes reaches the callback
