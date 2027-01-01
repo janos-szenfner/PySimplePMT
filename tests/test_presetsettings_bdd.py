@@ -194,3 +194,158 @@ def _teardown(ctx):
             ctx.root.destroy()
         except Exception:
             pass
+
+
+# ------------------------------------------------------------------
+# the preset editor dialog
+# ------------------------------------------------------------------
+
+def _editors(ctx):
+    found = []
+    def walk(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, ctk.CTkToplevel):
+                try:
+                    if child.winfo_exists():
+                        found.append(child)
+                except tk.TclError:
+                    pass
+            walk(child)
+    walk(ctx.root)
+    return found
+
+
+@when('the add button is pressed')
+def press_add(ctx):
+    buttons = [w for w in ctx.tab.winfo_children()
+               if isinstance(w, ctk.CTkButton) and 'Add' in w.cget('text')]
+    assert buttons, 'no add button'
+    buttons[0].invoke()
+    ctx.root.update_idletasks()
+
+
+@then('an editor dialog opens with the default seed')
+def check_editor_open(ctx):
+    editors = _editors(ctx)
+    assert editors, 'no editor opened'
+    ctx.editor = editors[0]
+    assert ctx.editor.name_entry.get() == 'Custom preset'
+
+
+@when("the custom row's Edit is pressed")
+def press_edit(ctx):
+    _row, widgets = _row_of_preset(ctx, 'Mine')
+    for button in _buttons(_flatten(widgets)):
+        if button.cget('text') == 'Edit':
+            button.invoke()
+            return
+    raise AssertionError('no Edit button found')
+
+
+@then('the editor is seeded with "Mine"')
+def check_editor_seed(ctx):
+    editors = _editors(ctx)
+    assert editors, 'no editor opened'
+    ctx.editor = editors[0]
+    assert ctx.editor.name_entry.get() == 'Mine'
+
+
+@when('an editor dialog is built directly')
+def build_editor(ctx):
+    from gantt_app.views.presetsettings import PresetEditorDialog
+    ctx.saved = []
+    ctx.editor = PresetEditorDialog(
+        ctx.root,
+        on_save=lambda name, style, badge, colour:
+        ctx.saved.append((name, style, badge, colour)))
+    ctx.root.update_idletasks()
+
+
+@when('the save is pressed with a name typed')
+def save_with_name(ctx):
+    ctx.editor.name_entry.delete(0, tk.END)
+    ctx.editor.name_entry.insert(0, 'Typed name')
+    ctx.editor._save()
+    ctx.root.update_idletasks()
+
+
+@then('the save callback receives the fields')
+def check_saved_fields(ctx):
+    assert len(ctx.saved) == 1
+    name, style, badge, colour = ctx.saved[0]
+    assert name == 'Typed name'
+    assert badge
+    assert colour
+
+
+@when('the save is pressed with everything empty')
+def save_empty(ctx):
+    ctx.editor.name_entry.delete(0, tk.END)
+    ctx.editor.badge_entry.delete(0, tk.END)
+    ctx.editor._save()
+    ctx.root.update_idletasks()
+
+
+@then('the callback receives the fallback values')
+def check_fallbacks(ctx):
+    assert len(ctx.saved) == 1
+    name, style, badge, colour = ctx.saved[0]
+    assert name == 'Custom preset'
+    assert badge
+    assert colour
+
+
+@when('the save callback raises')
+def save_raises(ctx):
+    def boom(*args):
+        raise ValueError('broken')
+    ctx.editor.on_save = boom
+    ctx.editor._save()
+    ctx.root.update_idletasks()
+
+
+@then('the dialog closes anyway')
+def check_dialog_closed(ctx):
+    try:
+        exists = bool(ctx.editor.winfo_exists())
+    except tk.TclError:
+        exists = False
+    assert not exists
+
+
+@when('the bold switch is flicked')
+def flick_bold(ctx):
+    ctx.editor.bold._value_var.set(True)
+    ctx.editor._repaint_preview()
+    ctx.root.update_idletasks()
+
+
+@then('the preview font is bold')
+def check_preview_bold(ctx):
+    font = ctx.editor.preview.cget('font')
+    assert 'bold' in str(font).lower() or font.cget('weight') == 'bold'
+
+
+@when('the seed preset is asked for')
+def ask_seed(ctx):
+    from gantt_app.views.presetsettings import _seed_preset
+    ctx.seed = _seed_preset()
+
+
+@then('it is a custom with a badge and a fill')
+def check_seed(ctx):
+    assert ctx.seed.is_builtin is False
+    assert ctx.seed.badge
+    assert ctx.seed.style.fill_color == '#fff2cc'
+
+
+@pytest.fixture(autouse=True)
+def _close_editors(ctx):
+    yield
+    if ctx.root is not None:
+        try:
+            for stray in ctx.root.winfo_children():
+                if isinstance(stray, ctk.CTkToplevel):
+                    stray.destroy()
+        except Exception:
+            pass
