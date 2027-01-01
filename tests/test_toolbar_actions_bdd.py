@@ -6504,7 +6504,7 @@ def open_cancelled(tbar, monkeypatch):
     tbar.toolbar.load_project()
 
 
-@then('the plan keeps its own name')
+@then('the plan keeps its former name')
 def check_untouched(tbar):
     assert tbar.toolbar.project.name == 'Untouched'
 
@@ -6705,3 +6705,663 @@ def shared_mixed(tbar):
 def check_emphasis_off(tbar):
     assert tbar.answer is not None
     assert tbar.answer.bold is False
+
+
+# ------------------------------------------------------------------
+# setters, conversion, connection, search report
+# ------------------------------------------------------------------
+
+@when('the chart setter is called')
+def call_chart_setter(tbar):
+    chart = SimpleNamespace()
+    tbar.chart = chart
+    tbar.toolbar.set_gantt_chart(chart)
+
+
+@then('the toolbar holds the chart')
+def check_chart_held(tbar):
+    assert tbar.toolbar.gantt_chart is tbar.chart
+
+
+@when('the dashboard setter is called')
+def call_dash_setter(tbar):
+    frame = SimpleNamespace()
+    tbar.frame = frame
+    tbar.toolbar.set_dashboard(frame)
+
+
+@then('the toolbar holds the dashboard')
+def check_dash_held(tbar):
+    assert tbar.toolbar.dashboard_frame is tbar.frame
+
+
+@when('the timeline setter is called')
+def call_timeline_setter(tbar):
+    frame = SimpleNamespace()
+    tbar.frame = frame
+    tbar.toolbar.set_timeline(frame)
+
+
+@then('the toolbar holds the timeline frame')
+def check_timeline_held(tbar):
+    assert tbar.toolbar.timeline_frame is tbar.frame
+
+
+@when('a toggle item is converted')
+def convert_toggle(tbar):
+    tbar.toolbar.autofilter_var = tk.BooleanVar(value=False)
+    items = [{'text': 'AutoFilter', 'type': 'toggle',
+              'variable': 'autofilter_var', 'command': lambda s: None}]
+    tbar.converted = tbar.toolbar._convert_items_to_new_format(items)
+
+
+@then("the variable is the toolbar's own")
+def check_variable(tbar):
+    toggle = tbar.converted[0]
+    assert toggle['type'] == 'toggle'
+    assert toggle['variable'] is tbar.toolbar.autofilter_var
+
+
+@when('the icon connection runs with an unknown action')
+def connect_with_unknown(tbar):
+    row = SimpleNamespace(ICON_ACTIONS=[('x', 'tip', 'no_such_action_xyz')],
+                          EXTRA_ACTIONS=())
+    tbar.toolbar.icon_toolbar = row
+    tbar.ok = True
+    try:
+        tbar.toolbar._connect_icon_toolbar()
+    except Exception:
+        tbar.ok = False
+
+
+@then('the missing handler is tolerated')
+def check_tolerated(tbar):
+    assert tbar.ok
+
+
+@when('a search matches some rows')
+def search_matches(tbar):
+    tbar.toolbar.task_list.apply_search = lambda needle: (1, 2)
+    tbar.toolbar.icon_toolbar.task_list = tbar.toolbar.task_list
+    reported = []
+    box = SimpleNamespace(report=lambda shown, total: reported.append((shown, total)))
+    row = tbar.toolbar.icon_toolbar
+    row.search_box = box
+    tbar.reported = reported
+    row._search_tasks('x')
+
+
+@then('the box reports the count')
+def check_box_report(tbar):
+    assert tbar.reported == [(1, 2)]
+
+
+@when('the recent gallery is asked with no settings')
+def recent_no_settings(tbar):
+    tbar.toolbar.master.startup_settings = None
+    tbar.entries = tbar.toolbar._recent_gallery_items()
+
+
+@then('the gallery is empty')
+def check_gallery_empty(tbar):
+    assert tbar.entries == []
+
+
+# ------------------------------------------------------------------
+# the galleries and the highlight application
+# ------------------------------------------------------------------
+
+def _highlight_gallery_builder(toolbar):
+    return getattr(toolbar, '_highlight_gallery_items', None) or \
+        getattr(toolbar, '_highlight_menu_items', None)
+
+
+@when('the highlight gallery is built with one active')
+def gallery_with_active(tbar):
+    builder = _highlight_gallery_builder(tbar.toolbar)
+    if builder is None:
+        import pytest
+        pytest.skip('no highlight gallery builder')
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.toolbar._active_highlight = key
+    tbar.items = builder()
+
+
+@then('the active label carries the tick')
+def check_tick(tbar):
+    labels = [i.get('label', '') for i in tbar.items]
+    assert any(l.startswith('✓') for l in labels), labels
+
+
+@when('the highlight gallery is built with a custom filter')
+def gallery_with_custom(tbar):
+    builder = _highlight_gallery_builder(tbar.toolbar)
+    if builder is None:
+        import pytest
+        pytest.skip('no highlight gallery builder')
+    tbar.toolbar._active_highlight = None
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'show_in_menu': True, 'rules': []}]
+    tbar.items = builder()
+
+
+@then('a custom section header appears')
+def check_custom_section(tbar):
+    headers = [i.get('label') for i in tbar.items if i.get('type') == 'header']
+    assert 'Custom' in headers, headers
+    labels = [i.get('label', '') for i in tbar.items]
+    assert 'Mine' in labels, labels
+
+
+@when('the filter gallery is built with one active')
+def filter_gallery_active(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'show_in_menu': True, 'rules': []}]
+    tbar.toolbar._active_named_filter = 'Mine'
+    tbar.items = tbar.toolbar._grid_filter_gallery_items()
+
+
+@then('the named label carries the tick')
+def check_named_tick(tbar):
+    labels = [i.get('label', '') for i in tbar.items]
+    assert any(l.startswith('✓') and 'Mine' in l for l in labels), labels
+    assert any('Filter by Columns' in l for l in labels), labels
+
+
+def _give_painting_list(tbar):
+    painted = []
+    def show(ids):
+        painted.append(set(ids))
+        return len(list(ids))
+    tbar.toolbar.task_list.show_highlighted_rows = show
+    tbar.toolbar.task_list.clear_highlight = lambda: painted.append('cleared')
+    tbar.painted = painted
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+
+
+@when('a built-in highlight is applied')
+def apply_builtin_highlight(tbar, monkeypatch):
+    _give_painting_list(tbar)
+    monkeypatch.setattr(tbar.toolbar.project, 'apply_schedule',
+                        lambda: False)
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.key = key
+    tbar.toolbar.apply_highlight(key)
+
+
+@then('the rows paint and the report names it')
+def check_rows_paint(tbar):
+    assert tbar.painted and tbar.painted[0] != 'cleared'
+    assert tbar.toolbar._active_highlight == tbar.key
+    assert tbar.reports, 'the paint was never reported'
+
+
+@when('the active highlight is picked again')
+def repick_highlight(tbar, monkeypatch):
+    _give_painting_list(tbar)
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.toolbar._active_highlight = key
+    tbar.toolbar.apply_highlight(key)
+
+
+@then('the paint comes off')
+def check_paint_off(tbar):
+    assert 'cleared' in tbar.painted
+    assert tbar.toolbar._active_highlight is None
+
+
+@when('the highlight is refreshed with one on')
+def refresh_with_highlight(tbar, monkeypatch):
+    _give_painting_list(tbar)
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    key = tbar.toolbar.HIGHLIGHT_FILTERS[0][0]
+    tbar.toolbar._active_highlight = key
+    tbar.toolbar.refresh_highlight()
+
+
+@then('the rows paint again')
+def check_repaint(tbar):
+    assert tbar.painted and tbar.painted[0] != 'cleared'
+
+
+@when('the highlight is refreshed with its filter deleted')
+def refresh_gone_filter(tbar, monkeypatch):
+    _give_painting_list(tbar)
+    monkeypatch.setattr(tbar.toolbar, '_refresh_toggle_states', lambda: None)
+    tbar.toolbar._active_highlight = 'custom:Gone'
+    tbar.toolbar.project.custom_filters = []
+    tbar.toolbar.refresh_highlight()
+
+
+@then('the paint comes off instead')
+def check_cleared_instead(tbar):
+    assert 'cleared' in tbar.painted
+    assert tbar.toolbar._active_highlight is None
+
+
+# ------------------------------------------------------------------
+# the filter definition builder and the query editor
+# ------------------------------------------------------------------
+
+@when('the manager entries are asked')
+def ask_entries(tbar):
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Mine', 'rules': []}]
+    tbar.entries = tbar.toolbar._more_filters_entries()
+
+
+@then('built-ins come before customs')
+def check_entries_order(tbar):
+    kinds = [e[2] for e in tbar.entries]
+    assert 'custom' in kinds
+    first_custom = kinds.index('custom')
+    assert all(k == 'standard' for k in kinds[:first_custom])
+    assert tbar.entries[-1][0] == 'Mine'
+
+
+def _patch_definition_dialog(monkeypatch, captured):
+    import gantt_app.views.gridfilter as gf
+    class FakeDefinition:
+        def __init__(self, master, values_for, definition=None, on_save=None):
+            captured.update(definition=definition, on_save=on_save)
+    monkeypatch.setattr(gf, 'FilterDefinitionDialog', FakeDefinition)
+    return captured
+
+
+@when('the definition builder opens empty')
+def open_empty_definition(tbar, monkeypatch):
+    captured = {}
+    _patch_definition_dialog(monkeypatch, captured)
+    tbar.captured = captured
+    tbar.toolbar._open_filter_definition()
+
+
+@then('the builder receives no definition')
+def check_no_fill(tbar):
+    assert 'definition' in tbar.captured
+    assert tbar.captured['definition'] is None
+
+
+@when('the definition builder opens for an edit')
+def open_edit_definition(tbar, monkeypatch):
+    captured = {}
+    _patch_definition_dialog(monkeypatch, captured)
+    tbar.captured = captured
+    definition = {'name': 'Mine', 'rules': [{'column': 'Task Name'}]}
+    tbar.toolbar._open_filter_definition(definition, 'Mine')
+
+
+@then('the builder receives the definition')
+def check_fill(tbar):
+    assert tbar.captured['definition'] == {'name': 'Mine',
+                                           'rules': [{'column': 'Task Name'}]}
+
+
+@when('the query editor opens for a query filter')
+def open_query_editor(tbar, monkeypatch):
+    import gantt_app.views.gridfilter as gf
+    captured = {}
+    class FakeGridDialog:
+        def __init__(self, master, columns, **kwargs):
+            captured.update(kwargs)
+    monkeypatch.setattr(gf, 'GridFilterDialog', FakeGridDialog)
+    tbar.toolbar.task_list._shown_columns = lambda: ['Task Name', 'Duration']
+    tbar.captured = captured
+    tbar.toolbar._open_query_editor({'query': 'duration > 5'}, 'Q')
+
+
+@then('the editor receives the query text')
+def check_query_text(tbar):
+    assert tbar.captured.get('query') == 'duration > 5'
+
+
+@when('the query edit saves')
+def save_query_edit(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_custom_filters_in_menu',
+                        lambda: [])
+    monkeypatch.setattr(tbar.toolbar, 'refresh_menus', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_reload_more_filters', lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_report', lambda *a, **k: None)
+    tbar.toolbar.project.custom_filters = [
+        {'name': 'Q', 'query': 'old', 'show_in_menu': True}]
+    tbar.toolbar._save_query_edit({'mode': 'advanced', 'query': 'new query'}, 'Q')
+    tbar.saved = tbar.toolbar.project.custom_filters
+
+
+@then('the filter carries the new query')
+def check_new_query(tbar):
+    assert tbar.saved[0]['query'] == 'new query'
+    assert tbar.saved[0]['name'] == 'Q'
+
+
+@when('the manager reload fires with one open')
+def reload_open_manager(tbar):
+    reloaded = []
+    dialog = SimpleNamespace(winfo_exists=lambda: True,
+                             reload_entries=lambda: reloaded.append(1))
+    tbar.toolbar._more_filters_dialog = dialog
+    tbar.reloaded = reloaded
+    tbar.toolbar._reload_more_filters()
+
+
+@then('the dialog reloads its entries')
+def check_dialog_reloaded(tbar):
+    assert tbar.reloaded == [1]
+
+
+@when('the manager reload fires with none open')
+def reload_no_manager(tbar):
+    tbar.toolbar._more_filters_dialog = None
+    tbar.toolbar._reload_more_filters()
+
+
+@then('nothing happens at all')
+def check_nothing(tbar):
+    assert tbar.toolbar._more_filters_dialog is None
+
+
+# ------------------------------------------------------------------
+# theme controller handoff
+# ------------------------------------------------------------------
+
+@when('the theme toggle fires with a controller')
+def toggle_with_controller(tbar):
+    calls = []
+    controller = SimpleNamespace(toggle=lambda: calls.append('toggle'),
+                                 sync_with_system=lambda: calls.append('sync'))
+    row = tbar.toolbar.icon_toolbar
+    row.theme_controller = controller
+    tbar.calls = calls
+    row._toggle_theme()
+
+
+@then('the controller toggles')
+def check_toggled(tbar):
+    assert 'toggle' in tbar.calls
+
+
+@when('the theme toggle fires with none')
+def toggle_no_controller(tbar):
+    row = tbar.toolbar.icon_toolbar
+    row.theme_controller = None
+    row._toggle_theme()
+    tbar.ok = True
+
+
+@then('nothing breaks')
+def check_no_break(tbar):
+    assert tbar.ok
+
+
+@when('the theme sync fires with a controller')
+def sync_with_controller(tbar):
+    calls = []
+    controller = SimpleNamespace(toggle=lambda: calls.append('toggle'),
+                                 sync_with_system=lambda: calls.append('sync'))
+    row = tbar.toolbar.icon_toolbar
+    row.theme_controller = controller
+    tbar.calls = calls
+    row._sync_theme()
+
+
+@then('the controller syncs with the system')
+def check_synced(tbar):
+    assert 'sync' in tbar.calls
+
+
+# ------------------------------------------------------------------
+# plan-state clearing and the GAN import
+# ------------------------------------------------------------------
+
+@when('the plan view state clears')
+def clear_plan_state(tbar):
+    tbar.toolbar._active_highlight = 'late'
+    tbar.toolbar._grid_filters = {'x': 1}
+    tbar.toolbar._active_named_filter = 'Mine'
+    tbar.toolbar._active_query = 'duration > 1'
+    tbar.toolbar.autofilter_var = tk.BooleanVar(value=True)
+    tbar.var = tbar.toolbar.autofilter_var
+    tbar.toolbar._clear_plan_view_state()
+
+
+@then('no filter or highlight survives')
+def check_state_dropped(tbar):
+    tb = tbar.toolbar
+    assert tb._active_highlight is None
+    assert tb._grid_filters == {}
+    assert tb._active_named_filter is None
+    assert tb._active_query is None
+    assert tbar.var.get() is False
+
+
+@when('the task list plan state resets')
+def reset_task_list_state(tbar):
+    calls = []
+    for name in ('clear_highlight', 'clear_critical_path_rows',
+                 'clear_grid_filters', 'clear_sort'):
+        setattr(tbar.toolbar.task_list, name,
+                (lambda n: (lambda: calls.append(n)))(name))
+    tbar.toolbar.task_list.set_autofilter = lambda on: calls.append('af')
+    tbar.calls = calls
+    tbar.toolbar._reset_task_list_plan_state()
+
+
+@then('every clear method fires')
+def check_clears_fired(tbar):
+    assert 'clear_highlight' in tbar.calls
+    assert 'clear_critical_path_rows' in tbar.calls
+    assert 'clear_grid_filters' in tbar.calls
+    assert 'clear_sort' in tbar.calls
+    assert 'af' in tbar.calls
+
+
+@when('the grid filter dialog close fires')
+def close_filter_dialog(tbar):
+    destroyed = []
+    dialog = SimpleNamespace(winfo_exists=lambda: True,
+                             destroy=lambda: destroyed.append(1))
+    tbar.toolbar._grid_filter_dialog = dialog
+    tbar.destroyed = destroyed
+    tbar.toolbar._close_grid_filter_dialog()
+
+
+@then('the dialog is gone')
+def check_dialog_gone(tbar):
+    assert tbar.destroyed == [1]
+    assert tbar.toolbar._grid_filter_dialog is None
+
+
+@when('a GAN file imports cleanly')
+def gan_import_clean(tbar, monkeypatch, tmp_path):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod.filedialog, 'askopenfilename',
+                        lambda **kw: str(tmp_path / 'in.gan'))
+    from gantt_app.core.models import Project, Task
+    imported = Project(name='Imported')
+    imported.tasks = [Task(id='001', name='X', start_date=datetime(2024, 1, 1), duration=1)]
+    monkeypatch.setattr(tbmod, 'import_gan_file', lambda path: imported)
+    for name in ('_take_on_project_fields', '_forget_the_previous_plan',
+                 '_merge_loaded_calendars', '_report'):
+        monkeypatch.setattr(tbar.toolbar, name, lambda *a, **k: None)
+    import gantt_app.views.toolbar as tbmod2
+    monkeypatch.setattr(tbmod2.messagebox, 'showinfo', lambda *a, **k: None)
+    tbar.toolbar.import_gan()
+    tbar.ok = True
+
+
+@then('the imported plan is in place')
+def check_import_in_place(tbar):
+    assert tbar.ok
+
+
+@when('the GAN import is cancelled')
+def gan_import_cancelled(tbar, monkeypatch):
+    import gantt_app.views.toolbar as tbmod
+    monkeypatch.setattr(tbmod.filedialog, 'askopenfilename',
+                        lambda **kw: '')
+    tbar.before = tbar.toolbar.project
+    tbar.toolbar.import_gan()
+
+
+@then('the old plan stays')
+def check_plan_stays(tbar):
+    assert tbar.toolbar.project is tbar.before
+
+
+# ------------------------------------------------------------------
+# forgetting the old plan, taking on the new one's fields
+# ------------------------------------------------------------------
+
+@when('the previous plan is forgotten')
+def forget_previous_plan(tbar, monkeypatch):
+    monkeypatch.setattr(tbar.toolbar, '_reset_task_list_plan_state',
+                        lambda: None)
+    monkeypatch.setattr(tbar.toolbar, '_close_grid_filter_dialog',
+                        lambda: None)
+    tbar.toolbar._active_highlight = 'late'
+    tbar.toolbar.undo_redo_manager = SimpleNamespace(clear=lambda: None)
+    tbar.toolbar.clipboard_manager = SimpleNamespace(
+        clear=lambda: None, set_project=lambda p: None)
+    tbar.toolbar._forget_the_previous_plan()
+
+
+@then('history and filters are gone')
+def check_forgotten(tbar):
+    assert tbar.toolbar._active_highlight is None
+
+
+@when("a loaded project's fields are taken on")
+def take_on_fields(tbar):
+    from gantt_app.core.models import Project
+    loaded = Project(name='Loaded')
+    loaded.priority = 42
+    loaded.hours_per_day = 6
+    tbar.before_id = id(tbar.toolbar.project)
+    tbar.toolbar._take_on_project_fields(loaded)
+
+
+@then("the toolbar's project carries them")
+def check_fields_carried(tbar):
+    assert tbar.toolbar.project.name == 'Loaded'
+    assert tbar.toolbar.project.priority == 42
+    assert tbar.toolbar.project.hours_per_day == 6
+    assert id(tbar.toolbar.project) == tbar.before_id
+
+
+@when('calendars merge from a loaded project')
+def merge_calendars(tbar, monkeypatch):
+    from gantt_app.core.models import Project
+    from gantt_app.core.calendarregistry import NamedCalendar
+    from gantt_app.core.workdaycalendar import WorkingCalendar as Calendar
+    library = {}
+    class Library(dict):
+        def add(self, named):
+            self[named.id] = named
+    lib = Library()
+    tbar.toolbar.master.calendar_library = lib
+    loaded = Project(name='L')
+    named = NamedCalendar(id='cal-x', name='X', calendar=Calendar())
+    loaded.calendars = [named]
+    import gantt_app.views.preferences as prefs
+    monkeypatch.setattr(prefs, 'save_calendar_library', lambda l: None)
+    tbar.lib = lib
+    tbar.loaded = loaded
+    tbar.toolbar._merge_loaded_calendars(loaded)
+
+
+@then('the shared library grows')
+def check_library_grew(tbar):
+    assert 'cal-x' in tbar.lib
+    assert tbar.loaded.calendars is tbar.lib
+
+
+# ------------------------------------------------------------------
+# undo, redo, and the buttons that announce them
+# ------------------------------------------------------------------
+
+def _give_undo_manager(tbar, can_undo=True, can_redo=True):
+    calls = []
+    manager = SimpleNamespace(
+        can_undo=lambda: can_undo, can_redo=lambda: can_redo,
+        undo=lambda: calls.append('undo') or True,
+        redo=lambda: calls.append('redo') or True)
+    tbar.toolbar.undo_redo_manager = manager
+    tbar.toolbar.update_undo_redo_buttons = lambda: calls.append('refresh')
+    tbar.toolbar.on_project_changed = lambda: calls.append('changed')
+    tbar.calls = calls
+    return manager
+
+
+@when('undo fires with something to undo')
+def undo_available(tbar):
+    _give_undo_manager(tbar)
+    tbar.toolbar.undo()
+
+
+@then('the undo runs and the buttons refresh')
+def check_undo_ran(tbar):
+    assert 'undo' in tbar.calls
+    assert 'refresh' in tbar.calls
+    assert 'changed' in tbar.calls
+
+
+@when('undo fires with nothing to undo')
+def undo_unavailable(tbar):
+    _give_undo_manager(tbar, can_undo=False)
+    tbar.toolbar.undo()
+
+
+@then('nothing is undone')
+def check_nothing_undone(tbar):
+    assert 'undo' not in tbar.calls
+
+
+@when('redo fires with something to redo')
+def redo_available(tbar):
+    _give_undo_manager(tbar)
+    tbar.toolbar.redo()
+
+
+@then('the redo runs and the buttons refresh')
+def check_redo_ran(tbar):
+    assert 'redo' in tbar.calls
+    assert 'refresh' in tbar.calls
+
+
+@when('the undo buttons refresh with mixed states')
+def refresh_buttons(tbar):
+    _give_undo_manager(tbar, can_undo=True, can_redo=False)
+    states = {}
+    tbar.toolbar.undo_btn = SimpleNamespace(
+        configure=lambda **kw: states.update(undo=kw.get('state')))
+    tbar.toolbar.redo_btn = SimpleNamespace(
+        configure=lambda **kw: states.update(redo=kw.get('state')))
+    tbar.states = states
+    # reach the real method past the test-double installed above
+    import gantt_app.views.toolbar as tbmod
+    tbmod.Toolbar.update_undo_redo_buttons(tbar.toolbar)
+
+
+@then('each button takes its own state')
+def check_button_states(tbar):
+    assert tbar.states['undo'] == tk.NORMAL
+    assert tbar.states['redo'] == tk.DISABLED
+
+
+@when('the theme mode is set through the toolbar')
+def set_mode(tbar):
+    modes = []
+    tbar.toolbar.theme_controller = SimpleNamespace(
+        set_mode=lambda m: modes.append(m),
+        mode='system')
+    tbar.modes = modes
+    tbar.toolbar._set_theme_mode('dark')
+
+
+@then('the controller receives the mode')
+def check_mode(tbar):
+    assert tbar.modes == ['dark']

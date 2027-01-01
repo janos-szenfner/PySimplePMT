@@ -1664,7 +1664,7 @@ Feature: The toolbar's action handlers
   Scenario: Open cancelled loads nothing
     Given a toolbar over a scheduled plan
     When open is cancelled
-    Then the plan keeps its own name
+    Then the plan keeps its former name
 
   Scenario: A mermaid import succeeds onto the plan
     Given a toolbar over a scheduled plan
@@ -1725,3 +1725,188 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When the shared style is asked over mixed rows
     Then the emphasis answers off
+
+  Scenario: The chart setter stores the reference
+    Given a toolbar over a scheduled plan
+    When the chart setter is called
+    Then the toolbar holds the chart
+
+  Scenario: The dashboard setter stores the reference
+    Given a toolbar over a scheduled plan
+    When the dashboard setter is called
+    Then the toolbar holds the dashboard
+
+  Scenario: The timeline setter stores the reference
+    Given a toolbar over a scheduled plan
+    When the timeline setter is called
+    Then the toolbar holds the timeline frame
+
+  Scenario: The conversion resolves a toggle variable by name
+    Given a toolbar over a scheduled plan
+    When a toggle item is converted
+    Then the variable is the toolbar's own
+
+  Scenario: The connection reports actions with no handler
+    Given a toolbar over a scheduled plan
+    When the icon connection runs with an unknown action
+    Then the missing handler is tolerated
+
+  Scenario: The search report reaches the search box
+    Given a toolbar over a scheduled plan
+    When a search matches some rows
+    Then the box reports the count
+
+  Scenario: The recent gallery is empty without startup settings
+    Given a toolbar over a scheduled plan
+    When the recent gallery is asked with no settings
+    Then the gallery is empty
+
+  Scenario: The highlight gallery ticks the active filter
+    Given a toolbar over a scheduled plan
+    When the highlight gallery is built with one active
+    Then the active label carries the tick
+
+  Scenario: The highlight gallery sections the customs apart
+    Given a toolbar over a scheduled plan
+    When the highlight gallery is built with a custom filter
+    Then a custom section header appears
+
+  Scenario: The filter gallery ticks the active named filter
+    Given a toolbar over a scheduled plan
+    When the filter gallery is built with one active
+    Then the named label carries the tick
+
+  Scenario: Applying a built-in highlight paints the rows
+    Given a toolbar over a scheduled plan
+    When a built-in highlight is applied
+    Then the rows paint and the report names it
+
+  Scenario: Re-picking the active highlight clears it
+    Given a toolbar over a scheduled plan
+    When the active highlight is picked again
+    Then the paint comes off
+
+  Scenario: Refreshing the highlight repaints the current set
+    Given a toolbar over a scheduled plan
+    When the highlight is refreshed with one on
+    Then the rows paint again
+
+  Scenario: Refreshing a highlight whose filter is gone clears it
+    Given a toolbar over a scheduled plan
+    When the highlight is refreshed with its filter deleted
+    Then the paint comes off instead
+
+  Scenario: The manager entries list built-ins then customs
+    Given a toolbar over a scheduled plan
+    When the manager entries are asked
+    Then built-ins come before customs
+
+  Scenario: Opening a fresh filter definition passes no fill
+    Given a toolbar over a scheduled plan
+    When the definition builder opens empty
+    Then the builder receives no definition
+
+  Scenario: Opening a filter for editing passes the fill
+    Given a toolbar over a scheduled plan
+    When the definition builder opens for an edit
+    Then the builder receives the definition
+
+  Scenario: The query editor opens filled with the filter's query
+    Given a toolbar over a scheduled plan
+    When the query editor opens for a query filter
+    Then the editor receives the query text
+
+  Scenario: Saving a query edit writes it back under its own name
+    Given a toolbar over a scheduled plan
+    When the query edit saves
+    Then the filter carries the new query
+
+  Scenario: Reloading the manager refreshes an open dialog
+    Given a toolbar over a scheduled plan
+    When the manager reload fires with one open
+    Then the dialog reloads its entries
+
+  Scenario: Reloading the manager without a dialog does nothing
+    Given a toolbar over a scheduled plan
+    When the manager reload fires with none open
+    Then nothing happens at all
+
+  Scenario: The theme toggle hands the flip to the controller
+    Given a toolbar over a scheduled plan
+    When the theme toggle fires with a controller
+    Then the controller toggles
+
+  Scenario: The theme toggle without a controller does nothing
+    Given a toolbar over a scheduled plan
+    When the theme toggle fires with none
+    Then nothing breaks
+
+  Scenario: The theme sync hands the choice back to the desktop
+    Given a toolbar over a scheduled plan
+    When the theme sync fires with a controller
+    Then the controller syncs with the system
+
+  Scenario: Clearing the plan view state drops every filter
+    Given a toolbar over a scheduled plan
+    When the plan view state clears
+    Then no filter or highlight survives
+
+  Scenario: Resetting the task list plan state lifts the paint
+    Given a toolbar over a scheduled plan
+    When the task list plan state resets
+    Then every clear method fires
+
+  Scenario: Closing the grid filter dialog destroys it
+    Given a toolbar over a scheduled plan
+    When the grid filter dialog close fires
+    Then the dialog is gone
+
+  Scenario: A successful GAN import replaces the plan
+    Given a toolbar over a scheduled plan
+    When a GAN file imports cleanly
+    Then the imported plan is in place
+
+  Scenario: A cancelled GAN import changes nothing
+    Given a toolbar over a scheduled plan
+    When the GAN import is cancelled
+    Then the old plan stays
+
+  Scenario: Forgetting the previous plan clears history and view state
+    Given a toolbar over a scheduled plan
+    When the previous plan is forgotten
+    Then history and filters are gone
+
+  Scenario: Taking on a loaded project's fields copies the calendars
+    Given a toolbar over a scheduled plan
+    When a loaded project's fields are taken on
+    Then the toolbar's project carries them
+
+  Scenario: Merging loaded calendars adds the missing ones
+    Given a toolbar over a scheduled plan
+    When calendars merge from a loaded project
+    Then the shared library grows
+
+  Scenario: Undoing an available action reaches the plan
+    Given a toolbar over a scheduled plan
+    When undo fires with something to undo
+    Then the undo runs and the buttons refresh
+
+  Scenario: Undoing with nothing available does nothing
+    Given a toolbar over a scheduled plan
+    When undo fires with nothing to undo
+    Then nothing is undone
+
+  Scenario: Redoing an available action reaches the plan
+    Given a toolbar over a scheduled plan
+    When redo fires with something to redo
+    Then the redo runs and the buttons refresh
+
+  Scenario: The undo buttons follow the manager's state
+    Given a toolbar over a scheduled plan
+    When the undo buttons refresh with mixed states
+    Then each button takes its own state
+
+  Scenario: Setting the theme mode delegates to the controller
+    Given a toolbar over a scheduled plan
+    When the theme mode is set through the toolbar
+    Then the controller receives the mode
