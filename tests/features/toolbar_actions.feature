@@ -2537,3 +2537,23 @@ Feature: The toolbar's action handlers
     Given a toolbar over a scheduled plan
     When a board export is cancelled
     Then the exporter never runs
+
+  Scenario: Focus out with a submenu open leaves the menu up
+    Given a toolbar over a scheduled plan
+    When focus leaves with a submenu open
+    Then the menu stays up
+
+  Scenario: Focus out inside a submenu operation leaves the menu up
+    Given a toolbar over a scheduled plan
+    When focus leaves mid-submenu
+    Then the menu stays up too
+
+  Scenario: Focus out with nothing open closes the menu
+    Given a toolbar over a scheduled plan
+    When focus leaves with nothing open
+    Then the menu goes away
+
+  Scenario: Saving a filter under a taken name is refused
+    Given a toolbar over a scheduled plan
+    When a save names a taken filter
+    Then the refusal shows and nothing writes

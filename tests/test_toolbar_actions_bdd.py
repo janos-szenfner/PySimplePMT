@@ -9685,3 +9685,84 @@ def board_export_cancelled(tbar, monkeypatch):
 @then('the exporter never runs')
 def check_exporter_never_ran(tbar):
     assert tbar.calls == []
+
+
+# ------------------------------------------------------------------
+# focus-out guards and the save-filter validation
+# ------------------------------------------------------------------
+
+def _menu_for_focus(tbar):
+    from gantt_app.views.toolbar import CTkDropdownMenu
+    menu = CTkDropdownMenu(tbar.root, [
+        {'text': 'Cut', 'command': lambda: None}])
+    tbar.root.update_idletasks()
+    return menu
+
+
+@when('focus leaves with a submenu open')
+def focus_with_submenu(tbar):
+    menu = _menu_for_focus(tbar)
+    submenu = SimpleNamespace(winfo_exists=lambda: True)
+    menu._submenu = submenu
+    menu._in_submenu = False
+    closed = []
+    menu._close_all_menus = lambda: closed.append(1)
+    tbar.closed = closed
+    menu._on_focus_out()
+
+
+@then('the menu stays up')
+def check_menu_stays_up(tbar):
+    assert tbar.closed == []
+
+
+@when('focus leaves mid-submenu')
+def focus_mid_submenu(tbar):
+    menu = _menu_for_focus(tbar)
+    menu._submenu = None
+    menu._in_submenu = True
+    closed = []
+    menu._close_all_menus = lambda: closed.append(1)
+    tbar.closed = closed
+    menu._on_focus_out()
+
+
+@then('the menu stays up too')
+def check_menu_stays_up2(tbar):
+    assert tbar.closed == []
+
+
+@when('focus leaves with nothing open')
+def focus_bare(tbar):
+    menu = _menu_for_focus(tbar)
+    menu._submenu = None
+    menu._in_submenu = False
+    closed = []
+    menu._close_all_menus = lambda: closed.append(1)
+    tbar.closed = closed
+    menu._on_focus_out()
+
+
+@then('the menu goes away')
+def check_menu_goes(tbar):
+    assert tbar.closed == [1]
+
+
+@when('a save names a taken filter')
+def save_taken_name(tbar, monkeypatch):
+    import tkinter.simpledialog as tksd
+    monkeypatch.setattr(tksd, 'askstring', lambda *a, **k: 'Mine')
+    tbar.boxes = _capture_messageboxes(monkeypatch)
+    written = []
+    monkeypatch.setattr(tbar.toolbar, '_save_custom_filter',
+                        lambda d: written.append(d))
+    tbar.toolbar.project.custom_filters = [{'name': 'Mine', 'rules': []}]
+    tbar.written = written
+    tbar.toolbar._save_specs_as_filter(
+        {'mode': 'advanced', 'query': 'duration > 1'})
+
+
+@then('the refusal shows and nothing writes')
+def check_refusal(tbar):
+    assert tbar.boxes['infos']
+    assert tbar.written == []
