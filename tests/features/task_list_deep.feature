@@ -237,3 +237,35 @@ Feature: The task list, deeply driven
   Scenario: The editable-cell guards answer
     Given a populated task list
     Then the editable guards answer
+
+  Scenario: The column move machinery reorders
+    Given a populated task list
+    When a column is moved before another
+    Then the tree still stands
+
+  Scenario: The blank rows sync to the height
+    Given a populated task list
+    When the blank rows sync
+    Then the tree still stands
+
+  Scenario: The heading drag machinery fires
+    Given a populated task list
+    When a heading drag cycle fires
+    Then the tree still stands
+
+  Scenario: The variance strings answer empty
+    Given a populated task list
+    Then variance strings answer empties
+
+  Scenario: The paste validation answers
+    Given a populated task list
+    Then paste validation answers
+
+  Scenario: Search context and row tags answer
+    Given a populated task list
+    Then row presentation answers
+
+  Scenario: The grid style applies
+    Given a populated task list
+    When the grid style is applied
+    Then the tree still stands
