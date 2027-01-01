@@ -1570,3 +1570,43 @@ Feature: The toolbar's action handlers
     Given a fresh root window
     When the dropdown button's leaf row is pressed
     Then the command ran and the popups closed
+
+  Scenario: Levelling a plan with nothing overallocated says so
+    Given a toolbar over a scheduled plan
+    When levelling runs with nothing to move
+    Then the report says nothing is overallocated
+
+  Scenario: Levelling a plan with moves counts them
+    Given a toolbar over a scheduled plan
+    When levelling runs with moves to make
+    Then the report counts the moves
+
+  Scenario: The update project window opens over the plan
+    Given a toolbar over a scheduled plan
+    When update project is asked
+    Then the update window is constructed
+
+  Scenario: The undo buttons follow the manager
+    Given a toolbar over a scheduled plan
+    When an undo manager is set
+    Then the buttons take its state
+
+  Scenario: Undo presses through to the manager
+    Given a toolbar over a scheduled plan
+    When undo is pressed
+    Then the manager undoes
+
+  Scenario: Redo presses through to the manager
+    Given a toolbar over a scheduled plan
+    When redo is pressed
+    Then the manager redoes
+
+  Scenario: Day mode sets the light theme
+    Given a toolbar over a scheduled plan
+    When day mode is asked
+    Then the light theme is set
+
+  Scenario: Night mode sets the dark theme
+    Given a toolbar over a scheduled plan
+    When night mode is asked
+    Then the dark theme is set

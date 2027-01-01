@@ -6138,3 +6138,155 @@ def press_leaf(mctx):
 def check_leaf_ran(mctx):
     assert 'leaf' in mctx.ran
     assert not mctx.button._popups
+
+
+# ------------------------------------------------------------------
+# levelling aftermath, undo/redo, theme modes
+# ------------------------------------------------------------------
+
+def _fake_level_plan(moves=(), unresolved=(), finish_slipped=False,
+                     overallocations_found=True):
+    return SimpleNamespace(moves=list(moves), unresolved=list(unresolved),
+                           finish_slipped=finish_slipped,
+                           overallocations_found=overallocations_found)
+
+
+@when('levelling runs with nothing to move')
+def level_nothing(tbar, monkeypatch):
+    import gantt_app.core.leveling as leveling_module
+    monkeypatch.setattr(leveling_module, 'level_resources',
+                        lambda project: _fake_level_plan(
+                            overallocations_found=False))
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.level_all()
+
+
+@then('the report says nothing is overallocated')
+def check_nothing_over(tbar):
+    assert any('nothing to level' in m for m in tbar.reports), tbar.reports
+
+
+@when('levelling runs with moves to make')
+def level_moves(tbar, monkeypatch):
+    import gantt_app.core.leveling as leveling_module
+    monkeypatch.setattr(
+        leveling_module, 'level_resources',
+        lambda project: _fake_level_plan(moves=[1, 2], unresolved=[1],
+                                         finish_slipped=True))
+    reports = []
+    tbar.toolbar._report = reports.append
+    tbar.reports = reports
+    tbar.toolbar.level_all()
+
+
+@then('the report counts the moves')
+def check_moves_counted(tbar):
+    assert any('2 task(s)' in m and 'finish slipped' in m
+               for m in tbar.reports), tbar.reports
+
+
+@when('update project is asked')
+def ask_update_project(tbar, monkeypatch):
+    import gantt_app.views.updateproject as up_module
+    built = []
+    class Recorder:
+        def __init__(self, *a, **k):
+            built.append(k)
+    monkeypatch.setattr(up_module, 'UpdateProjectDialog', Recorder)
+    tbar.built = built
+    tbar.toolbar.update_project()
+
+
+@then('the update window is constructed')
+def check_update_built(tbar):
+    assert tbar.built
+
+
+class StubUndoManager:
+    def __init__(self):
+        self.undone = False
+        self.redone = False
+
+    def can_undo(self):
+        return True
+
+    def can_redo(self):
+        return True
+
+    def undo(self):
+        self.undone = True
+
+    def redo(self):
+        self.redone = True
+
+
+@when('an undo manager is set')
+def set_undo_manager(tbar):
+    manager = StubUndoManager()
+    tbar.manager = manager
+    tbar.toolbar.undo_btn = SimpleNamespace(configure=lambda **k: None)
+    tbar.toolbar.redo_btn = SimpleNamespace(configure=lambda **k: None)
+    tbar.toolbar.set_undo_redo_manager(manager)
+
+
+@then('the buttons take its state')
+def check_buttons_state(tbar):
+    assert tbar.toolbar.undo_redo_manager is tbar.manager
+
+
+@when('undo is pressed')
+def press_undo(tbar):
+    manager = StubUndoManager()
+    tbar.manager = manager
+    tbar.toolbar.set_undo_redo_manager(manager)
+    tbar.toolbar.undo()
+
+
+@then('the manager undoes')
+def check_undone(tbar):
+    assert tbar.manager.undone
+
+
+@when('redo is pressed')
+def press_redo(tbar):
+    manager = StubUndoManager()
+    tbar.manager = manager
+    tbar.toolbar.set_undo_redo_manager(manager)
+    tbar.toolbar.redo()
+
+
+@then('the manager redoes')
+def check_redone(tbar):
+    assert tbar.manager.redone
+
+
+@when('day mode is asked')
+def ask_day(tbar, monkeypatch):
+    set_modes = []
+    monkeypatch.setattr(tbar.toolbar, '_set_theme_mode',
+                        lambda mode: set_modes.append(mode))
+    tbar.set_modes = set_modes
+    tbar.toolbar.use_light_theme()
+
+
+@then('the light theme is set')
+def check_light(tbar):
+    from gantt_app.views import theme
+    assert tbar.set_modes == [theme.MODE_LIGHT]
+
+
+@when('night mode is asked')
+def ask_night(tbar, monkeypatch):
+    set_modes = []
+    monkeypatch.setattr(tbar.toolbar, '_set_theme_mode',
+                        lambda mode: set_modes.append(mode))
+    tbar.set_modes = set_modes
+    tbar.toolbar.use_dark_theme()
+
+
+@then('the dark theme is set')
+def check_dark(tbar):
+    from gantt_app.views import theme
+    assert tbar.set_modes == [theme.MODE_DARK]
