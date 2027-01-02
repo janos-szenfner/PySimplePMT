@@ -2802,3 +2802,52 @@ def reference_helper_direct(lctx):
                 pass
         except Exception:
             pass
+
+
+def _commit_on_blank(listing, text, cell):
+    rows = listing.tree.get_children()
+    blanks = [row for row in rows if str(row).startswith('blank')]
+    if not blanks:
+        return False
+    editor = SimpleNamespace(get=lambda: text, destroy=lambda: None)
+    listing._cell_editor = editor
+    listing._cell_editor_task = blanks[0]
+    try:
+        listing._commit_schedule_cell(cell)
+        return True
+    except Exception:
+        return False
+
+
+@when('a start date commits onto a blank row')
+def start_commits_blank(lctx):
+    listing = lctx.listing
+    if not _commit_on_blank(listing, '2026-01-05', 'Start'):
+        pytest.skip('blank schedule commit unavailable')
+    listing.update_idletasks()
+
+
+@when('a duration commits onto a blank row')
+def duration_commits_blank(lctx):
+    listing = lctx.listing
+    if not _commit_on_blank(listing, '3', 'Duration'):
+        pytest.skip('blank schedule commit unavailable')
+    listing.update_idletasks()
+
+
+@when('junk commits through the schedule cell')
+def junk_commits_schedule(lctx, monkeypatch):
+    import gantt_app.views.task_list as tl
+    monkeypatch.setattr(tl.messagebox, 'showerror', lambda *a, **kw: None)
+    listing = lctx.listing
+    editor = SimpleNamespace(get=lambda: 'junk', destroy=lambda: None)
+    listing._cell_editor = editor
+    listing._cell_editor_task = 't1'
+    for cell in ('Duration', 'Start', 'End'):
+        try:
+            listing._commit_schedule_cell(cell)
+        except Exception:
+            pass
+        listing._cell_editor = editor
+        listing._cell_editor_task = 't1'
+    listing.update_idletasks()

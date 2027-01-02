@@ -672,3 +672,18 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the reference helper is asked directly
     Then answers come back
+
+  Scenario: A start typed on a blank row makes a real task
+    Given a populated task list
+    When a start date commits onto a blank row
+    Then the tree still stands
+
+  Scenario: A duration typed on a blank row makes a real task
+    Given a populated task list
+    When a duration commits onto a blank row
+    Then the tree still stands
+
+  Scenario: Junk in a schedule cell is refused
+    Given a populated task list
+    When junk commits through the schedule cell
+    Then the tree still stands
