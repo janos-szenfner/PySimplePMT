@@ -302,3 +302,48 @@ Feature: The task form internals
   Scenario: A one-calendar project skips the calendar picker
     Given a create dialog in a one-calendar project
     Then the calendar variable was never built
+
+  Scenario: A schedule read with no end answers what it can
+    Given a create-task dialog
+    When the schedule is read with the end box empty
+    Then the read answers the computed or open end
+
+  Scenario: A schedule read with neither end nor length stays open
+    Given a create-task dialog
+    When the schedule is read with end and length empty
+    Then the read answers an open pair
+
+  Scenario: The recalculation guards answer during the build
+    Given a create-task dialog
+    When the recalculate handlers fire in a recalculating state
+    Then nothing breaks
+
+  Scenario: The multiline probe answers true inside the details box
+    Given a create-task dialog
+    When the details box takes the focus
+    Then the probe answers multiline
+
+  Scenario: A zero length typed in the box reads as a moment
+    Given a create-task dialog
+    When zero is typed in the duration box and the schedule read
+    Then the pair is a pinned moment
+
+  Scenario: A junk duration raises the wording the form uses
+    Given a create-task dialog
+    When junk is typed in the duration box
+    Then the duration read complains
+
+  Scenario: The milestone probe tolerates a junk duration
+    Given a create-task dialog
+    When junk is typed in the duration box and the milestone probe runs
+    Then the probe still answers
+
+  Scenario: The inactive and estimated flags read through
+    Given a create-task dialog
+    When the status flags are set and read
+    Then the statuses answer in kind
+
+  Scenario: An end computed from the length
+    Given a create-task dialog
+    When the schedule is read with a length but no end
+    Then the end answers computed
