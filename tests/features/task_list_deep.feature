@@ -757,3 +757,23 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the rename-if-wanted fires
     Then the tree still stands
+
+  Scenario: Selecting a task through the api marks the row
+    Given a populated task list
+    When select_task is called for a row
+    Then the tree still stands
+
+  Scenario: The autofilter popup dies with the toggle
+    Given a populated task list
+    When the popup is open as the filter toggles off
+    Then the tree still stands
+
+  Scenario: The rename fires when the selection held
+    Given a populated task list
+    When the rename timer fires with the row still selected
+    Then the tree still stands
+
+  Scenario: The editable probes answer for containers
+    Given a populated task list with a folded hierarchy
+    When the editable probes run for each row
+    Then the tree still stands

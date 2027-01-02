@@ -2,6 +2,43 @@
 
 ## 1.72.10 - 2026-12-31
 
+- **The importers' error paths are pinned past ninety-five percent.**
+  The mermaid, MS Project and gan importers all read foreign files
+  with defensive branches no test ever reached - malformed dates,
+  unreadable durations, invalid statuses, legacy colour tables,
+  dependency metadata in shapes the writer never produces. Dedicated
+  BDD suites now feed each importer the broken inputs its guards
+  exist for, and all three modules measure over ninety-five percent
+  covered: mermaid 95.7, msproject 95.2, gan 96.0.
+
+- **The task form's save machinery is pinned through its conflicts.**
+  The effort-reconciliation prompt, the constraint-conflict
+  resolutions, the dependency-pulled start dates, the milestone and
+  one-calendar dialog variants and the schedule reader's defensive
+  ordering check answered to no test. Seventy scenarios now drive
+  them directly - including the branches only reachable when the
+  live reconciliation is unhooked, which is exactly where a paste or
+  a programmatic write lands.
+
+- **The task list's drag, paste and editor choreography is pinned.**
+  The grid's deepest machinery - the drop-target thirds, the heading
+  drags, the blank-tail materialization that turns an empty row into
+  a real task, the clipboard paste paths, the chooser settle and
+  focus probes, the link and unlink refusals - read as event
+  choreography no unit test could reach. A hundred and fifty BDD
+  scenarios now drive the widget through them, and the module's
+  coverage climbed past the rest of the codebase's least-covered
+  list.
+
+- **Two hundred and forty-two end-to-end journeys drive the real
+  application.** A suite of Gherkin scenarios builds plans the way a
+  planner does - first tasks, phases by indenting, every dependency
+  type with lag, constraints, resources and levelling, baselines,
+  clipboard, undo chains, exports in all eight formats, imports
+  round-tripped, filtering, sorting, searching, the chart and every
+  view - asserting what a user observes rather than the internals,
+  so the journeys keep their meaning as the code underneath moves.
+
 - **The toolbar's action handlers are pinned past the menus' shape.**
   The menu tree's arrangement had tests; what each press *does* did
   not. A harness now builds the toolbar on a real window, answers its

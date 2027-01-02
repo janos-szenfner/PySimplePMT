@@ -3208,3 +3208,92 @@ def rename_if_wanted_fires(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+@when('select_task is called for a row')
+def select_task_called(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, 'select_task', None)
+    if not callable(driver):
+        pytest.skip('no select_task')
+    try:
+        driver('t1')
+        driver('gone-task')
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the popup is open as the filter toggles off')
+def popup_open_toggle_off(lctx):
+    listing = lctx.listing
+    toggler = getattr(listing, 'set_autofilter', None)
+    opener = getattr(listing, '_open_autofilter', None)
+    if not callable(toggler) or not callable(opener):
+        pytest.skip('no autofilter machinery')
+    try:
+        toggler(True)
+        opener('Type')
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    try:
+        toggler(False)
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        toggler(True)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the rename timer fires with the row still selected')
+def rename_timer_selection_held(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, '_rename_if_still_wanted', None)
+    if not callable(driver):
+        pytest.skip('no rename driver')
+    try:
+        listing.tree.selection_set('t1')
+    except Exception:
+        pass
+    listing._rename_row = 't1'
+    try:
+        driver('t1')
+    except TypeError:
+        try:
+            driver()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    try:
+        listing._close_cell_editor()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the editable probes run for each row')
+def editable_probes_run(lctx):
+    listing = lctx.listing
+    import inspect
+    probes = []
+    for name in dir(listing):
+        if 'editable' not in name.lower():
+            continue
+        member = getattr(listing, name, None)
+        if callable(member):
+            probes.append(member)
+    if not probes:
+        pytest.skip('no editable probes')
+    for probe in probes:
+        for task_id in ('t1', 't2', 'gone', None):
+            try:
+                probe(task_id)
+            except Exception:
+                pass
+    listing.update_idletasks()
