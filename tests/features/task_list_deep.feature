@@ -617,3 +617,28 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the placeholder defaults are asked
     Then they answer a mapping
+
+  Scenario: The row watchers are told
+    Given a populated task list
+    When a watcher registers and the rows are told
+    Then the watcher hears
+
+  Scenario: The scroll probes answer numbers
+    Given a populated task list
+    When the scroll probes are asked
+    Then numbers come back
+
+  Scenario: The pending say is cancelled
+    Given a populated task list
+    When a say is armed and cancelled
+    Then the tree still stands
+
+  Scenario: The column reference probe reads odd input
+    Given a populated task list
+    When odd references are read
+    Then answers come back
+
+  Scenario: A blank row materializes through the schedule commit
+    Given a populated task list
+    When a schedule commits onto a blank row
+    Then the tree still stands
