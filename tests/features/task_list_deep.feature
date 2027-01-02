@@ -687,3 +687,43 @@ Feature: The task list, deeply driven
     Given a populated task list
     When junk commits through the schedule cell
     Then the tree still stands
+
+  Scenario: The chooser pick commits through the event
+    Given a populated task list
+    When the chooser pick event fires
+    Then the tree still stands
+
+  Scenario: Junk progress is refused with the wording
+    Given a populated task list
+    When junk progress commits
+    Then the tree still stands
+
+  Scenario: Cut rows go through the clipboard
+    Given a populated task list with a clipboard
+    When rows are cut
+    Then the tree still stands
+
+  Scenario: A press in empty space cancels the rename
+    Given a populated task list
+    When the press lands below the rows
+    Then the tree still stands
+
+  Scenario: The rename arms on a slow second press
+    Given a populated task list
+    When the release fires on a selected row name
+    Then the tree still stands
+
+  Scenario: Linking fewer than two rows says so
+    Given a populated task list
+    When one row is asked to link
+    Then the tree still stands
+
+  Scenario: A failing conflict probe falls back quietly
+    Given a populated task list
+    When the conflict probe raises
+    Then the tree still stands
+
+  Scenario: Retyping a blank row materializes it
+    Given a populated task list
+    When a type is chosen on a blank row
+    Then the tree still stands

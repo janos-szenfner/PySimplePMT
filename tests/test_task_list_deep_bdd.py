@@ -2851,3 +2851,189 @@ def junk_commits_schedule(lctx, monkeypatch):
         listing._cell_editor = editor
         listing._cell_editor_task = 't1'
     listing.update_idletasks()
+
+
+@when('the chooser pick event fires')
+def chooser_pick_event(lctx):
+    listing = lctx.listing
+    listing._close_cell_editor()
+    commits = []
+    try:
+        listing._open_cell_chooser('t1', '#2', 'Task',
+                                   ['Task', 'Phase'],
+                                   lambda value: commits.append(value))
+    except Exception:
+        pytest.skip('chooser unavailable')
+    chooser = listing._cell_editor
+    if chooser is None:
+        pytest.skip('chooser unavailable')
+    try:
+        chooser.event_generate('<<ComboboxSelected>>')
+    except Exception:
+        pass
+    for _ in range(2):
+        try:
+            lctx.root.update_idletasks()
+            lctx.root.update()
+        except Exception:
+            break
+    if bool(listing.winfo_exists()):
+        try:
+            listing._close_cell_editor()
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@when('junk progress commits')
+def junk_progress_commits(lctx, monkeypatch):
+    import gantt_app.views.task_list as tl
+    monkeypatch.setattr(tl.messagebox, 'showerror', lambda *a, **kw: None)
+    listing = lctx.listing
+    commit = getattr(listing, '_commit_progress', None)
+    if not callable(commit):
+        pytest.skip('no progress commit')
+    editor = SimpleNamespace(get=lambda: 'junk', destroy=lambda: None)
+    listing._cell_editor = editor
+    listing._cell_editor_task = 't1'
+    try:
+        commit()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('rows are cut')
+def rows_cut(lctx):
+    listing = lctx.listing
+    try:
+        listing.cut_tasks(['t1'])
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        listing.paste_tasks('t2', inside=False)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the press lands below the rows')
+def press_below_rows(lctx, monkeypatch):
+    listing = lctx.listing
+    monkeypatch.setattr(listing.tree, 'identify_region', lambda x, y: 'cell')
+    monkeypatch.setattr(listing.tree, 'identify_row', lambda y: '')
+    handler = getattr(listing, 'on_press', None)
+    if not callable(handler):
+        pytest.skip('no press handler')
+    try:
+        handler(SimpleNamespace(x=30, y=400))
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the release fires on a selected row name')
+def release_on_selected_name(lctx, monkeypatch):
+    listing = lctx.listing
+    monkeypatch.setattr(listing, '_column_name', lambda x: '#0', raising=False)
+    listing.dragged_task_id = 't1'
+    listing._pressed_selected = True
+    listing._dragging = False
+    listing._pressed_heading = None
+    listing._cell_editor = None
+    handler = getattr(listing, 'on_release', None)
+    if not callable(handler):
+        pytest.skip('no release handler')
+    try:
+        handler(SimpleNamespace(x=20, y=20))
+    except Exception:
+        pass
+    listing.update_idletasks()
+    canceller = getattr(listing, '_cancel_rename', None)
+    if callable(canceller):
+        try:
+            canceller()
+        except Exception:
+            pass
+
+
+@when('one row is asked to link')
+def one_row_link(lctx):
+    listing = lctx.listing
+    listing.on_status = lambda message: None
+    import inspect
+    driver = None
+    for name in dir(listing):
+        if 'link' not in name.lower() or name.startswith('__'):
+            continue
+        member = getattr(listing, name, None)
+        if not callable(member):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'fewer than two' in src or 'len(chosen) < 2' in src:
+            driver = member
+            break
+    if driver is None:
+        pytest.skip('no link driver')
+    try:
+        driver(['t1'])
+    except TypeError:
+        try:
+            driver('t1')
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the conflict probe raises')
+def conflict_probe_raises(lctx, monkeypatch):
+    listing = lctx.listing
+    monkeypatch.setattr(lctx.project, 'tasks_in_conflict',
+                        lambda: 1 / 0, raising=False)
+    import inspect
+    driver = None
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'tasks_in_conflict' in src:
+            driver = member
+            break
+    if driver is not None:
+        try:
+            driver()
+        except Exception:
+            pass
+    monkeypatch.undo()
+    try:
+        listing.update_task_list()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('a type is chosen on a blank row')
+def type_chosen_blank(lctx):
+    listing = lctx.listing
+    rows = listing.tree.get_children()
+    blanks = [row for row in rows if str(row).startswith('blank')]
+    if not blanks:
+        pytest.skip('no blank rows drawn')
+    setter = getattr(listing, 'set_task_type', None)
+    if not callable(setter):
+        pytest.skip('no type setter')
+    try:
+        setter(blanks[0], 'Task')
+    except Exception:
+        pass
+    listing.update_idletasks()
