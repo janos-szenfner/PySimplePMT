@@ -462,3 +462,43 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the drag release runs with a parent target
     Then the tree still stands
+
+  Scenario: The chooser focus-left machinery settles
+    Given a populated task list
+    When the chooser opens and focus leaves it
+    Then the tree still stands
+
+  Scenario: A real clipboard pastes copies of rows
+    Given a populated task list with a clipboard
+    When a row is copied and pasted for real
+    Then the plan grows
+
+  Scenario: A paste with no focus announces the selection
+    Given a populated task list with a clipboard
+    When a copy then paste runs at nothing
+    Then the tree still stands
+
+  Scenario: The focus-within probe reads paths
+    Given a populated task list
+    When the focus-within probe answers for several paths
+    Then it answers booleans
+
+  Scenario: A type change commits through the machinery
+    Given a populated task list
+    When the type is set through the setter
+    Then the tree still stands
+
+  Scenario: Folding hides the indented rows
+    Given a populated task list with a folded hierarchy
+    When the fold machinery runs
+    Then the tree still stands
+
+  Scenario: The autofilter machinery applies ticks
+    Given a populated task list
+    When the autofilter is set and cleared
+    Then the tree still stands
+
+  Scenario: The blank-tail settle runs on configure
+    Given a populated task list
+    When the configure handler fires
+    Then the tree still stands

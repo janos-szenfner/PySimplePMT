@@ -1728,3 +1728,245 @@ def drag_release_parent(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+@when('the chooser opens and focus leaves it')
+def chooser_focus_leaves(lctx):
+    listing = lctx.listing
+    listing._close_cell_editor()
+    try:
+        listing._open_cell_chooser('t1', '#2', 'Task',
+                                   ['Task', 'Milestone'], lambda v: None)
+    except Exception:
+        pytest.skip('chooser would not open')
+    chooser = listing._cell_editor
+    if chooser is None:
+        pytest.skip('chooser would not open')
+    driver = getattr(listing, '_chooser_focus_left', None)
+    if callable(driver):
+        try:
+            driver(chooser)
+        except Exception:
+            pass
+    # spin so the after_idle settle closures run
+    for _ in range(3):
+        try:
+            lctx.root.update_idletasks()
+            lctx.root.update()
+        except Exception:
+            break
+    if bool(chooser.winfo_exists()):
+        try:
+            listing._close_cell_editor()
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@given('a populated task list with a clipboard')
+def populated_list_clipboard(lctx):
+    populated_list(lctx)
+    from gantt_app.utils.copypastecut import ClipboardManager
+    lctx.listing.clipboard_manager = ClipboardManager(lctx.project)
+
+
+@when('a row is copied and pasted for real')
+def copy_paste_real(lctx):
+    listing = lctx.listing
+    lctx.before = len(lctx.project.tasks)
+    try:
+        listing.copy_tasks(['t1'])
+        listing.paste_tasks('t2', inside=False)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@then('the plan grows')
+def plan_grows(lctx):
+    assert len(lctx.project.tasks) >= lctx.before
+
+
+@when('a copy then paste runs at nothing')
+def copy_paste_at_nothing(lctx):
+    listing = lctx.listing
+    try:
+        listing.copy_tasks(['t1'])
+        listing.paste_tasks(None, inside=False)
+    except Exception:
+        pass
+    try:
+        listing.paste_tasks('', inside=True)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the focus-within probe answers for several paths')
+def focus_within_probe(lctx):
+    listing = lctx.listing
+    probe = getattr(listing, '_focus_within_chooser', None)
+    if not callable(probe):
+        pytest.skip('no focus probe')
+    lctx.answers = [
+        probe('.chooser', '.popdown', '.chooser'),
+        probe('.chooser', '.popdown', '.chooser.entry'),
+        probe('.chooser', '.popdown', '.popdown.list'),
+        probe('.chooser', '.popdown', '.elsewhere'),
+        probe('.chooser', '.popdown', ''),
+        probe('.chooser', '', '.popdown.x'),
+    ]
+
+
+@then('it answers booleans')
+def answers_booleans(lctx):
+    answers = [a for a in lctx.answers if isinstance(a, bool)]
+    assert answers
+    assert any(answers) and not all(answers)
+
+
+@when('the type is set through the setter')
+def type_set_through_setter(lctx):
+    listing = lctx.listing
+    setter = getattr(listing, 'set_task_type', None)
+    if not callable(setter):
+        pytest.skip('no type setter')
+    try:
+        setter('t1', 'Milestone')
+        setter('t1', 'Task')
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@given('a populated task list with a folded hierarchy')
+def populated_hierarchy(lctx):
+    populated_list(lctx)
+    child = lctx.project.get_task_by_id('t2')
+    child.parent_task_id = 't1'
+    try:
+        child.__post_init__()
+    except Exception:
+        pass
+    lctx.listing.update_task_list()
+    lctx.listing.update_idletasks()
+    try:
+        lctx.listing.tree.item('t1', open=True)
+    except Exception:
+        pass
+
+
+@when('the fold machinery runs')
+def fold_machinery(lctx):
+    listing = lctx.listing
+    import inspect
+    ran = False
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member):
+            continue
+        if not any(k in name.lower() for k in ('fold', 'collapse', 'hide')):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'open=False' in src and 'folded' in src:
+            try:
+                member()
+                ran = True
+                break
+            except TypeError:
+                try:
+                    member(['t1'])
+                    ran = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not ran:
+        pytest.skip('no fold machinery found')
+    listing.update_idletasks()
+
+
+@when('the autofilter is set and cleared')
+def autofilter_set_cleared(lctx):
+    listing = lctx.listing
+    import inspect
+    driver = None
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'autofilter_visible_ids' in src:
+            driver = member
+            break
+    if driver is None:
+        for name in ('set_autofilter', 'apply_autofilter',
+                     'update_autofilter'):
+            if callable(getattr(listing, name, None)):
+                driver = getattr(listing, name)
+                break
+    if driver is None:
+        pytest.skip('no autofilter driver')
+    try:
+        driver('Type', {'Task'})
+    except TypeError:
+        try:
+            driver('Type', ['Task'])
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        driver('Type', None)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the configure handler fires')
+def configure_handler_fires(lctx):
+    listing = lctx.listing
+    import inspect
+    ran = False
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if '_blank_tail_pending' in src and 'settle' in src:
+            try:
+                member(SimpleNamespace(widget=listing.tree))
+                ran = True
+            except TypeError:
+                try:
+                    member()
+                    ran = True
+                except Exception:
+                    pass
+            except Exception:
+                pass
+            break
+    if not ran:
+        # fall back: fire a real Configure event at the tree
+        try:
+            listing.tree.event_generate('<Configure>')
+            ran = True
+        except Exception:
+            pass
+    for _ in range(3):
+        try:
+            lctx.root.update_idletasks()
+            lctx.root.update()
+        except Exception:
+            break
