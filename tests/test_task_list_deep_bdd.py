@@ -2358,25 +2358,13 @@ def row_selected_fires(lctx):
         listing.tree.selection_set('t1')
     except Exception:
         pass
-    import inspect
-    driver = None
-    for name in dir(listing):
-        member = getattr(listing, name, None)
-        if not callable(member) or not name.startswith('_'):
-            continue
+    driver = getattr(listing, 'on_select', None)
+    if callable(driver):
         try:
-            src = inspect.getsource(member)
-        except Exception:
-            continue
-        if 'on_task_select' in src and 'selection()' in src:
-            driver = member
-            break
-    if driver is not None:
-        try:
-            driver()
+            driver(SimpleNamespace())
         except TypeError:
             try:
-                driver(None)
+                driver()
             except Exception:
                 pass
         except Exception:
@@ -2400,33 +2388,35 @@ def hiding_showing_turns(lctx):
     except Exception:
         pass
     lctx.root.update_idletasks()
+    try:
+        listing.tree.selection_set('t1')
+    except Exception:
+        pass
     hider = getattr(listing, 'hide_indent_tasks', None)
     if callable(hider):
         try:
             hider()
         except Exception:
             pass
-    listing.update_idletasks()
-    import inspect
-    for name in dir(listing):
-        member = getattr(listing, name, None)
-        if not callable(member):
-            continue
         try:
-            src = inspect.getsource(member)
+            hider(['t1'])
         except Exception:
-            continue
-        if 'open=True' in src and 'opened' in src and '_tell_row_watchers' in src:
-            try:
-                member()
-            except TypeError:
-                try:
-                    member(['t1'])
-                except Exception:
-                    pass
-            except Exception:
-                pass
-            break
+            pass
+    listing.update_idletasks()
+    shower = getattr(listing, 'show_indent_tasks', None)
+    if callable(shower):
+        try:
+            listing.tree.selection_set('t1')
+        except Exception:
+            pass
+        try:
+            shower()
+        except Exception:
+            pass
+        try:
+            shower(['t1'])
+        except Exception:
+            pass
     listing.update_idletasks()
 
 
