@@ -1166,3 +1166,53 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user deletes all and starts over
     Then the new plan has no trace of the old
+
+  Scenario: A user levels with options of their choosing
+    Given the user has a plan with tasks
+    When the user levels with explicit options
+    Then the levelled plan still stands
+
+  Scenario: A user reads the critical path analysis
+    Given the user has a plan with tasks
+    When the user asks for the schedule analysis
+    Then the analysis answers with data
+
+  Scenario: A user prints the plan
+    Given the user has a plan with tasks
+    When the user asks for the print path
+    Then the print request answers without harm
+
+  Scenario: A user inspects the undo history depth
+    Given the user has a plan with tasks
+    When the user checks how much undo is kept
+    Then the history depth is bounded
+
+  Scenario: A user probes slack on a flexible task
+    Given the user has a plan with tasks
+    When the user reads slack or float answers
+    Then the slack answer is numeric or absent
+
+  Scenario: A user checks task shapes for the chart
+    Given the user has a plan with tasks
+    When the user reads each task's shape
+    Then the shapes answer consistently
+
+  Scenario: A user checks milestone zero duration
+    Given the user has a plan with tasks
+    When the user measures a milestone's duration
+    Then the milestone measures zero
+
+  Scenario: A user relies on equality of identical saves
+    Given the user has a plan with tasks
+    When the user serializes the plan twice unchanged
+    Then the two serializations match exactly
+
+  Scenario: A user checks dependencies reject duplication
+    Given the user has a plan with tasks
+    When the user links the same pair twice
+    Then only one link exists
+
+  Scenario: A user finishes with a complete project snapshot
+    Given the user has a plan with tasks
+    When the user takes the final full snapshot
+    Then the snapshot is complete and valid

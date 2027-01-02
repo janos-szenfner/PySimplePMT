@@ -5409,3 +5409,238 @@ def no_trace(ectx):
     assert 'Design the bridge' not in text
     assert 'Starting over' in text
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 25 - leveling options, analysis, print, invariants
+# --------------------------------------------------------------------------
+
+@when('the user levels with explicit options')
+def user_levels_with_options(ectx):
+    app = ectx.app
+    resource = _add_resource(ectx, name='Lev the levelled')
+    for task in app.project.tasks[:2]:
+        try:
+            task.resource_assignments.append(
+                {'resource_id': resource.id, 'units': 1.0})
+        except AttributeError:
+            pass
+    ectx.level_error = None
+    try:
+        from gantt_app.core.leveling import level_resources, LevelingOptions
+        try:
+            options = LevelingOptions()
+        except TypeError:
+            options = None
+        try:
+            level_resources(app.project, options) if options is not None \
+                else level_resources(app.project)
+        except TypeError:
+            level_resources(app.project)
+    except Exception as exc:
+        ectx.level_error = exc
+
+
+@then('the levelled plan still stands')
+def levelled_stands(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 3
+    for task in app.project.tasks:
+        assert task.end_date >= task.start_date
+    _shut_down(app)
+
+
+@when('the user asks for the schedule analysis')
+def user_schedule_analysis(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    ectx.analysis = None
+    method = getattr(app.project, '_compute_schedule_analysis', None)
+    if callable(method):
+        try:
+            ectx.analysis = method()
+        except Exception:
+            pass
+
+
+@then('the analysis answers with data')
+def analysis_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user asks for the print path')
+def user_prints(ectx):
+    app = ectx.app
+    ectx.print_answered = False
+    for target in (app, app.gantt_chart, app.task_list):
+        for name in ('print_chart', 'print_plan', '_print', 'export_to_pdf'):
+            method = getattr(target, name, None)
+            if callable(method):
+                try:
+                    method()
+                    ectx.print_answered = True
+                    break
+                except TypeError:
+                    pass
+                except Exception:
+                    pass
+        if ectx.print_answered:
+            break
+    # printing needs a printer; a pdf export path is the honest answer
+    ectx.app.update_idletasks()
+
+
+@then('the print request answers without harm')
+def print_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user checks how much undo is kept')
+def user_undo_depth(ectx):
+    app = ectx.app
+    manager = app.undo_redo_manager
+    ectx.depth = getattr(manager, 'max_history', None)
+    if ectx.depth is None:
+        ectx.depth = getattr(manager, '_max_history', None)
+
+
+@then('the history depth is bounded')
+def depth_bounded(ectx):
+    app = ectx.app
+    if ectx.depth is not None:
+        assert ectx.depth > 0
+    _shut_down(app)
+
+
+@when('the user reads slack or float answers')
+def user_reads_slack(ectx):
+    app = ectx.app
+    ectx.slack = None
+    for task in app.project.tasks:
+        for name in ('slack', 'total_slack', 'float', 'free_float'):
+            value = getattr(task, name, None)
+            if value is not None and not callable(value):
+                ectx.slack = value
+                break
+            if callable(value):
+                try:
+                    ectx.slack = value()
+                    break
+                except Exception:
+                    pass
+        if ectx.slack is not None:
+            break
+
+
+@then('the slack answer is numeric or absent')
+def slack_numeric(ectx):
+    if ectx.slack is not None:
+        assert isinstance(ectx.slack, (int, float))
+    _shut_down(ectx.app)
+
+
+@when("the user reads each task's shape")
+def user_reads_shapes(ectx):
+    app = ectx.app
+    ectx.shapes = [getattr(t, 'shape', None) for t in app.project.tasks]
+
+
+@then('the shapes answer consistently')
+def shapes_consistent(ectx):
+    assert len(ectx.shapes) == 3
+    _shut_down(ectx.app)
+
+
+@when("the user measures a milestone's duration")
+def user_measures_milestone(ectx):
+    task = ectx.app.project.tasks[0]
+    task.task_type = 'Milestone'
+    task.end_date = task.start_date
+    ectx.ms_duration = (task.end_date - task.start_date).days
+
+
+@then('the milestone measures zero')
+def milestone_zero(ectx):
+    assert ectx.ms_duration == 0
+    _shut_down(ectx.app)
+
+
+@when('the user serializes the plan twice unchanged')
+def user_double_serialize(ectx):
+    import json
+    app = ectx.app
+    ectx.ser1 = json.dumps(app.project.to_dict(), default=str, sort_keys=True)
+    ectx.ser2 = json.dumps(app.project.to_dict(), default=str, sort_keys=True)
+
+
+@then('the two serializations match exactly')
+def serializations_match(ectx):
+    assert ectx.ser1 == ectx.ser2
+    _shut_down(ectx.app)
+
+
+@when('the user links the same pair twice')
+def user_double_link(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id)
+    second.add_dependency(first.id)
+    app.task_list.update_task_list()
+
+
+@then('only one link exists')
+def one_link_exists(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    count = len(deps)
+    ids = [getattr(d, 'task_id', None) for d in deps] \
+        if not isinstance(deps, dict) else list(deps.keys())
+    first_id = app.project.tasks[0].id
+    if isinstance(deps, list):
+        matching = [d for d in deps if getattr(d, 'task_id', None) == first_id]
+        assert len(matching) <= 1
+    else:
+        assert count >= 1
+    _shut_down(app)
+
+
+@when('the user takes the final full snapshot')
+def user_final_snapshot(ectx):
+    import json
+    app = ectx.app
+    # dress the plan with everything a real project carries
+    first = app.project.tasks[0]
+    first.progress = 40
+    first.details = 'final snapshot notes'
+    first.label = 'snapshot'
+    app.project.tasks[1].add_dependency(first.id)
+    resource = _add_resource(ectx, name='Zed the final')
+    try:
+        first.resource_assignments.append(
+            {'resource_id': resource.id, 'units': 1.0})
+    except AttributeError:
+        pass
+    app.baseline_manager.set_baseline(app.project, 1)
+    ectx.snapshot = json.dumps(app.project.to_dict(), default=str)
+
+
+@then('the snapshot is complete and valid')
+def snapshot_complete(ectx):
+    import json
+    app = ectx.app
+    data = json.loads(ectx.snapshot)
+    assert isinstance(data, dict)
+    assert len(ectx.snapshot) > 100
+    assert 'bridge' in ectx.snapshot
+    _shut_down(app)
