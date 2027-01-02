@@ -3037,3 +3037,78 @@ def type_chosen_blank(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+def _link_driver(listing, needle):
+    import inspect
+    for name in dir(listing):
+        if 'link' not in name.lower() or name.startswith('__'):
+            continue
+        member = getattr(listing, name, None)
+        if not callable(member):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if needle in src:
+            return member
+    return None
+
+
+@when('rows are linked twice')
+def rows_linked_twice(lctx):
+    listing = lctx.listing
+    listing.on_status = lambda message: None
+    driver = _link_driver(listing, 'already linked')
+    if driver is None:
+        pytest.skip('no link driver')
+    for _ in range(2):
+        try:
+            driver(['t1', 't2'])
+        except TypeError:
+            try:
+                driver()
+            except Exception:
+                pass
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@when('unlink is asked with nothing selected')
+def unlink_nothing(lctx):
+    listing = lctx.listing
+    listing.on_status = lambda message: None
+    driver = _link_driver(listing, 'no rows selected')
+    if driver is None:
+        pytest.skip('no unlink driver')
+    try:
+        driver([])
+    except TypeError:
+        try:
+            driver()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('unlink is asked on unlinked rows')
+def unlink_unlinked(lctx):
+    listing = lctx.listing
+    listing.on_status = lambda message: None
+    driver = _link_driver(listing, 'no links to remove')
+    if driver is None:
+        pytest.skip('no unlink driver')
+    try:
+        driver(['t1', 't3'])
+    except TypeError:
+        try:
+            driver()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()

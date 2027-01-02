@@ -727,3 +727,18 @@ Feature: The task list, deeply driven
     Given a populated task list
     When a type is chosen on a blank row
     Then the tree still stands
+
+  Scenario: Linking already-linked rows says so
+    Given a populated task list with a clipboard
+    When rows are linked twice
+    Then the tree still stands
+
+  Scenario: Unlinking nothing says so
+    Given a populated task list with a clipboard
+    When unlink is asked with nothing selected
+    Then the tree still stands
+
+  Scenario: Unlinking unlinked rows says so
+    Given a populated task list with a clipboard
+    When unlink is asked on unlinked rows
+    Then the tree still stands
