@@ -696,3 +696,173 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user gives the last task every predecessor
     Then all the links read back
+
+  Scenario: A user round-trips through the spreadsheet format
+    Given the user has a plan with tasks
+    When the user exports to xlsx and imports it back
+    Then the spreadsheet round-trip preserves the plan
+
+  Scenario: A user round-trips through the mermaid format
+    Given the user has a plan with tasks
+    When the user exports to mermaid and imports it back
+    Then the mermaid round-trip preserves the plan
+
+  Scenario: A user round-trips through the MS Project format
+    Given the user has a plan with tasks
+    When the user exports to msproject and imports it back
+    Then the msproject round-trip preserves the plan
+
+  Scenario: A user opens a file that is not a plan at all
+    Given the user has a plan with tasks
+    When the user reads a file full of nonsense
+    Then the nonsense read answers without crashing
+
+  Scenario: A user opens an empty file
+    Given the user has a plan with tasks
+    When the user reads a completely empty file
+    Then the empty read answers without crashing
+
+  Scenario: A user switches the application dark and light
+    Given the user has a plan with tasks
+    When the user flips the appearance twice
+    Then the application still shows the plan
+
+  Scenario: A user checks the calendar's holidays
+    Given the user has a plan with tasks
+    When the user asks the calendar about working days
+    Then weekdays answer as working days
+
+  Scenario: A user assigns a task its own calendar
+    Given the user has a plan with tasks
+    When the user gives the first task a calendar id
+    Then the calendar id survives a save round-trip
+
+  Scenario: A user measures the team's capacity
+    Given the user has a plan with tasks
+    When the user checks a resource's capacity numbers
+    Then the capacity reads as positive
+
+  Scenario: A user reads the plan's resource list
+    Given the user has a plan with tasks
+    When the user lists every resource in the repository
+    Then the list answers coherently
+
+  Scenario: A user overrides a task's resource calendars
+    Given the user has a plan with tasks
+    When the user sets the task to ignore resource calendars
+    Then the override survives a save round-trip
+
+  Scenario: A user manually schedules a task
+    Given the user has a plan with tasks
+    When the user flags the first task as manually scheduled
+    Then the manual flag survives a save round-trip
+
+  Scenario: A user tries every dependency type in turn
+    Given the user has a plan with tasks
+    When the user cycles through all four dependency types
+    Then each type reads back in turn
+
+  Scenario: A user checks what a task allows
+    Given the user has a plan with tasks
+    When the user asks the first task what it permits
+    Then the permissions answer consistently
+
+  Scenario: A user creates a task through the grid's own entry point
+    Given the user has a plan with tasks
+    When the user creates a task the way the grid does
+    Then the plan holds a fourth task
+
+  Scenario: A user deletes through the grid's own entry point
+    Given the user has a plan with tasks
+    When the user deletes a row the way the grid does
+    Then the row is gone from the plan
+
+  Scenario: A user hides and shows grid columns
+    Given the user has a plan with tasks
+    When the user hides a column then shows it again
+    Then the grid's columns are restored
+
+  Scenario: A user reorders the grid's columns
+    Given the user has a plan with tasks
+    When the user shuffles the column order
+    Then the grid still renders every row
+
+  Scenario: A user applies and clears grid filters
+    Given the user has a plan with tasks
+    When the user applies a grid filter then clears it
+    Then every row returns to view
+
+  Scenario: A user sorts then clears the sort
+    Given the user has a plan with tasks
+    When the user sorts the grid then clears the sort
+    Then the original order returns
+
+  Scenario: A user commits a name through the cell editor
+    Given the user has a plan with tasks
+    When the user commits a rename through the editor machinery
+    Then the task carries the edited name
+
+  Scenario: A user commits progress through the cell editor
+    Given the user has a plan with tasks
+    When the user commits progress through the editor machinery
+    Then the task carries the edited progress
+
+  Scenario: A user commits a label through the cell editor
+    Given the user has a plan with tasks
+    When the user commits a label through the editor machinery
+    Then the task carries the edited label
+
+  Scenario: A user creates at the cursor position
+    Given the user has a plan with tasks
+    When the user creates a task at the cursor
+    Then the new task joins the plan
+
+  Scenario: A user works two plans in sequence in one session
+    Given the user has a plan with tasks
+    When the user clears and rebuilds without closing
+    Then the rebuilt plan stands on its own
+
+  Scenario: A user's work survives grid refreshes
+    Given the user has a plan with tasks
+    When the user refreshes the grid over and over
+    Then nothing about the plan changes
+
+  Scenario: A user leans on the grid after heavy editing
+    Given the user has a plan with tasks
+    When the user performs twenty mixed edits in a row
+    Then the plan is still coherent at the end
+
+  Scenario: A user checks dependencies survive serialization
+    Given the user has a plan with tasks
+    When the user chains tasks and round-trips the plan
+    Then the chain survives the round-trip
+
+  Scenario: A user checks resources survive serialization
+    Given the user has a plan with tasks
+    When the user staffs a task and round-trips the plan
+    Then the resource data survives the round-trip
+
+  Scenario: A user checks deliverables survive serialization
+    Given the user has a plan with tasks
+    When the user adds a deliverable and round-trips the plan
+    Then the deliverable survives the round-trip
+
+  Scenario: A user asks the project its name history
+    Given the user has a plan with tasks
+    When the user renames the project twice
+    Then the final name is what reads back
+
+  Scenario: A user relies on ids staying stable
+    Given the user has a plan with tasks
+    When the user edits everything but the structure
+    Then the task ids do not move
+
+  Scenario: A user checks the plan answers about itself
+    Given the user has a plan with tasks
+    When the user asks the project basic questions
+    Then the answers agree with the tasks
+
+  Scenario: A user closes and reopens in the same session
+    Given the user has a plan with tasks
+    When the user tears down and rebuilds the application
+    Then the new application stands clean

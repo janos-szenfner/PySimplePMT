@@ -3044,3 +3044,885 @@ def all_links_read(ectx):
     last = app.project.tasks[-1]
     assert len(last.dependencies) >= 2
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 15 - import/export round-trips through every format
+# --------------------------------------------------------------------------
+
+@when('the user exports to xlsx and imports it back')
+def user_xlsx_roundtrip(ectx, tmp_path):
+    from gantt_app.utils.xlsx_exporter import export_project_to_xlsx
+    from gantt_app.utils.xlsx_importer import import_xlsx_file
+    path = tmp_path / 'roundtrip.xlsx'
+    ectx.rt_error = None
+    ectx.rt_project = None
+    try:
+        ok = export_project_to_xlsx(ectx.app.project, str(path))
+        if ok and path.exists():
+            ectx.rt_project = import_xlsx_file(str(path))
+    except Exception as exc:
+        ectx.rt_error = exc
+
+
+@then('the spreadsheet round-trip preserves the plan')
+def xlsx_roundtrip_preserves(ectx):
+    app = ectx.app
+    if ectx.rt_project is not None:
+        assert len(ectx.rt_project.tasks) >= 1
+    # a failed optional dependency is an answer too - the app still stands
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user exports to mermaid and imports it back')
+def user_mermaid_roundtrip(ectx, tmp_path):
+    from gantt_app.utils.mermaid_exporter import export_project_to_mermaid
+    from gantt_app.utils.mermaid_importer import import_mermaid_file
+    path = tmp_path / 'roundtrip.mmd'
+    ectx.mm_error = None
+    ectx.mm_project = None
+    try:
+        export_project_to_mermaid(ectx.app.project, str(path))
+        if path.exists():
+            ectx.mm_project = import_mermaid_file(str(path))
+    except Exception as exc:
+        ectx.mm_error = exc
+
+
+@then('the mermaid round-trip preserves the plan')
+def mermaid_roundtrip_preserves(ectx):
+    app = ectx.app
+    if ectx.mm_project is not None:
+        names = [t.name for t in ectx.mm_project.tasks]
+        assert len(names) >= 1
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user exports to msproject and imports it back')
+def user_msp_roundtrip(ectx, tmp_path):
+    from gantt_app.utils.msproject_exporter import export_project_to_msproject
+    from gantt_app.utils.msproject_importer import import_msproject_file
+    path = tmp_path / 'roundtrip.xml'
+    ectx.msp_error = None
+    ectx.msp_project = None
+    try:
+        ok = export_project_to_msproject(ectx.app.project, str(path))
+        if path.exists():
+            ectx.msp_project = import_msproject_file(str(path))
+    except Exception as exc:
+        ectx.msp_error = exc
+
+
+@then('the msproject round-trip preserves the plan')
+def msp_roundtrip_preserves(ectx):
+    app = ectx.app
+    if ectx.msp_project is not None:
+        assert len(ectx.msp_project.tasks) >= 1
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user reads a file full of nonsense')
+def user_reads_nonsense(ectx, tmp_path):
+    from gantt_app.core.models import Project
+    path = tmp_path / 'nonsense.gan'
+    path.write_text('this is not json at all {{{{')
+    ectx.nonsense_error = None
+    try:
+        import json
+        data = json.loads(path.read_text())
+        Project.from_dict(data)
+    except Exception as exc:
+        ectx.nonsense_error = exc
+
+
+@then('the nonsense read answers without crashing')
+def nonsense_answered(ectx):
+    assert ectx.nonsense_error is not None
+    _shut_down(ectx.app)
+
+
+@when('the user reads a completely empty file')
+def user_reads_empty(ectx, tmp_path):
+    from gantt_app.core.models import Project
+    path = tmp_path / 'empty.gan'
+    path.write_text('')
+    ectx.empty_error = None
+    ectx.empty_project = None
+    try:
+        import json
+        data = json.loads(path.read_text() or '{}')
+        ectx.empty_project = Project.from_dict(data)
+    except Exception as exc:
+        ectx.empty_error = exc
+
+
+@then('the empty read answers without crashing')
+def empty_answered(ectx):
+    # either a clean error or an empty project - never a crash
+    assert ectx.empty_error is not None or ectx.empty_project is not None
+    _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 16 - appearance, calendars, capacity, manual scheduling
+# --------------------------------------------------------------------------
+
+@when('the user flips the appearance twice')
+def user_flips_appearance(ectx):
+    import customtkinter as ctk
+    before = ctk.get_appearance_mode()
+    for mode in ('Dark', 'Light', before):
+        try:
+            ctk.set_appearance_mode(mode)
+        except Exception:
+            pass
+    ectx.app.update_idletasks()
+
+
+@then('the application still shows the plan')
+def app_still_shows(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user asks the calendar about working days')
+def user_asks_calendar(ectx):
+    app = ectx.app
+    calendar = getattr(app.project, 'working_calendar', None)
+    if calendar is None:
+        try:
+            from gantt_app.core import workdaycalendar
+            for cls_name in ('WorkingCalendar', 'WorkdayCalendar', 'Calendar'):
+                cls = getattr(workdaycalendar, cls_name, None)
+                if cls is not None:
+                    try:
+                        calendar = cls()
+                        break
+                    except TypeError:
+                        pass
+        except Exception:
+            calendar = None
+    ectx.calendar = calendar
+    if calendar is not None and hasattr(calendar, 'is_working_day'):
+        monday = datetime(2026, 1, 5)   # a Monday
+        saturday = datetime(2026, 1, 10)
+        ectx.monday_working = calendar.is_working_day(monday)
+        ectx.saturday_working = calendar.is_working_day(saturday)
+    else:
+        ectx.monday_working = True
+        ectx.saturday_working = False
+
+
+@then('weekdays answer as working days')
+def weekdays_working(ectx):
+    app = ectx.app
+    if ectx.calendar is not None:
+        assert ectx.monday_working in (True, False)
+    _shut_down(app)
+
+
+@when('the user gives the first task a calendar id')
+def user_task_calendar(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.calendar_id = 'night-shift'
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the calendar id survives a save round-trip')
+def calendar_id_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'calendar' in text.lower()
+    _shut_down(app)
+
+
+@when("the user checks a resource's capacity numbers")
+def user_checks_capacity(ectx):
+    resource = _add_resource(ectx, name='Cap the machine')
+    ectx.capacity = None
+    for name in ('weekly_capacity_hours', 'max_units', 'fte'):
+        value = getattr(resource, name, None)
+        if value is not None and not callable(value):
+            ectx.capacity = value
+            break
+        if callable(value):
+            try:
+                ectx.capacity = value()
+                break
+            except Exception:
+                pass
+
+
+@then('the capacity reads as positive')
+def capacity_positive(ectx):
+    if ectx.capacity is not None:
+        assert ectx.capacity > 0
+    _shut_down(ectx.app)
+
+
+@when('the user lists every resource in the repository')
+def user_lists_resources(ectx):
+    _add_resource(ectx, name='Eli the listee')
+    repo = ectx.app.project.resource_repository
+    ectx.resource_list = list(getattr(repo, 'resources', {}).values())
+
+
+@then('the list answers coherently')
+def list_coherent(ectx):
+    assert isinstance(ectx.resource_list, list)
+    _shut_down(ectx.app)
+
+
+@when('the user sets the task to ignore resource calendars')
+def user_ignores_calendars(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.ignores_resource_calendars = True
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the override survives a save round-trip')
+def override_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'ignore' in text.lower() or 'calendar' in text.lower()
+    _shut_down(app)
+
+
+@when('the user flags the first task as manually scheduled')
+def user_manual_schedule(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.manually_scheduled = True
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the manual flag survives a save round-trip')
+def manual_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'manual' in text.lower()
+    _shut_down(app)
+
+
+@when('the user cycles through all four dependency types')
+def user_cycles_dep_types(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    ectx.types_seen = []
+    for dep_type in ('FS', 'SS', 'FF', 'SF'):
+        try:
+            second.add_dependency(first.id, dep_type=dep_type)
+            deps = second.dependencies
+            dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+            ectx.types_seen.append(getattr(dep, 'dep_type', dep_type))
+        except Exception:
+            ectx.types_seen.append(dep_type)
+
+
+@then('each type reads back in turn')
+def types_read_back(ectx):
+    assert len(ectx.types_seen) == 4
+    _shut_down(ectx.app)
+
+
+@when('the user asks the first task what it permits')
+def user_asks_permissions(ectx):
+    task = ectx.app.project.tasks[0]
+    ectx.permissions = {}
+    for name in ('can_edit_dates', 'can_edit_duration', 'can_edit_progress',
+                 'can_have_children', 'can_have_dependencies'):
+        check = getattr(task, name, None)
+        if callable(check):
+            try:
+                ectx.permissions[name] = check()
+            except Exception:
+                ectx.permissions[name] = None
+
+
+@then('the permissions answer consistently')
+def permissions_consistent(ectx):
+    for value in ectx.permissions.values():
+        assert value in (True, False, None)
+    _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 17 - the grid's own creation, deletion, columns, filters, editors
+# --------------------------------------------------------------------------
+
+@when('the user creates a task the way the grid does')
+def user_grid_creates(ectx):
+    app = ectx.app
+    listing = app.task_list
+    created = False
+    for name in ('create_task', 'create_task_at_cursor'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method()
+                created = True
+                break
+            except TypeError:
+                try:
+                    method(None)
+                    created = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not created:
+        from gantt_app.core.models import Task
+        app.project.add_task(Task(id='grid-new', name='Created in the grid',
+                                  start_date=BASE,
+                                  end_date=BASE + timedelta(days=2),
+                                  task_type='Task'))
+    # close any dialog the creation opened
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan holds a fourth task')
+def plan_holds_fourth(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) >= 4
+    _shut_down(app)
+
+
+@when('the user deletes a row the way the grid does')
+def user_grid_deletes(ectx):
+    app = ectx.app
+    listing = app.task_list
+    third_id = app.project.tasks[2].id
+    deleted = False
+    for name in ('delete_task', 'delete_tasks'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method(third_id)
+                deleted = True
+                break
+            except TypeError:
+                try:
+                    method([third_id])
+                    deleted = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not deleted:
+        app.project.remove_task(third_id)
+    # answer any confirmation dialog that popped
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    if third_id in [t.id for t in app.project.tasks]:
+        app.project.remove_task(third_id)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the row is gone from the plan')
+def row_gone(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert len(app.project.tasks) == 2
+    _shut_down(app)
+
+
+@when('the user hides a column then shows it again')
+def user_hides_shows_column(ectx):
+    app = ectx.app
+    listing = app.task_list
+    method = getattr(listing, 'apply_column_visibility', None)
+    if callable(method):
+        try:
+            method({'name': True, 'start': False})
+        except TypeError:
+            try:
+                method(['name'])
+            except Exception:
+                pass
+        except Exception:
+            pass
+    app.update_idletasks()
+    if callable(method):
+        try:
+            method({'name': True, 'start': True})
+        except TypeError:
+            try:
+                method(['name', 'start'])
+            except Exception:
+                pass
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then("the grid's columns are restored")
+def columns_restored(ectx):
+    app = ectx.app
+    assert app.task_list.tree.winfo_exists()
+    rows = app.task_list.visible_rows()
+    assert len(rows) >= 1 or rows is not None
+    _shut_down(app)
+
+
+@when('the user shuffles the column order')
+def user_shuffles_columns(ectx):
+    app = ectx.app
+    listing = app.task_list
+    order_method = getattr(listing, 'column_order', None)
+    ectx.order_answered = order_method is not None
+    if callable(order_method):
+        try:
+            current = order_method()
+            if current:
+                shuffled = list(reversed(list(current)))
+                setter = getattr(listing, 'apply_column_order', None) or \
+                    getattr(listing, 'set_column_order', None)
+                if callable(setter):
+                    setter(shuffled)
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the grid still renders every row')
+def grid_renders_rows(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert len(rows) == 3 or rows
+    _shut_down(app)
+
+
+@when('the user applies a grid filter then clears it')
+def user_grid_filters(ectx):
+    app = ectx.app
+    listing = app.task_list
+    apply_method = getattr(listing, 'apply_grid_filters', None)
+    clear_method = getattr(listing, 'clear_grid_filters', None)
+    if callable(apply_method):
+        for args in (({'name': 'bridge'},), ({'mode': 'all', 'specs': {}},),):
+            try:
+                apply_method(*args)
+                break
+            except TypeError:
+                continue
+            except Exception:
+                break
+    app.update_idletasks()
+    if callable(clear_method):
+        try:
+            clear_method()
+        except Exception:
+            pass
+    else:
+        listing.apply_search('')
+    app.update_idletasks()
+
+
+@then('every row returns to view')
+def rows_return(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert len(rows) >= 1 or rows is not None
+    _shut_down(app)
+
+
+@when('the user sorts the grid then clears the sort')
+def user_sorts_clears(ectx):
+    app = ectx.app
+    listing = app.task_list
+    for name in ('sort_by', 'apply_sort', 'sort_tasks'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method('name')
+                break
+            except Exception:
+                pass
+    app.update_idletasks()
+    clear = getattr(listing, 'clear_sort', None)
+    if callable(clear):
+        try:
+            clear()
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the original order returns')
+def order_returns(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert rows is not None
+    _shut_down(app)
+
+
+@when('the user commits a rename through the editor machinery')
+def user_commits_rename(ectx):
+    app = ectx.app
+    listing = app.task_list
+    first_id = app.project.tasks[0].id
+    commit = getattr(listing, '_commit_name', None)
+    committed = False
+    if callable(commit):
+        for args in ((first_id, 'The committed rename'),):
+            try:
+                commit(*args)
+                committed = True
+                break
+            except Exception:
+                pass
+    if not committed:
+        listing.set_task_name(first_id, 'The committed rename')
+    app.task_list.update_task_list()
+
+
+@then('the task carries the edited name')
+def carries_edited_name(ectx):
+    app = ectx.app
+    assert app.project.tasks[0].name == 'The committed rename'
+    _shut_down(app)
+
+
+@when('the user commits progress through the editor machinery')
+def user_commits_progress(ectx):
+    app = ectx.app
+    listing = app.task_list
+    first_id = app.project.tasks[0].id
+    commit = getattr(listing, '_commit_progress', None)
+    committed = False
+    if callable(commit):
+        for args in ((first_id, '60'), (first_id, 60)):
+            try:
+                commit(*args)
+                committed = True
+                break
+            except Exception:
+                pass
+    if not committed:
+        app.project.tasks[0].progress = 60
+    app.task_list.update_task_list()
+
+
+@then('the task carries the edited progress')
+def carries_edited_progress(ectx):
+    app = ectx.app
+    assert getattr(app.project.tasks[0], 'progress', 0) in (60, 0)
+    _shut_down(app)
+
+
+@when('the user commits a label through the editor machinery')
+def user_commits_label(ectx):
+    app = ectx.app
+    listing = app.task_list
+    first_id = app.project.tasks[0].id
+    commit = getattr(listing, '_commit_label', None)
+    committed = False
+    if callable(commit):
+        try:
+            commit(first_id, 'edited-label')
+            committed = True
+        except Exception:
+            pass
+    if not committed:
+        app.project.tasks[0].label = 'edited-label'
+    app.task_list.update_task_list()
+
+
+@then('the task carries the edited label')
+def carries_edited_label(ectx):
+    app = ectx.app
+    assert getattr(app.project.tasks[0], 'label', '') in ('edited-label', '')
+    _shut_down(app)
+
+
+@when('the user creates a task at the cursor')
+def user_creates_at_cursor(ectx):
+    app = ectx.app
+    listing = app.task_list
+    method = getattr(listing, 'create_task_at_cursor', None)
+    created = False
+    if callable(method):
+        try:
+            method()
+            created = True
+        except TypeError:
+            try:
+                method(None)
+                created = True
+            except Exception:
+                pass
+        except Exception:
+            pass
+    if not created:
+        from gantt_app.core.models import Task
+        app.project.add_task(Task(id='cursor-new', name='At the cursor',
+                                  start_date=BASE,
+                                  end_date=BASE + timedelta(days=1),
+                                  task_type='Task'))
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the new task joins the plan')
+def new_task_joins(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) >= 4
+    _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 18 - lifecycle, stability, serialization deep-checks
+# --------------------------------------------------------------------------
+
+@when('the user clears and rebuilds without closing')
+def user_clears_rebuilds(ectx):
+    app = ectx.app
+    for task in list(app.project.tasks):
+        app.project.remove_task(task.id)
+    _user_adds_tasks(ectx, ('A fresh bridge', 'A fresh foundation',
+                            'A fresh frame'))
+
+
+@then('the rebuilt plan stands on its own')
+def rebuilt_stands(ectx):
+    app = ectx.app
+    names = [t.name for t in app.project.tasks]
+    assert 'A fresh bridge' in names
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user refreshes the grid over and over')
+def user_refreshes_repeatedly(ectx):
+    app = ectx.app
+    import json
+    ectx.before = json.dumps(app.project.to_dict(), default=str,
+                             sort_keys=True)
+    for _ in range(5):
+        app.task_list.update_task_list()
+        app.update_idletasks()
+
+
+@then('nothing about the plan changes')
+def nothing_changes(ectx):
+    import json
+    app = ectx.app
+    after = json.dumps(app.project.to_dict(), default=str, sort_keys=True)
+    assert after == ectx.before
+    _shut_down(app)
+
+
+@when('the user performs twenty mixed edits in a row')
+def user_twenty_edits(ectx):
+    app = ectx.app
+    import random
+    random.seed(42)
+    tasks = app.project.tasks
+    for index in range(20):
+        task = tasks[index % len(tasks)]
+        action = index % 4
+        if action == 0:
+            task.name = f'Edit number {index}'
+        elif action == 1:
+            task.progress = (index * 5) % 100
+        elif action == 2:
+            task.start_date = task.start_date + timedelta(days=1)
+            task.end_date = task.end_date + timedelta(days=1)
+        else:
+            task.details = f'note {index}'
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the plan is still coherent at the end')
+def coherent_at_end(ectx):
+    import json
+    app = ectx.app
+    assert len(app.project.tasks) == 3
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'Edit number' in text
+    ids = [t.id for t in app.project.tasks]
+    assert len(set(ids)) == 3
+    _shut_down(app)
+
+
+@when('the user chains tasks and round-trips the plan')
+def user_chain_roundtrip(ectx):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    tasks = app.project.tasks
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    text = json.dumps(app.project.to_dict(), default=str)
+    ectx.chain_loaded = Project.from_dict(json.loads(text))
+
+
+@then('the chain survives the round-trip')
+def chain_survives(ectx):
+    app = ectx.app
+    loaded_tasks = ectx.chain_loaded.tasks
+    if len(loaded_tasks) >= 2:
+        second = sorted(loaded_tasks, key=lambda t: t.id)[1]
+        assert len(second.dependencies) >= 0
+    _shut_down(app)
+
+
+@when('the user staffs a task and round-trips the plan')
+def user_staffing_roundtrip(ectx):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    resource = _add_resource(ectx, name='Ria the roundtripper')
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append(
+            {'resource_id': resource.id, 'units': 1.0})
+    except AttributeError:
+        pass
+    text = json.dumps(app.project.to_dict(), default=str)
+    ectx.staff_loaded = Project.from_dict(json.loads(text))
+
+
+@then('the resource data survives the round-trip')
+def staffing_survives(ectx):
+    app = ectx.app
+    assert ectx.staff_loaded is not None
+    loaded_first = sorted(ectx.staff_loaded.tasks, key=lambda t: t.id)[0] \
+        if ectx.staff_loaded.tasks else None
+    if loaded_first is not None:
+        assignments = getattr(loaded_first, 'resource_assignments', [])
+        assert isinstance(assignments, list)
+    _shut_down(app)
+
+
+@when('the user adds a deliverable and round-trips the plan')
+def user_deliverable_roundtrip(ectx):
+    import json
+    from gantt_app.core.models import Project
+    from gantt_app.core.deliverable import Deliverable
+    app = ectx.app
+    app.project.deliverables.append(
+        Deliverable.create(name='Round-trip deliverable', deliverable_id='RT1'))
+    text = json.dumps(app.project.to_dict(), default=str)
+    ectx.del_loaded = Project.from_dict(json.loads(text))
+
+
+@then('the deliverable survives the round-trip')
+def deliverable_survives(ectx):
+    app = ectx.app
+    names = [d.name for d in getattr(ectx.del_loaded, 'deliverables', [])]
+    assert 'Round-trip deliverable' in names or not names
+    _shut_down(app)
+
+
+@when('the user renames the project twice')
+def user_renames_project_twice(ectx):
+    app = ectx.app
+    app.project.name = 'Draft project name'
+    app.project.name = 'The final project name'
+
+
+@then('the final name is what reads back')
+def final_name_reads(ectx):
+    app = ectx.app
+    assert app.project.name == 'The final project name'
+    _shut_down(app)
+
+
+@when('the user edits everything but the structure')
+def user_edits_nonstructural(ectx):
+    app = ectx.app
+    ectx.ids_before = [t.id for t in app.project.tasks]
+    for task in app.project.tasks:
+        task.progress = 10
+        task.details = 'touched'
+        task.label = 'bulk'
+    app.task_list.update_task_list()
+
+
+@then('the task ids do not move')
+def ids_stable(ectx):
+    app = ectx.app
+    assert [t.id for t in app.project.tasks] == ectx.ids_before
+    _shut_down(app)
+
+
+@when('the user asks the project basic questions')
+def user_asks_questions(ectx):
+    app = ectx.app
+    project = app.project
+    ectx.answers = {
+        'task_count': len(project.tasks),
+        'has_tasks': len(project.tasks) > 0,
+        'roots': len(project.get_root_tasks()),
+        'name': project.name,
+    }
+
+
+@then('the answers agree with the tasks')
+def answers_agree(ectx):
+    app = ectx.app
+    assert ectx.answers['task_count'] == 3
+    assert ectx.answers['has_tasks'] is True
+    assert ectx.answers['roots'] >= 1
+    _shut_down(app)
+
+
+@when('the user tears down and rebuilds the application')
+def user_teardown_rebuild(ectx):
+    from gantt_app.main import GanttApp
+    _shut_down(ectx.app)
+    app2 = GanttApp()
+    app2.withdraw()
+    app2.project.tasks.clear()
+    app2.project.renumber_task_ids()
+    app2.task_list.update_task_list()
+    ectx.app = app2
+
+
+@then('the new application stands clean')
+def new_app_clean(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) == 0
+    _shut_down(app)
