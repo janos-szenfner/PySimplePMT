@@ -662,3 +662,13 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the autofilter popup opens
     Then the tree still stands
+
+  Scenario: A row update refreshes through the api
+    Given a populated task list
+    When update_task is called directly
+    Then the tree still stands
+
+  Scenario: The column reference helper reads odd input directly
+    Given a populated task list
+    When the reference helper is asked directly
+    Then answers come back

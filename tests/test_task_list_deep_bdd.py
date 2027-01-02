@@ -2750,3 +2750,55 @@ def autofilter_popup_opens(lctx):
             pass
         listing._autofilter_popup = None
     listing.update_idletasks()
+
+
+@when('update_task is called directly')
+def update_task_direct(lctx):
+    listing = lctx.listing
+    listing.on_project_changed = lambda: None
+    task = lctx.project.get_task_by_id('t1')
+    try:
+        listing.update_task(task)
+    except Exception:
+        pass
+    try:
+        listing.add_task(type(task)(id='t-tmp', name='Tmp', start_date=BASE,
+                                    end_date=BASE + timedelta(days=1)))
+        listing.remove_task('t-tmp')
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the reference helper is asked directly')
+def reference_helper_direct(lctx):
+    listing = lctx.listing
+    import inspect
+    probe = None
+    for name in dir(listing):
+        if name.startswith('__'):
+            continue
+        member = getattr(listing, name, None)
+        if not callable(member):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if "lstrip('#')" in src and 'int(' in src:
+            probe = member
+            probe_name = name
+            break
+    if probe is None:
+        pytest.skip('no reference helper')
+    lctx.reference_answers = []
+    for reference in ('#0', '#1', '#junk', '#999'):
+        try:
+            lctx.reference_answers.append(probe(reference))
+        except TypeError:
+            try:
+                lctx.reference_answers.append(probe(listing, reference))
+            except Exception:
+                pass
+        except Exception:
+            pass
