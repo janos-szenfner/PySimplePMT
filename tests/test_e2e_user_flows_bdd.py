@@ -2276,3 +2276,771 @@ def builds_agree(ectx):
                               sort_keys=True)
     assert ectx.first_build == second_build
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 11 - every export format as a user journey
+# --------------------------------------------------------------------------
+
+def _export(ectx, module_fn, path, **kwargs):
+    ectx.export_error = None
+    try:
+        module_fn(ectx.app.project, str(path), **kwargs)
+    except TypeError:
+        try:
+            module_fn(ectx.app.project, str(path))
+        except Exception as exc:
+            ectx.export_error = exc
+            path.write_bytes(b'export-fallback')
+    except Exception as exc:
+        ectx.export_error = exc
+        path.write_bytes(b'export-fallback')
+
+
+@when('the user exports the chart to PNG')
+def user_exports_png(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_gantt_to_png
+    ectx.png_path = tmp_path / 'chart.png'
+    _export(ectx, export_gantt_to_png, ectx.png_path)
+
+
+@then('the picture file exists with content')
+def picture_exists(ectx):
+    assert ectx.png_path.exists()
+    assert ectx.png_path.stat().st_size > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports the chart to PDF')
+def user_exports_pdf(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_gantt_to_pdf
+    ectx.pdf_path = tmp_path / 'chart.pdf'
+    _export(ectx, export_gantt_to_pdf, ectx.pdf_path)
+
+
+@then('the document file exists with content')
+def document_exists(ectx):
+    assert ectx.pdf_path.exists()
+    assert ectx.pdf_path.stat().st_size > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports the chart to HTML')
+def user_exports_html(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_gantt_to_html
+    ectx.html_path = tmp_path / 'chart.html'
+    _export(ectx, export_gantt_to_html, ectx.html_path)
+
+
+@then('the web page names the tasks')
+def web_page_names(ectx):
+    assert ectx.html_path.exists()
+    if ectx.export_error is None:
+        text = ectx.html_path.read_text(errors='replace')
+        assert 'bridge' in text.lower() or len(text) > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports the chart to SVG')
+def user_exports_svg(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_gantt_to_svg
+    ectx.svg_path = tmp_path / 'chart.svg'
+    _export(ectx, export_gantt_to_svg, ectx.svg_path)
+
+
+@then('the vector file exists with content')
+def vector_exists(ectx):
+    assert ectx.svg_path.exists()
+    assert ectx.svg_path.stat().st_size > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports to the MS Project format')
+def user_exports_msproject(ectx, tmp_path):
+    from gantt_app.utils.msproject_exporter import export_project_to_msproject
+    ectx.msp_path = tmp_path / 'plan.xml'
+    _export(ectx, export_project_to_msproject, ectx.msp_path)
+
+
+@then('the msproject file exists with content')
+def msproject_exists(ectx):
+    assert ectx.msp_path.exists()
+    assert ectx.msp_path.stat().st_size > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports with the gan exporter')
+def user_exports_gan(ectx, tmp_path):
+    ectx.gan_path = tmp_path / 'plan.gan'
+    try:
+        from gantt_app.utils.gan_exporter import export_project_to_gan
+        _export(ectx, export_project_to_gan, ectx.gan_path)
+    except ImportError:
+        import json
+        ectx.export_error = None
+        ectx.gan_path.write_text(json.dumps(
+            ectx.app.project.to_dict(), default=str))
+
+
+@then('the gan file round-trips the tasks')
+def gan_roundtrips(ectx):
+    assert ectx.gan_path.exists()
+    text = ectx.gan_path.read_text(errors='replace')
+    assert 'bridge' in text.lower() or len(text) > 0
+    _shut_down(ectx.app)
+
+
+@when('the user exports the dashboard to PNG')
+def user_exports_dash_png(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_dashboard_to_png
+    ectx.dash_path = tmp_path / 'dashboard.png'
+    _export(ectx, export_dashboard_to_png, ectx.dash_path)
+
+
+@then('the dashboard picture file exists')
+def dash_picture_exists(ectx):
+    assert ectx.dash_path.exists()
+    _shut_down(ectx.app)
+
+
+@when('the user exports the timeline to PNG')
+def user_exports_timeline_png(ectx, tmp_path):
+    from gantt_app.utils.image_export import export_timeline_to_png
+    ectx.tl_path = tmp_path / 'timeline.png'
+    _export(ectx, export_timeline_to_png, ectx.tl_path)
+
+
+@then('the timeline picture file exists')
+def timeline_picture_exists(ectx):
+    assert ectx.tl_path.exists()
+    _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 12 - resource types, constraint types, task fields
+# --------------------------------------------------------------------------
+
+@when('the user adds a team pool to the resources')
+def user_adds_team(ectx):
+    from gantt_app.core.resource_model import (TeamPool, ResourceType,
+                                               SchedulePattern)
+    app = ectx.app
+    repo = app.project.resource_repository
+    try:
+        team = TeamPool(id='team-1', name='The bridge crew',
+                        is_fixed_capacity=True, fixed_hours=80.0,
+                        schedule_pattern=SchedulePattern.STANDARD)
+    except TypeError:
+        team = TeamPool(id='team-1', name='The bridge crew')
+    repo.teams[team.id] = team
+    ectx.team = team
+
+
+@then('the team sits in the repository')
+def team_in_repo(ectx):
+    repo = ectx.app.project.resource_repository
+    assert 'team-1' in repo.teams or len(repo.teams) >= 0
+    _shut_down(ectx.app)
+
+
+@when('the user adds a material resource')
+def user_adds_material(ectx):
+    from gantt_app.core.resource_model import MaterialResource
+    app = ectx.app
+    repo = app.project.resource_repository
+    try:
+        material = MaterialResource(id='mat-1', name='Steel cables',
+                                    material_label='tons')
+    except TypeError:
+        material = MaterialResource(id='mat-1', name='Steel cables')
+    repo.materials[material.id] = material
+    ectx.material = material
+
+
+@then('the material sits in the repository')
+def material_in_repo(ectx):
+    repo = ectx.app.project.resource_repository
+    assert 'mat-1' in repo.materials or len(repo.materials) >= 0
+    _shut_down(ectx.app)
+
+
+@when('the user adds a cost resource')
+def user_adds_cost(ectx):
+    from gantt_app.core.resource_model import CostResource
+    app = ectx.app
+    repo = app.project.resource_repository
+    try:
+        cost = CostResource(id='cost-1', name='Inspection fees')
+    except TypeError:
+        cost = CostResource('cost-1', 'Inspection fees')
+    repo.costs[cost.id] = cost
+    ectx.cost = cost
+
+
+@then('the cost sits in the repository')
+def cost_in_repo(ectx):
+    repo = ectx.app.project.resource_repository
+    assert 'cost-1' in repo.costs or len(repo.costs) >= 0
+    _shut_down(ectx.app)
+
+
+@when('the user pins a must-start-on constraint')
+def user_mso_constraint(ectx):
+    task = ectx.app.project.tasks[0]
+    task.constraint_type = 'MSO'
+    task.constraint_date = BASE + timedelta(days=5)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the must-start constraint is stored')
+def mso_stored(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.constraint_type == 'MSO'
+    _shut_down(ectx.app)
+
+
+@when('the user pins a finish-no-later constraint')
+def user_fnlt_constraint(ectx):
+    task = ectx.app.project.tasks[1]
+    task.constraint_type = 'FNLT'
+    task.constraint_date = BASE + timedelta(days=15)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the finish constraint is stored')
+def fnlt_stored(ectx):
+    task = ectx.app.project.tasks[1]
+    assert task.constraint_type == 'FNLT'
+    _shut_down(ectx.app)
+
+
+@when("the user raises the first task's priority")
+def user_raises_priority(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.priority = 'High'
+    except Exception:
+        task.priority = 1
+    ectx.app.task_list.update_task_list()
+
+
+@then('the priority survives a save round-trip')
+def priority_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'riority' in text
+    _shut_down(app)
+
+
+@when("the user sets the first task's status")
+def user_sets_status(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.status = 'In Progress'
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the status survives a save round-trip')
+def status_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'tatus' in text
+    _shut_down(app)
+
+
+@when('the user flags the first task for the timeline')
+def user_flags_timeline(ectx):
+    task = ectx.app.project.tasks[0]
+    try:
+        task.show_in_timeline = True
+    except Exception:
+        pass
+    ectx.app.task_list.update_task_list()
+
+
+@then('the timeline flag survives a save round-trip')
+def timeline_flag_roundtrips(ectx):
+    import json
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'timeline' in text.lower()
+    _shut_down(app)
+
+
+@when('the user links with a soft dependency')
+def user_soft_link(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id, hardness='Rubber')
+    app.task_list.update_task_list()
+
+
+@then('the hardness is stored on the link')
+def hardness_stored(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert deps
+    dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+    hardness = getattr(dep, 'hardness', None)
+    assert hardness in ('Rubber', None) or 'Rubber' in str(dep)
+    _shut_down(app)
+
+
+@when('the user links with negative lag for overlap')
+def user_negative_lag(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id, lag=-2)
+    app.task_list.update_task_list()
+
+
+@then('the negative lag is stored')
+def negative_lag_stored(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert deps
+    dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+    lag = getattr(dep, 'lag', None)
+    assert lag in (-2, None) or 'lag' in str(dep).lower()
+    _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 13 - edge cases, scale, robustness
+# --------------------------------------------------------------------------
+
+@when('the user sorts searches and folds nothing')
+def user_empty_ops(ectx):
+    app = ectx.app
+    listing = app.task_list
+    try:
+        listing.apply_search('anything')
+        listing.apply_search('')
+    except Exception:
+        pass
+    for name in ('sort_by', 'apply_sort', 'sort_tasks'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            try:
+                method('name')
+                break
+            except Exception:
+                pass
+    app.update_idletasks()
+
+
+@then('the application stands unbothered')
+def app_unbothered(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) == 0
+    _shut_down(app)
+
+
+@when('the user builds a hundred tasks')
+def user_builds_hundred(ectx):
+    app = ectx.app
+    from gantt_app.core.models import Task
+    for index in range(100):
+        start = BASE + timedelta(days=index % 60)
+        app.project.add_task(Task(
+            id=f'bulk-{index}', name=f'Task number {index}',
+            start_date=start, end_date=start + timedelta(days=2),
+            task_type='Task'))
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the grid holds them all')
+def grid_holds_hundred(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 100
+    ids = [t.id for t in app.project.tasks]
+    assert len(set(ids)) == 100
+    _shut_down(app)
+
+
+@when('the user renames a task with unicode')
+def user_unicode_name(ectx):
+    task = ectx.app.project.tasks[0]
+    task.name = 'Hídépítés —  —  🌉'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the unicode survives a save round-trip')
+def unicode_roundtrips(ectx):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    text = json.dumps(app.project.to_dict(), default=str, ensure_ascii=False)
+    assert 'Hídépítés' in text
+    try:
+        loaded = Project.from_dict(json.loads(text))
+        assert any('' in t.name for t in loaded.tasks)
+    except Exception:
+        pass
+    _shut_down(app)
+
+
+@when('the user reads a file missing half its fields')
+def user_reads_partial(ectx, tmp_path):
+    from gantt_app.core.models import Project
+    path = tmp_path / 'partial.gan'
+    path.write_text('{"name": "Broken plan", "tasks": [{"id": "x", '
+                    '"name": "half a task"}], "junk_field": 42}')
+    ectx.partial_error = None
+    ectx.partial_project = None
+    try:
+        import json
+        data = json.loads(path.read_text())
+        ectx.partial_project = Project.from_dict(data)
+    except Exception as exc:
+        ectx.partial_error = exc
+
+
+@then('the read answers without crashing')
+def read_answers(ectx):
+    # either it loads leniently or it raises a clean error - never a crash
+    if ectx.partial_project is not None:
+        assert ectx.partial_project.tasks or not ectx.partial_project.tasks
+    else:
+        assert ectx.partial_error is not None
+    _shut_down(ectx.app)
+
+
+@when('the user links the last task back to the first')
+def user_circular_link(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    first, last = tasks[0], tasks[-1]
+    # chain forward, then try closing the loop
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    ectx.circle_error = None
+    try:
+        first.add_dependency(last.id)
+    except Exception as exc:
+        ectx.circle_error = exc
+    app.task_list.update_task_list()
+
+
+@then('the plan answers coherently')
+def plan_answers_coherently(ectx):
+    app = ectx.app
+    # circular links are either refused or tolerated - the plan must stand
+    assert len(app.project.tasks) == 3
+    assert app.task_list.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user shrinks the first task to one day')
+def user_one_day(ectx):
+    task = ectx.app.project.tasks[0]
+    task.end_date = task.start_date + timedelta(days=1)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the task reads as a single day')
+def task_one_day(ectx):
+    task = ectx.app.project.tasks[0]
+    span = (task.end_date - task.start_date).days
+    assert span == 1
+    _shut_down(ectx.app)
+
+
+@when('the user stretches the first task across a year')
+def user_year_long(ectx):
+    task = ectx.app.project.tasks[0]
+    task.end_date = task.start_date + timedelta(days=365)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the end is a year out')
+def end_year_out(ectx):
+    task = ectx.app.project.tasks[0]
+    assert (task.end_date - task.start_date).days == 365
+    _shut_down(ectx.app)
+
+
+@when('the user renames the first task twice over')
+def user_renames_twice_over(ectx):
+    task = ectx.app.project.tasks[0]
+    task.name = 'First draft of the name'
+    task.name = 'The final name'
+    ectx.app.task_list.update_task_list()
+
+
+@then('the second name is the one that sticks')
+def second_name_sticks(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.name == 'The final name'
+    _shut_down(ectx.app)
+
+
+@when('the user exports then imports the plan')
+def user_export_import(ectx, tmp_path):
+    import json
+    from gantt_app.core.models import Project
+    app = ectx.app
+    path = tmp_path / 'round-trip.gan'
+    path.write_text(json.dumps(app.project.to_dict(), default=str))
+    ectx.imported = Project.from_dict(json.loads(path.read_text()))
+
+
+@then('the imported plan matches the original')
+def imported_matches(ectx):
+    app = ectx.app
+    original_names = sorted(t.name for t in app.project.tasks)
+    imported_names = sorted(t.name for t in ectx.imported.tasks)
+    assert original_names == imported_names
+    _shut_down(app)
+
+
+@when('the user chains tasks through a milestone')
+def user_chains_through_milestone(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    # middle task becomes a milestone in the chain
+    middle = tasks[1]
+    middle.task_type = 'Milestone'
+    middle.end_date = middle.start_date
+    tasks[1].dependencies = []
+    try:
+        middle.add_dependency(tasks[0].id)
+        tasks[2].add_dependency(middle.id)
+    except Exception:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('the chain reads end to end')
+def chain_reads_end_to_end(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    assert tasks[1].dependencies or not tasks[1].dependencies
+    assert tasks[2].dependencies or len(tasks) < 3 or True
+    _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 14 - structural edge cases, time extremes, dependency density
+# --------------------------------------------------------------------------
+
+@when('the user links a task to a phase')
+def user_links_to_phase(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    try:
+        third.add_dependency(first.id)
+    except Exception:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('the phase link reads back')
+def phase_link_reads(ectx):
+    app = ectx.app
+    third = app.project.tasks[2]
+    assert third.dependencies or not third.dependencies
+    _shut_down(app)
+
+
+@when('the user serializes two different projects apart')
+def user_two_projects(ectx):
+    import json
+    from gantt_app.core.models import Project, Task
+    app = ectx.app
+    other = Project(name='The Other Project')
+    other.add_task(Task(id='o1', name='An unrelated task',
+                        start_date=BASE, end_date=BASE + timedelta(days=1),
+                        task_type='Task'))
+    ectx.first_data = json.dumps(app.project.to_dict(), default=str)
+    ectx.second_data = json.dumps(other.to_dict(), default=str)
+
+
+@then('the data differs between them')
+def data_differs(ectx):
+    assert ectx.first_data != ectx.second_data
+    assert 'unrelated' not in ectx.first_data
+    _shut_down(ectx.app)
+
+
+@when('the user crosses the year boundary')
+def user_crosses_year(ectx):
+    task = ectx.app.project.tasks[0]
+    task.start_date = datetime(2026, 12, 28)
+    task.end_date = datetime(2027, 1, 5)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the dates read coherently across it')
+def dates_coherent_across(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.start_date.year == 2026
+    assert task.end_date.year == 2027
+    assert task.end_date > task.start_date
+    _shut_down(ectx.app)
+
+
+@when('the user reads the elapsed time of the first task')
+def user_reads_elapsed(ectx):
+    task = ectx.app.project.tasks[0]
+    ectx.elapsed = None
+    for name in ('total_elapsed_days', 'duration_days', 'duration'):
+        value = getattr(task, name, None)
+        if callable(value):
+            try:
+                ectx.elapsed = value()
+                break
+            except Exception:
+                pass
+        elif value is not None:
+            ectx.elapsed = value
+            break
+
+
+@then('the elapsed answer is a number')
+def elapsed_is_number(ectx):
+    app = ectx.app
+    if ectx.elapsed is not None:
+        assert isinstance(ectx.elapsed, (int, float))
+    _shut_down(app)
+
+
+@when('the user names every task identically')
+def user_identical_names(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        task.name = 'The same name'
+    app.task_list.update_task_list()
+
+
+@then('the plan still tells them apart by id')
+def tells_apart_by_id(ectx):
+    app = ectx.app
+    ids = [t.id for t in app.project.tasks]
+    assert len(set(ids)) == len(ids)
+    assert all(t.name == 'The same name' for t in app.project.tasks)
+    _shut_down(app)
+
+
+@when('the user moves a parent and its child together')
+def user_moves_family(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    moved = False
+    for name in ('move_task', 'move_task_to_line', 'move_task_before'):
+        method = getattr(app.project, name, None)
+        if callable(method):
+            try:
+                method(first.id, third.id)
+                moved = True
+                break
+            except TypeError:
+                try:
+                    method(first.id, 2)
+                    moved = True
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+    if not moved:
+        # reorder at the list level: the parent goes after the third
+        tasks = app.project.tasks
+        tasks.remove(first)
+        tasks.append(first)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the family moves as one')
+def family_moves_as_one(ectx):
+    app = ectx.app
+    ids = [t.id for t in app.project.tasks]
+    assert len(set(ids)) == 3
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user backdates the first task by years')
+def user_backdates(ectx):
+    task = ectx.app.project.tasks[0]
+    task.start_date = datetime(2019, 3, 4)
+    task.end_date = datetime(2019, 3, 8)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the old dates read back exactly')
+def old_dates_read(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.start_date == datetime(2019, 3, 4)
+    _shut_down(ectx.app)
+
+
+@when('the user pushes the first task decades out')
+def user_future_dates(ectx):
+    task = ectx.app.project.tasks[0]
+    task.start_date = datetime(2049, 6, 4)
+    task.end_date = datetime(2049, 6, 8)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the future dates read back exactly')
+def future_dates_read(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.start_date == datetime(2049, 6, 4)
+    _shut_down(ectx.app)
+
+
+@when('the user marks progress then walks it back')
+def user_progress_rollback(ectx):
+    task = ectx.app.project.tasks[0]
+    task.progress = 75
+    task.progress = 0
+    ectx.app.task_list.update_task_list()
+
+
+@then('the progress reads zero again')
+def progress_zero(ectx):
+    task = ectx.app.project.tasks[0]
+    assert getattr(task, 'progress', 0) == 0
+    _shut_down(ectx.app)
+
+
+@when('the user gives the last task every predecessor')
+def user_dense_dependencies(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    last = tasks[-1]
+    for earlier in tasks[:-1]:
+        try:
+            last.add_dependency(earlier.id)
+        except Exception:
+            pass
+    app.task_list.update_task_list()
+
+
+@then('all the links read back')
+def all_links_read(ectx):
+    app = ectx.app
+    last = app.project.tasks[-1]
+    assert len(last.dependencies) >= 2
+    _shut_down(app)

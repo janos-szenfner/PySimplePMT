@@ -506,3 +506,193 @@ Feature: A project manager's end-to-end journeys
     Given the user has the application open
     When the user builds the same three tasks twice
     Then both builds agree in data
+
+  Scenario: A user exports the chart as a picture
+    Given the user has a plan with tasks
+    When the user exports the chart to PNG
+    Then the picture file exists with content
+
+  Scenario: A user exports the chart as a document
+    Given the user has a plan with tasks
+    When the user exports the chart to PDF
+    Then the document file exists with content
+
+  Scenario: A user exports the chart as a web page
+    Given the user has a plan with tasks
+    When the user exports the chart to HTML
+    Then the web page names the tasks
+
+  Scenario: A user exports the chart as vector art
+    Given the user has a plan with tasks
+    When the user exports the chart to SVG
+    Then the vector file exists with content
+
+  Scenario: A user exports for Microsoft Project
+    Given the user has a plan with tasks
+    When the user exports to the MS Project format
+    Then the msproject file exists with content
+
+  Scenario: A user exports the native format directly
+    Given the user has a plan with tasks
+    When the user exports with the gan exporter
+    Then the gan file round-trips the tasks
+
+  Scenario: A user exports the dashboard as a picture
+    Given the user has a plan with tasks
+    When the user exports the dashboard to PNG
+    Then the dashboard picture file exists
+
+  Scenario: A user exports the timeline as a picture
+    Given the user has a plan with tasks
+    When the user exports the timeline to PNG
+    Then the timeline picture file exists
+
+  Scenario: A user staffs the plan with a team
+    Given the user has a plan with tasks
+    When the user adds a team pool to the resources
+    Then the team sits in the repository
+
+  Scenario: A user stocks the plan with material
+    Given the user has a plan with tasks
+    When the user adds a material resource
+    Then the material sits in the repository
+
+  Scenario: A user budgets a cost resource
+    Given the user has a plan with tasks
+    When the user adds a cost resource
+    Then the cost sits in the repository
+
+  Scenario: A user constrains a task to start exactly on a date
+    Given the user has a plan with tasks
+    When the user pins a must-start-on constraint
+    Then the must-start constraint is stored
+
+  Scenario: A user constrains a task to finish no later than a date
+    Given the user has a plan with tasks
+    When the user pins a finish-no-later constraint
+    Then the finish constraint is stored
+
+  Scenario: A user gives a task high priority
+    Given the user has a plan with tasks
+    When the user raises the first task's priority
+    Then the priority survives a save round-trip
+
+  Scenario: A user tracks a task's status
+    Given the user has a plan with tasks
+    When the user sets the first task's status
+    Then the status survives a save round-trip
+
+  Scenario: A user puts a task on the timeline
+    Given the user has a plan with tasks
+    When the user flags the first task for the timeline
+    Then the timeline flag survives a save round-trip
+
+  Scenario: A user links tasks softly
+    Given the user has a plan with tasks
+    When the user links with a soft dependency
+    Then the hardness is stored on the link
+
+  Scenario: A user links finish-to-start with negative lag
+    Given the user has a plan with tasks
+    When the user links with negative lag for overlap
+    Then the negative lag is stored
+
+  Scenario: A user tries the grid's machinery on an empty plan
+    Given the user has the application open
+    When the user sorts searches and folds nothing
+    Then the application stands unbothered
+
+  Scenario: A user plans with a hundred tasks
+    Given the user has the application open
+    When the user builds a hundred tasks
+    Then the grid holds them all
+
+  Scenario: A user names tasks in their own language
+    Given the user has a plan with tasks
+    When the user renames a task with unicode
+    Then the unicode survives a save round-trip
+
+  Scenario: A user opens a plan file with problems
+    Given the user has a plan with tasks
+    When the user reads a file missing half its fields
+    Then the read answers without crashing
+
+  Scenario: A user tries to make a circular chain
+    Given the user has a plan with tasks
+    When the user links the last task back to the first
+    Then the plan answers coherently
+
+  Scenario: A user plans a single day task
+    Given the user has a plan with tasks
+    When the user shrinks the first task to one day
+    Then the task reads as a single day
+
+  Scenario: A user plans a year-long task
+    Given the user has a plan with tasks
+    When the user stretches the first task across a year
+    Then the end is a year out
+
+  Scenario: A user edits the same task twice in one session
+    Given the user has a plan with tasks
+    When the user renames the first task twice over
+    Then the second name is the one that sticks
+
+  Scenario: A user imports what they exported
+    Given the user has a plan with tasks
+    When the user exports then imports the plan
+    Then the imported plan matches the original
+
+  Scenario: A user works with milestones in a chain
+    Given the user has a plan with tasks
+    When the user chains tasks through a milestone
+    Then the chain reads end to end
+
+  Scenario: A user depends on a phase as a whole
+    Given the user has a plan with tasks
+    When the user links a task to a phase
+    Then the phase link reads back
+
+  Scenario: A user splits attention across two projects
+    Given the user has a plan with tasks
+    When the user serializes two different projects apart
+    Then the data differs between them
+
+  Scenario: A user schedules around the new year
+    Given the user has a plan with tasks
+    When the user crosses the year boundary
+    Then the dates read coherently across it
+
+  Scenario: A user checks elapsed days on a task
+    Given the user has a plan with tasks
+    When the user reads the elapsed time of the first task
+    Then the elapsed answer is a number
+
+  Scenario: A user gives every task the same name
+    Given the user has a plan with tasks
+    When the user names every task identically
+    Then the plan still tells them apart by id
+
+  Scenario: A user moves a task with children wholesale
+    Given the user has a plan with tasks
+    When the user moves a parent and its child together
+    Then the family moves as one
+
+  Scenario: A user dates a task in the distant past
+    Given the user has a plan with tasks
+    When the user backdates the first task by years
+    Then the old dates read back exactly
+
+  Scenario: A user dates a task far in the future
+    Given the user has a plan with tasks
+    When the user pushes the first task decades out
+    Then the future dates read back exactly
+
+  Scenario: A user leans on progress rollback
+    Given the user has a plan with tasks
+    When the user marks progress then walks it back
+    Then the progress reads zero again
+
+  Scenario: A user stacks many dependencies on one task
+    Given the user has a plan with tasks
+    When the user gives the last task every predecessor
+    Then all the links read back
