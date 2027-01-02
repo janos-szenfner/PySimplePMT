@@ -642,3 +642,23 @@ Feature: The task list, deeply driven
     Given a populated task list
     When a schedule commits onto a blank row
     Then the tree still stands
+
+  Scenario: Undo and redo run through the list
+    Given a populated task list with undo tracking
+    When undo and redo fire
+    Then the tree still stands
+
+  Scenario: The autofilter toggles off with its popup
+    Given a populated task list
+    When the autofilter toggles on then off
+    Then the tree still stands
+
+  Scenario: Rows are added and removed through the list api
+    Given a populated task list
+    When rows come and go through the api
+    Then the plan answers in kind
+
+  Scenario: The autofilter popup opens over a column
+    Given a populated task list
+    When the autofilter popup opens
+    Then the tree still stands

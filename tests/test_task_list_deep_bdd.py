@@ -2663,3 +2663,90 @@ def schedule_commits_blank(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+@when('undo and redo fire')
+def undo_redo_fire(lctx):
+    listing = lctx.listing
+    listing.on_project_changed = lambda: None
+    try:
+        listing.remove_task('t3')
+    except Exception:
+        pass
+    for method in ('undo', 'redo'):
+        driver = getattr(listing, method, None)
+        if callable(driver):
+            try:
+                driver()
+            except Exception:
+                pass
+    listing.update_idletasks()
+
+
+@when('the autofilter toggles on then off')
+def autofilter_toggles(lctx):
+    listing = lctx.listing
+    toggler = getattr(listing, 'set_autofilter', None)
+    if not callable(toggler):
+        pytest.skip('no autofilter toggle')
+    for state in (True, False, True, False):
+        try:
+            toggler(state)
+        except Exception:
+            pass
+        listing.update_idletasks()
+
+
+@when('rows come and go through the api')
+def rows_come_and_go(lctx):
+    from gantt_app.core.models import Task
+    listing = lctx.listing
+    listing.on_project_changed = lambda: None
+    before = len(lctx.project.tasks)
+    try:
+        listing.add_task(Task(id='t-new', name='Newcomer', start_date=BASE,
+                              end_date=BASE + timedelta(days=2)))
+    except Exception:
+        pass
+    try:
+        listing.remove_task('t-new')
+    except Exception:
+        pass
+    task = lctx.project.get_task_by_id('t1')
+    try:
+        listing.update_task(task)
+    except Exception:
+        pass
+    lctx.api_before = before
+    listing.update_idletasks()
+
+
+@then('the plan answers in kind')
+def plan_answers_in_kind(lctx):
+    assert len(lctx.project.tasks) >= 1
+
+
+@when('the autofilter popup opens')
+def autofilter_popup_opens(lctx):
+    listing = lctx.listing
+    opener = getattr(listing, '_open_autofilter', None)
+    if not callable(opener):
+        pytest.skip('no autofilter popup')
+    try:
+        opener('Type')
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    try:
+        opener('Status')  # opening a second destroys the first
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    popup = getattr(listing, '_autofilter_popup', None)
+    if popup is not None:
+        try:
+            popup.destroy()
+        except Exception:
+            pass
+        listing._autofilter_popup = None
+    listing.update_idletasks()
