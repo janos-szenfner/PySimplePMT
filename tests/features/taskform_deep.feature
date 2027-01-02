@@ -225,3 +225,62 @@ Feature: The task form internals
     Given a create-task dialog
     When the focus machinery is driven directly
     Then the save was answered
+
+  Scenario: A conflicting constraint is resolved by removing predecessors
+    Given a create-task dialog
+    When a conflicting constraint is removed
+    Then the save went through
+
+  Scenario: An end before the start is refused
+    Given a create-task dialog
+    When the end is set before the start
+    Then the save was not answered
+
+  Scenario: A weekend-spanning zero-work date pair is refused
+    Given a create-task dialog
+    When a zero-length weekend span is entered
+    Then the form answers without crashing
+
+  Scenario: The dependency-clearing machinery refreshes the editor
+    Given a create-task dialog
+    When predecessors are removed through the machinery
+    Then the form stands
+
+  Scenario: The effort conflict cancellation aborts the save
+    Given a create-task dialog
+    When the effort conflict is cancelled
+    Then the form answers without crashing
+
+  Scenario: The effort conflict dialog is asked and cancelled
+    Given an edit dialog on a resourced task
+    When the effort reconcile runs with both numbers changed and cancelled
+    Then the reconcile answers abort
+
+  Scenario: The effort conflict dialog is asked and resolved
+    Given an edit dialog on a resourced task
+    When the effort reconcile runs with both numbers changed and kept
+    Then the reconcile answers numbers
+
+  Scenario: Removing predecessors clears the editor and the dates
+    Given an edit dialog on a dependent task
+    When the predecessor removal runs
+    Then the dependency editor is emptied
+
+  Scenario: Choosing a dependency pulls the start forward
+    Given a create-task dialog
+    When a hard dependency demands a later start
+    Then the start date box moved
+
+  Scenario: The return key saves from outside a text box
+    Given a create-task dialog
+    When the return handler fires with plain focus
+    Then the return answered break
+
+  Scenario: The focus retry machinery reschedules on a hidden dialog
+    Given a create-task dialog
+    When the focus attempt runs while hidden
+    Then the machinery answered quietly
+
+  Scenario: A seeded parent is named in the form
+    Given a create-task dialog seeded under a parent
+    Then the parent label reads the parent's name

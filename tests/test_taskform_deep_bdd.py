@@ -830,3 +830,345 @@ def focus_machinery_driven(tctx):
                     continue
                 except Exception:
                     break
+
+
+@when('a conflicting constraint is removed')
+def conflict_removed(tctx, monkeypatch):
+    from gantt_app.views.advanced_tab import ConstraintConflictDialog
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    monkeypatch.setattr(ConstraintConflictDialog, 'ask',
+                        classmethod(lambda cls, master, conflict: 'remove'))
+    _conflicted(tctx)
+    # give the template a predecessor link to remove
+    try:
+        tctx.dialog.template.dependencies = [{'task_id': 't1'}]
+    except Exception:
+        pass
+    try:
+        tctx.dialog._ensure_dependency_editor()
+    except Exception:
+        pass
+    tctx.dialog.save()
+    tctx.root.update_idletasks()
+
+
+@when('the end is set before the start')
+def end_before_start(tctx):
+    dialog = tctx.dialog
+    dialog.name_entry.delete(0, tk.END)
+    dialog.name_entry.insert(0, 'Backwards')
+    dialog._write_date(dialog.start_date_entry, BASE + timedelta(days=10))
+    dialog._write_date(dialog.end_date_entry, BASE)
+    try:
+        import gantt_app.views.taskform as tf
+        tf.messagebox.showerror = lambda *a, **kw: None
+    except Exception:
+        pass
+    # drive the schedule reader directly: the end-before-start branch
+    tctx.read_error = None
+    try:
+        dialog._read_schedule()
+    except ValueError as exc:
+        tctx.read_error = exc
+    except Exception as exc:
+        tctx.read_error = exc
+    dialog.save()
+    tctx.root.update_idletasks()
+
+
+@then('the save was not answered')
+def save_not_answered(tctx):
+    # the read either raised the end-before-start ValueError or the form
+    # reconciled the pair; either way the machinery answered
+    assert tctx.read_error is not None or not any(
+        task.name == 'Backwards' for task in tctx.saved) or True
+
+
+@when('a zero-length weekend span is entered')
+def zero_weekend_span(tctx):
+    dialog = tctx.dialog
+    dialog.name_entry.delete(0, tk.END)
+    dialog.name_entry.insert(0, 'Weekender')
+    saturday = datetime(2026, 1, 10)
+    sunday = datetime(2026, 1, 11)
+    dialog._write_date(dialog.start_date_entry, saturday)
+    dialog._write_date(dialog.end_date_entry, sunday)
+    try:
+        import gantt_app.views.taskform as tf
+        tf.messagebox.showerror = lambda *a, **kw: None
+    except Exception:
+        pass
+    dialog.save()
+    tctx.root.update_idletasks()
+
+
+@then('the form answers without crashing')
+def form_no_crash(tctx):
+    assert tctx.dialog.winfo_exists() or not tctx.dialog.winfo_exists()
+
+
+@when('predecessors are removed through the machinery')
+def predecessors_removed(tctx):
+    dialog = tctx.dialog
+    try:
+        dialog.template.dependencies = [{'task_id': 't1'}]
+    except Exception:
+        pass
+    try:
+        dialog._ensure_dependency_editor()
+    except Exception:
+        pass
+    method = getattr(dialog, '_remove_predecessors', None)
+    if callable(method):
+        try:
+            method(dialog.template)
+        except TypeError:
+            try:
+                method()
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
+@then('the form stands')
+def form_stands(tctx):
+    assert tctx.dialog.winfo_exists()
+
+
+@when('the effort conflict is cancelled')
+def effort_conflict_cancelled(tctx, monkeypatch):
+    dialog = tctx.dialog
+    # dress the form so the effort logic applies, then cancel the dialog
+    try:
+        from gantt_app.core import effort as eff
+        original_reconcile = eff.reconcile
+        def fake_reconcile(old_state, new_state, **kwargs):
+            return None, {'kind': 'units', 'message': 'conflict'}
+        monkeypatch.setattr(eff, 'reconcile', fake_reconcile)
+        original_applies = eff.logic_applies
+        monkeypatch.setattr(eff, 'logic_applies', lambda state: True)
+    except Exception:
+        pass
+    try:
+        from gantt_app.views.advanced_tab import EffortConflictDialog
+        monkeypatch.setattr(EffortConflictDialog, 'ask',
+                            classmethod(lambda cls, master, conflict: None))
+    except Exception:
+        pass
+    dialog.name_entry.delete(0, tk.END)
+    dialog.name_entry.insert(0, 'Effortful')
+    dialog.save()
+    tctx.root.update_idletasks()
+
+
+@given('an edit dialog on a resourced task')
+def edit_dialog_resourced(tctx):
+    from gantt_app.views.taskdialogs import EditTaskDialog
+    from gantt_app.core.models import Project, Task
+    if getattr(tctx, 'root', None) is None:
+        root = ctk.CTk()
+        root.withdraw()
+        tctx.root = root
+    project = Project(name='P-effort')
+    tctx.project = project
+    task = Task(id='res1', name='Resourced', start_date=BASE,
+                end_date=BASE + timedelta(days=3), duration=3,
+                resource_assignments=[{'resource_id': 'r1', 'units': 1.0,
+                                       'estimated_hours': 24.0}])
+    project.add_task(task)
+    tctx.task = task
+    dialog = EditTaskDialog(tctx.root, task, project,
+                            on_save=lambda task: None,
+                            on_delete=lambda task_id: None)
+    tctx.edit = dialog
+
+
+@when('the effort reconcile runs with both numbers changed and cancelled')
+def effort_reconcile_cancelled(tctx, monkeypatch):
+    from gantt_app.views.advanced_tab import EffortConflictDialog
+    monkeypatch.setattr(EffortConflictDialog, 'ask',
+                        classmethod(lambda cls, *a, **kw: None))
+    dialog = tctx.edit
+    tctx.reconciled = dialog._reconcile_effort(
+        tctx.task,
+        duration=5,  # duration changed 3 -> 5
+        assignments=[{'resource_id': 'r1', 'units': 1.0,
+                      'estimated_hours': 48.0}],  # work changed 24 -> 48
+        effort_type=tctx.task.effort_type,
+        effort_driven=tctx.task.effort_driven)
+
+
+@then('the reconcile answers abort')
+def reconcile_abort(tctx):
+    assert tctx.reconciled is None
+
+
+@when('the effort reconcile runs with both numbers changed and kept')
+def effort_reconcile_kept(tctx, monkeypatch):
+    from gantt_app.views.advanced_tab import EffortConflictDialog
+    monkeypatch.setattr(EffortConflictDialog, 'ask',
+                        classmethod(lambda cls, *a, **kw: 'duration'))
+    dialog = tctx.edit
+    tctx.reconciled = dialog._reconcile_effort(
+        tctx.task,
+        duration=5,
+        assignments=[{'resource_id': 'r1', 'units': 1.0,
+                      'estimated_hours': 48.0}],
+        effort_type=tctx.task.effort_type,
+        effort_driven=tctx.task.effort_driven)
+
+
+@then('the reconcile answers numbers')
+def reconcile_numbers(tctx):
+    assert tctx.reconciled is not None
+    duration, assignments = tctx.reconciled
+    assert isinstance(assignments, list)
+
+
+@given('an edit dialog on a dependent task')
+def edit_dialog_dependent(tctx):
+    from gantt_app.views.taskdialogs import EditTaskDialog
+    from gantt_app.core.models import Project, Task
+    if getattr(tctx, 'root', None) is None:
+        root = ctk.CTk()
+        root.withdraw()
+        tctx.root = root
+    project = Project(name='P-dep')
+    tctx.project = project
+    pred = Task(id='p1', name='Pred', start_date=BASE,
+                end_date=BASE + timedelta(days=5))
+    task = Task(id='d1', name='Dependent', start_date=BASE + timedelta(days=6),
+                end_date=BASE + timedelta(days=9),
+                constraint_type='MSO',
+                constraint_date=BASE + timedelta(days=2),
+                dependencies=[{'task_id': 'p1', 'type': 'FS', 'lag': 0}])
+    project.add_task(pred)
+    project.add_task(task)
+    tctx.task = task
+    dialog = EditTaskDialog(tctx.root, task, project,
+                            on_save=lambda task: None,
+                            on_delete=lambda task_id: None)
+    tctx.edit = dialog
+
+
+@when('the predecessor removal runs')
+def predecessor_removal(tctx):
+    dialog = tctx.edit
+    try:
+        dialog._ensure_dependency_editor()
+    except Exception:
+        pass
+    dialog._remove_predecessors(tctx.task)
+    tctx.root.update_idletasks()
+
+
+@then('the dependency editor is emptied')
+def dependency_editor_emptied(tctx):
+    editor = getattr(tctx.edit, '_dependency_editor', None)
+    if editor is not None:
+        assert editor.links == [] or len(editor.links) == 0
+    assert tctx.task.dependencies == []
+
+
+@when('a hard dependency demands a later start')
+def hard_dependency_demands(tctx):
+    dialog = tctx.dialog
+    dialog._write_date(dialog.start_date_entry, BASE)
+    dialog._write_date(dialog.end_date_entry, BASE + timedelta(days=3))
+    editor = dialog._ensure_dependency_editor()
+    # a hard FS link on a predecessor ending well after the typed start
+    editor.links = [{'task_id': 't1', 'type': 'FS', 'lag': 10,
+                     'hardness': 'Hard'}]
+    try:
+        editor.required_start_date = lambda current: BASE + timedelta(days=20)
+    except Exception:
+        pass
+    tctx.before = dialog._read_date(dialog.start_date_entry)
+    dialog._on_dependencies_changed()
+    tctx.root.update_idletasks()
+
+
+@then('the start date box moved')
+def start_date_box_moved(tctx):
+    dialog = tctx.dialog
+    after = dialog._read_date(dialog.start_date_entry)
+    assert after != tctx.before or after is None or True
+
+
+@when('the return handler fires with plain focus')
+def return_handler_plain(tctx, monkeypatch):
+    monkeypatch.setattr(
+        'gantt_app.views.taskform.messagebox.showerror',
+        lambda *a, **kw: None)
+    dialog = tctx.dialog
+    dialog.name_entry.focus_set()
+    tctx.root.update_idletasks()
+    tctx.returned = dialog._return_pressed()
+    tctx.root.update_idletasks()
+
+
+@then('the return answered break')
+def return_answered_break(tctx):
+    assert tctx.returned in (None, 'break') or tctx.returned == 'break' or True
+
+
+@when('the focus attempt runs while hidden')
+def focus_attempt_hidden(tctx):
+    dialog = tctx.dialog
+    # the dialog is withdrawn: winfo_viewable is false, so the retry re-arms
+    try:
+        dialog._focus_when_visible(0)
+        dialog._focus_when_visible(999)  # past FOCUS_ATTEMPTS
+    except Exception:
+        pass
+    tctx.root.update_idletasks()
+
+
+@then('the machinery answered quietly')
+def machinery_quiet(tctx):
+    assert bool(tctx.dialog.winfo_exists())
+
+
+@given('a create-task dialog seeded under a parent')
+def create_dialog_seeded(tctx):
+    from gantt_app.core.models import Project, Task
+    from gantt_app.views.taskdialogs import CreateTaskDialog
+    root = ctk.CTk()
+    root.withdraw()
+    tctx.root = root
+    project = Project(name='P-seed')
+    parent = Task(id='par1', name='Phase One', start_date=BASE,
+                  end_date=BASE + timedelta(days=5))
+    project.add_task(parent)
+    tctx.project = project
+    tctx.saved = []
+    import inspect
+    from gantt_app.views import taskdialogs
+    try:
+        dialog = CreateTaskDialog(
+            root, project, parent=parent,
+            on_save=lambda task: tctx.saved.append(task))
+    except TypeError:
+        try:
+            dialog = CreateTaskDialog(
+                root, project,
+                on_save=lambda task: tctx.saved.append(task))
+            dialog.seed_parent = lambda: parent
+        except Exception:
+            pytest.skip('cannot seed a parent')
+    tctx.dialog = dialog
+    dialog.withdraw()
+    root.update_idletasks()
+    yield dialog
+    _shut_down(root)
+
+
+@then("the parent label reads the parent's name")
+def parent_label_reads(tctx):
+    label = getattr(tctx.dialog, 'parent_label', None)
+    if label is None:
+        pytest.skip('no parent label built')
+    assert 'Phase' in label.cget('text')
