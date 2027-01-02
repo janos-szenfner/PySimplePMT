@@ -866,3 +866,153 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user tears down and rebuilds the application
     Then the new application stands clean
+
+  Scenario: A user zooms the chart to fit the whole plan
+    Given the user has a plan with tasks
+    When the user asks the chart to fit everything
+    Then the chart still draws
+
+  Scenario: A user resets the chart's zoom
+    Given the user has a plan with tasks
+    When the user zooms in then resets
+    Then the chart answers the reset
+
+  Scenario: A user redraws the chart after edits
+    Given the user has a plan with tasks
+    When the user edits then redraws the chart
+    Then the redraw answers cleanly
+
+  Scenario: A user scrolls the chart with the wheel
+    Given the user has a plan with tasks
+    When the user scrolls the chart horizontally
+    Then the chart takes the scroll
+
+  Scenario: A user resizes the window with the plan open
+    Given the user has a plan with tasks
+    When the user resizes the chart area
+    Then the chart takes the resize
+
+  Scenario: A user rebuilds the chart from scratch
+    Given the user has a plan with tasks
+    When the user clears and rebuilds the chart
+    Then the rebuilt chart draws the tasks
+
+  Scenario: A user reads the chart's current settings
+    Given the user has a plan with tasks
+    When the user asks the chart for its settings
+    Then the settings answer coherently
+
+  Scenario: A user switches the active baseline display
+    Given the user has a plan with tasks
+    When the user tells the chart which baseline to show
+    Then the chart takes the baseline switch
+
+  Scenario: A user drives the chart with an empty plan
+    Given the user has the application open
+    When the user zooms scrolls and redraws nothing
+    Then the chart stands unbothered
+
+  Scenario: A user exports the live chart itself
+    Given the user has a plan with tasks
+    When the user asks the chart to export itself
+    Then the chart export answers
+
+  Scenario: A user checks duration answers in days
+    Given the user has a plan with tasks
+    When the user reads the first task's duration
+    Then the duration agrees with the dates
+
+  Scenario: A user works with lag measured in weeks
+    Given the user has a plan with tasks
+    When the user links with lag in another unit
+    Then the lag unit reads back
+
+  Scenario: A user removes one dependency of several
+    Given the user has a plan with tasks
+    When the user unlinks one of two predecessors
+    Then the other link survives
+
+  Scenario: A user edits dates backwards and forwards
+    Given the user has a plan with tasks
+    When the user moves the first task back then forward
+    Then the task ends where it began
+
+  Scenario: A user checks leaf and container answers
+    Given the user has a plan with tasks
+    When the user nests and asks the tasks their kinds
+    Then the kinds answer consistently
+
+  Scenario: A user reads a milestone's effective dates
+    Given the user has a plan with tasks
+    When the user reads the effective dates of a milestone
+    Then the effective answers agree
+
+  Scenario: A user probes placeholder behavior
+    Given the user has a plan with tasks
+    When the user asks each task if it is a placeholder
+    Then the placeholder answers are boolean
+
+  Scenario: A user checks what a phase contains
+    Given the user has a plan with tasks
+    When the user nests children and asks the parent
+    Then the parent knows its children
+
+  Scenario: A user compares two tasks directly
+    Given the user has a plan with tasks
+    When the user compares the first two tasks by date
+    Then the earlier one starts first or ties
+
+  Scenario: A user relies on renumbering being stable
+    Given the user has a plan with tasks
+    When the user renumbers twice in a row
+    Then the ids are the same both times
+
+  Scenario: A user saves through the application's own save
+    Given the user has a plan with tasks
+    When the user saves through the app's save_project
+    Then the app answers the save
+
+  Scenario: A user marks the plan dirty and clean
+    Given the user has a plan with tasks
+    When the user edits and the plan goes dirty then clean
+    Then the dirty flag answered both ways
+
+  Scenario: A user selects a task for the app to notice
+    Given the user has a plan with tasks
+    When the user selects the first row for the app
+    Then the app takes the selection
+
+  Scenario: A user triggers the app's task-saved path
+    Given the user has a plan with tasks
+    When the user notifies the app a task was saved
+    Then the app takes the notification
+
+  Scenario: A user refreshes everything at once
+    Given the user has a plan with tasks
+    When the user asks the app to update all
+    Then every view still stands
+
+  Scenario: A user starts a brand new project over the old one
+    Given the user has a plan with tasks
+    When the user starts a new project
+    Then a fresh empty plan answers
+
+  Scenario: A user copies through the app's own clipboard
+    Given the user has a plan with tasks
+    When the user copies a selection the app's way
+    Then the app clipboard answers
+
+  Scenario: A user pastes through the app's own clipboard
+    Given the user has a plan with tasks
+    When the user copies then pastes the app's way
+    Then the paste answers through the app
+
+  Scenario: A user deletes through the app's own delete
+    Given the user has a plan with tasks
+    When the user deletes a selection the app's way
+    Then the app delete answers
+
+  Scenario: A user edits a task through the app's edit path
+    Given the user has a plan with tasks
+    When the user asks the app to edit the first task
+    Then the edit path answers

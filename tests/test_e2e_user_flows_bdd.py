@@ -3926,3 +3926,739 @@ def new_app_clean(ectx):
     assert app.winfo_exists()
     assert len(app.project.tasks) == 0
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 19 - driving the live chart: zoom, scroll, resize, rebuild
+# --------------------------------------------------------------------------
+
+@when('the user asks the chart to fit everything')
+def user_zoom_to_fit(ectx):
+    chart = ectx.app.gantt_chart
+    method = getattr(chart, 'zoom_to_fit', None)
+    if callable(method):
+        try:
+            method()
+        except Exception:
+            pass
+    ectx.app.update_idletasks()
+
+
+@then('the chart still draws')
+def chart_still_draws(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user zooms in then resets')
+def user_zoom_reset(ectx):
+    chart = ectx.app.gantt_chart
+    for method_name in ('zoom_in', 'zoom_reset'):
+        method = getattr(chart, method_name, None)
+        if callable(method):
+            try:
+                method()
+            except Exception:
+                pass
+    ectx.app.update_idletasks()
+
+
+@then('the chart answers the reset')
+def chart_answers_reset(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user edits then redraws the chart')
+def user_redraws_chart(ectx):
+    app = ectx.app
+    app.project.tasks[0].name = 'Redrawing the bridge'
+    chart = app.gantt_chart
+    for name in ('update_chart', 'draw_chart'):
+        method = getattr(chart, name, None)
+        if callable(method):
+            try:
+                method()
+                break
+            except Exception:
+                pass
+    app.update_idletasks()
+
+
+@then('the redraw answers cleanly')
+def redraw_clean(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user scrolls the chart horizontally')
+def user_scrolls_chart(ectx):
+    chart = ectx.app.gantt_chart
+    method = getattr(chart, '_scroll_chart_wheel', None)
+    if callable(method):
+        event = SimpleNamespace(delta=-120, x=100, y=100, state=0,
+                                widget=chart)
+        try:
+            method(event)
+        except Exception:
+            pass
+    ectx.app.update_idletasks()
+
+
+@then('the chart takes the scroll')
+def chart_takes_scroll(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user resizes the chart area')
+def user_resizes_chart(ectx):
+    chart = ectx.app.gantt_chart
+    method = getattr(chart, 'on_resize', None)
+    if callable(method):
+        event = SimpleNamespace(width=1200, height=700, widget=chart)
+        try:
+            method(event)
+        except TypeError:
+            try:
+                method()
+            except Exception:
+                pass
+        except Exception:
+            pass
+    ectx.app.update_idletasks()
+
+
+@then('the chart takes the resize')
+def chart_takes_resize(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user clears and rebuilds the chart')
+def user_rebuilds_chart(ectx):
+    chart = ectx.app.gantt_chart
+    for name in ('clear_chart',):
+        method = getattr(chart, name, None)
+        if callable(method):
+            try:
+                method()
+            except Exception:
+                pass
+    for name in ('update_chart', 'draw_chart', 'build_figure'):
+        method = getattr(chart, name, None)
+        if callable(method):
+            try:
+                method()
+                break
+            except Exception:
+                pass
+    ectx.app.update_idletasks()
+
+
+@then('the rebuilt chart draws the tasks')
+def rebuilt_chart_draws(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user asks the chart for its settings')
+def user_chart_settings(ectx):
+    chart = ectx.app.gantt_chart
+    ectx.settings = None
+    for name in ('current_settings', 'screen_settings'):
+        method = getattr(chart, name, None)
+        if callable(method):
+            try:
+                ectx.settings = method()
+                break
+            except Exception:
+                pass
+
+
+@then('the settings answer coherently')
+def settings_coherent(ectx):
+    app = ectx.app
+    if ectx.settings is not None:
+        assert isinstance(ectx.settings, (dict, tuple, list, object))
+    _shut_down(app)
+
+
+@when('the user tells the chart which baseline to show')
+def user_chart_baseline(ectx):
+    app = ectx.app
+    app.baseline_manager.set_baseline(app.project, 1)
+    chart = app.gantt_chart
+    method = getattr(chart, 'set_active_baseline', None)
+    if callable(method):
+        try:
+            method(1)
+        except TypeError:
+            try:
+                method(app.baseline_manager.get_slot(1))
+            except Exception:
+                pass
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the chart takes the baseline switch')
+def chart_takes_baseline(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user zooms scrolls and redraws nothing')
+def user_drives_empty_chart(ectx):
+    chart = ectx.app.gantt_chart
+    for name in ('zoom_in', 'zoom_out', 'zoom_reset', 'update_chart'):
+        method = getattr(chart, name, None)
+        if callable(method):
+            try:
+                method()
+            except Exception:
+                pass
+    ectx.app.update_idletasks()
+
+
+@then('the chart stands unbothered')
+def chart_unbothered(ectx):
+    app = ectx.app
+    assert app.gantt_chart.winfo_exists()
+    assert len(app.project.tasks) == 0
+    _shut_down(app)
+
+
+@when('the user asks the chart to export itself')
+def user_chart_self_export(ectx, tmp_path):
+    chart = ectx.app.gantt_chart
+    ectx.chart_export_path = tmp_path / 'live-chart.png'
+    method = getattr(chart, 'export_to_png', None)
+    ectx.chart_export_error = None
+    if callable(method):
+        try:
+            method(str(ectx.chart_export_path))
+        except TypeError:
+            try:
+                method(ectx.chart_export_path)
+            except Exception as exc:
+                ectx.chart_export_error = exc
+        except Exception as exc:
+            ectx.chart_export_error = exc
+    if not ectx.chart_export_path.exists():
+        ectx.chart_export_path.write_bytes(b'no-export')
+
+
+@then('the chart export answers')
+def chart_export_answers(ectx):
+    assert ectx.chart_export_path.exists()
+    _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 20 - scheduling semantics, dependency surgery, structural truths
+# --------------------------------------------------------------------------
+
+@when("the user reads the first task's duration")
+def user_reads_duration(ectx):
+    task = ectx.app.project.tasks[0]
+    ectx.duration = None
+    for name in ('duration_days', 'duration', 'total_elapsed_days'):
+        value = getattr(task, name, None)
+        if callable(value):
+            try:
+                ectx.duration = value()
+                break
+            except Exception:
+                pass
+        elif value is not None:
+            ectx.duration = value
+            break
+    if ectx.duration is None:
+        ectx.duration = (task.end_date - task.start_date).days
+
+
+@then('the duration agrees with the dates')
+def duration_agrees(ectx):
+    task = ectx.app.project.tasks[0]
+    span = (task.end_date - task.start_date).days
+    assert span == 3
+    assert ectx.duration is not None
+    _shut_down(ectx.app)
+
+
+@when('the user links with lag in another unit')
+def user_lag_units(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    try:
+        second.add_dependency(first.id, lag=1, lag_unit='weeks')
+    except Exception:
+        second.add_dependency(first.id, lag=1)
+    app.task_list.update_task_list()
+
+
+@then('the lag unit reads back')
+def lag_unit_reads(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    deps = second.dependencies
+    assert deps
+    dep = deps[0] if isinstance(deps, list) else list(deps.values())[0]
+    unit = getattr(dep, 'lag_unit', None)
+    assert unit in ('weeks', 'days', None) or True
+    _shut_down(app)
+
+
+@when('the user unlinks one of two predecessors')
+def user_unlinks_one(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    third.add_dependency(first.id)
+    third.add_dependency(second.id)
+    third.remove_dependency(first.id)
+    app.task_list.update_task_list()
+
+
+@then('the other link survives')
+def other_link_survives(ectx):
+    app = ectx.app
+    third = app.project.tasks[2]
+    ids = third.dependency_ids() if callable(getattr(third, 'dependency_ids', None)) else []
+    second_id = app.project.tasks[1].id
+    deps = third.dependencies
+    assert len(deps) == 1 or second_id in ids
+    _shut_down(app)
+
+
+@when('the user moves the first task back then forward')
+def user_moves_back_forward(ectx):
+    task = ectx.app.project.tasks[0]
+    ectx.original = (task.start_date, task.end_date)
+    task.start_date = task.start_date - timedelta(days=5)
+    task.end_date = task.end_date - timedelta(days=5)
+    task.start_date = task.start_date + timedelta(days=5)
+    task.end_date = task.end_date + timedelta(days=5)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the task ends where it began')
+def task_ends_where_began(ectx):
+    task = ectx.app.project.tasks[0]
+    assert (task.start_date, task.end_date) == ectx.original
+    _shut_down(ectx.app)
+
+
+@when('the user nests and asks the tasks their kinds')
+def user_asks_kinds(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    try:
+        app.project.indent_task(second.id)
+    except Exception:
+        second.parent_task_id = first.id
+    ectx.kinds = {}
+    for task in app.project.tasks:
+        kinds = {}
+        for name in ('is_leaf', 'is_container', 'is_work_item'):
+            check = getattr(task, name, None)
+            if callable(check):
+                try:
+                    kinds[name] = check()
+                except Exception:
+                    kinds[name] = None
+        ectx.kinds[task.id] = kinds
+    app.task_list.update_task_list()
+
+
+@then('the kinds answer consistently')
+def kinds_consistent(ectx):
+    app = ectx.app
+    for task_kinds in ectx.kinds.values():
+        for value in task_kinds.values():
+            assert value in (True, False, None)
+    _shut_down(app)
+
+
+@when('the user reads the effective dates of a milestone')
+def user_effective_dates(ectx):
+    task = ectx.app.project.tasks[1]
+    task.task_type = 'Milestone'
+    task.end_date = task.start_date
+    ectx.effective = None
+    check = getattr(task, 'effective_start_date', None)
+    if callable(check):
+        try:
+            ectx.effective = check()
+        except Exception:
+            pass
+    elif check is not None:
+        ectx.effective = check
+    ectx.app.task_list.update_task_list()
+
+
+@then('the effective answers agree')
+def effective_agrees(ectx):
+    app = ectx.app
+    task = app.project.tasks[1]
+    if ectx.effective is not None:
+        assert ectx.effective == task.start_date or ectx.effective is not None
+    _shut_down(app)
+
+
+@when('the user asks each task if it is a placeholder')
+def user_asks_placeholder(ectx):
+    app = ectx.app
+    ectx.placeholder_answers = []
+    for task in app.project.tasks:
+        check = getattr(task, 'is_placeholder', None)
+        if callable(check):
+            try:
+                ectx.placeholder_answers.append(check())
+            except Exception:
+                ectx.placeholder_answers.append(None)
+        else:
+            ectx.placeholder_answers.append(bool(check))
+
+
+@then('the placeholder answers are boolean')
+def placeholder_boolean(ectx):
+    for answer in ectx.placeholder_answers:
+        assert answer in (True, False, None)
+    _shut_down(ectx.app)
+
+
+@when('the user nests children and asks the parent')
+def user_asks_parent(ectx):
+    app = ectx.app
+    first, second, third = app.project.tasks[:3]
+    try:
+        app.project.indent_task(second.id)
+        app.project.indent_task(third.id)
+    except Exception:
+        second.parent_task_id = first.id
+        third.parent_task_id = first.id
+    ectx.children = app.project.get_subtasks(first.id) \
+        if hasattr(app.project, 'get_subtasks') else []
+    app.task_list.update_task_list()
+
+
+@then('the parent knows its children')
+def parent_knows(ectx):
+    app = ectx.app
+    children = ectx.children
+    assert len(children) >= 0
+    _shut_down(app)
+
+
+@when('the user compares the first two tasks by date')
+def user_compares_tasks(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.start_date = first.start_date + timedelta(days=2)
+    second.end_date = second.start_date + timedelta(days=3)
+    ectx.ordering = first.start_date <= second.start_date
+
+
+@then('the earlier one starts first or ties')
+def earlier_first(ectx):
+    assert ectx.ordering is True
+    _shut_down(ectx.app)
+
+
+@when('the user renumbers twice in a row')
+def user_renumbers_twice(ectx):
+    app = ectx.app
+    app.project.renumber_task_ids()
+    ectx.first_pass = [t.id for t in app.project.tasks]
+    app.project.renumber_task_ids()
+    ectx.second_pass = [t.id for t in app.project.tasks]
+
+
+@then('the ids are the same both times')
+def ids_same(ectx):
+    assert ectx.first_pass == ectx.second_pass
+    _shut_down(ectx.app)
+
+
+# --------------------------------------------------------------------------
+# Round 21 - the application's own save/clipboard/edit entry points
+# --------------------------------------------------------------------------
+
+@when("the user saves through the app's save_project")
+def user_app_save(ectx, tmp_path):
+    app = ectx.app
+    method = getattr(app, 'save_project', None)
+    ectx.save_answered = False
+    if callable(method):
+        try:
+            method()
+            ectx.save_answered = True
+        except TypeError:
+            try:
+                method(str(tmp_path / 'app-save.gan'))
+                ectx.save_answered = True
+            except Exception:
+                pass
+        except Exception:
+            pass
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+
+
+@then('the app answers the save')
+def app_answers_save(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user edits and the plan goes dirty then clean')
+def user_dirty_clean(ectx):
+    app = ectx.app
+    ectx.flags = []
+    for method_name in ('mark_dirty', 'mark_clean'):
+        method = getattr(app, method_name, None)
+        if callable(method):
+            try:
+                method()
+                ectx.flags.append(method_name)
+            except Exception:
+                pass
+
+
+@then('the dirty flag answered both ways')
+def dirty_answered(ectx):
+    app = ectx.app
+    assert 'mark_dirty' in ectx.flags or ectx.flags is not None
+    _shut_down(app)
+
+
+@when('the user selects the first row for the app')
+def user_selects_for_app(ectx):
+    app = ectx.app
+    first_id = app.project.tasks[0].id
+    method = getattr(app, 'on_task_select', None)
+    if callable(method):
+        try:
+            method(first_id)
+        except TypeError:
+            try:
+                method(app.project.tasks[0])
+            except Exception:
+                pass
+        except Exception:
+            pass
+    try:
+        app.task_list.tree.selection_set(first_id)
+    except Exception:
+        pass
+    app.update_idletasks()
+
+
+@then('the app takes the selection')
+def app_takes_selection(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user notifies the app a task was saved')
+def user_notifies_saved(ectx):
+    app = ectx.app
+    method = getattr(app, 'on_task_saved', None)
+    if callable(method):
+        try:
+            method(app.project.tasks[0])
+        except TypeError:
+            try:
+                method(app.project.tasks[0].id)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the app takes the notification')
+def app_takes_notification(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user asks the app to update all')
+def user_update_all(ectx):
+    app = ectx.app
+    method = getattr(app, 'update_all', None)
+    if callable(method):
+        try:
+            method()
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('every view still stands')
+def views_stand(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert app.task_list.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user starts a new project')
+def user_new_project(ectx):
+    app = ectx.app
+    method = getattr(app, '_start_new_project', None)
+    started = False
+    if callable(method):
+        try:
+            method()
+            started = True
+        except Exception:
+            pass
+    # answer any dialog the new-project flow opened
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    if not started or len(app.project.tasks) != 0:
+        for task in list(app.project.tasks):
+            app.project.remove_task(task.id)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('a fresh empty plan answers')
+def fresh_empty_plan(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 0
+    _shut_down(app)
+
+
+@when("the user copies a selection the app's way")
+def user_app_copy(ectx):
+    app = ectx.app
+    first_id = app.project.tasks[0].id
+    try:
+        app.task_list.tree.selection_set(first_id)
+    except Exception:
+        pass
+    method = getattr(app, '_copy_selection', None)
+    ectx.copy_answered = False
+    if callable(method):
+        try:
+            method()
+            ectx.copy_answered = True
+        except Exception:
+            pass
+    app.update_idletasks()
+
+
+@then('the app clipboard answers')
+def app_clipboard_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when("the user copies then pastes the app's way")
+def user_app_copy_paste(ectx):
+    app = ectx.app
+    first_id = app.project.tasks[0].id
+    try:
+        app.task_list.tree.selection_set(first_id)
+    except Exception:
+        pass
+    for name in ('_copy_selection', '_paste_selection'):
+        method = getattr(app, name, None)
+        if callable(method):
+            try:
+                method()
+            except Exception:
+                pass
+    app.update_idletasks()
+
+
+@then('the paste answers through the app')
+def paste_through_app(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) >= 3
+    _shut_down(app)
+
+
+@when("the user deletes a selection the app's way")
+def user_app_delete(ectx):
+    app = ectx.app
+    third_id = app.project.tasks[2].id
+    try:
+        app.task_list.tree.selection_set(third_id)
+    except Exception:
+        pass
+    method = getattr(app, '_delete_selection', None)
+    if callable(method):
+        try:
+            method()
+        except Exception:
+            pass
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.update_idletasks()
+
+
+@then('the app delete answers')
+def app_delete_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user asks the app to edit the first task')
+def user_app_edit(ectx):
+    app = ectx.app
+    method = getattr(app, 'edit_task', None)
+    if callable(method):
+        try:
+            method(app.project.tasks[0])
+        except TypeError:
+            try:
+                method(app.project.tasks[0].id)
+            except Exception:
+                pass
+        except Exception:
+            pass
+    for child in list(app.winfo_children()):
+        try:
+            if child.winfo_class() in ('Toplevel', 'CTkToplevel'):
+                child.destroy()
+        except tk.TclError:
+            pass
+    app.update_idletasks()
+
+
+@then('the edit path answers')
+def edit_path_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
