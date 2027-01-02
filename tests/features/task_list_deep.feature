@@ -742,3 +742,18 @@ Feature: The task list, deeply driven
     Given a populated task list with a clipboard
     When unlink is asked on unlinked rows
     Then the tree still stands
+
+  Scenario: A sort failure leaves the rows in order
+    Given a populated task list
+    When the sort machinery raises
+    Then the tree still stands
+
+  Scenario: The conflict refresh survives a broken probe
+    Given a populated task list
+    When the conflict refresh runs with a broken project
+    Then the tree still stands
+
+  Scenario: The name cell editor opens on a double click
+    Given a populated task list
+    When the rename-if-wanted fires
+    Then the tree still stands

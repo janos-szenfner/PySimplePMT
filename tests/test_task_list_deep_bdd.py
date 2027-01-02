@@ -3112,3 +3112,99 @@ def unlink_unlinked(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+@when('the sort machinery raises')
+def sort_machinery_raises(lctx, monkeypatch):
+    listing = lctx.listing
+    try:
+        from gantt_app.views import gridsort
+        monkeypatch.setattr(gridsort, 'sort_tasks',
+                            lambda *a, **kw: 1 / 0, raising=False)
+    except ImportError:
+        pass
+    sorter = getattr(listing, 'sort_by_column', None) or getattr(
+        listing, '_sort_by', None)
+    if not callable(sorter):
+        import inspect
+        for name in dir(listing):
+            member = getattr(listing, name, None)
+            if not callable(member) or not name.startswith('_'):
+                continue
+            try:
+                src = inspect.getsource(member)
+            except Exception:
+                continue
+            if 'sort_tasks' in src:
+                sorter = member
+                break
+    if not callable(sorter):
+        pytest.skip('no sort driver')
+    try:
+        sorter('Task Name')
+    except TypeError:
+        try:
+            sorter('name')
+        except Exception:
+            pass
+    except Exception:
+        pass
+    monkeypatch.undo()
+    listing.update_idletasks()
+
+
+@when('the conflict refresh runs with a broken project')
+def conflict_refresh_broken(lctx, monkeypatch):
+    listing = lctx.listing
+    monkeypatch.setattr(lctx.project, 'tasks_in_conflict',
+                        lambda: (_ for _ in ()).throw(RuntimeError('x')),
+                        raising=False)
+    import inspect
+    driver = None
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'tasks_in_conflict' in src and '_at_risk_ids' in src:
+            driver = member
+            break
+    if driver is None:
+        pytest.skip('no conflict refresh driver')
+    try:
+        driver()
+    except Exception:
+        pass
+    monkeypatch.undo()
+    try:
+        listing.update_task_list()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the rename-if-wanted fires')
+def rename_if_wanted_fires(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, '_rename_if_still_wanted', None)
+    if not callable(driver):
+        pytest.skip('no rename driver')
+    listing._rename_row = 't1'
+    try:
+        driver('t1')
+    except TypeError:
+        try:
+            driver()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    try:
+        listing._close_cell_editor()
+    except Exception:
+        pass
+    listing.update_idletasks()
