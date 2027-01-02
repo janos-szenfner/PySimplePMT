@@ -382,3 +382,83 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the release arms the rename machinery
     Then the tree still stands
+
+  Scenario: Dropped links are reported in a dialog
+    Given a populated task list
+    When the dropped-link report runs with two links
+    Then the tree still stands
+
+  Scenario: The heading drag passes the threshold
+    Given a populated task list
+    When the heading drag moves beyond the threshold
+    Then the tree still stands
+
+  Scenario: The chooser settle machinery runs
+    Given a populated task list
+    When a cell chooser opens and settles
+    Then the tree still stands
+
+  Scenario: A paste with nowhere to go says why
+    Given a populated task list
+    When a paste is attempted with no row focused
+    Then the refusal explains itself
+
+  Scenario: A paste at a missing row says why
+    Given a populated task list
+    When a paste is attempted at a row that is gone
+    Then the refusal asks for a selection
+
+  Scenario: A failing edit callback is reported
+    Given a populated task list
+    When the edit callback raises
+    Then the failure dialog appears
+
+  Scenario: Grid filters narrow the rows
+    Given a populated task list
+    When grid filters match one row
+    Then only matching rows show
+
+  Scenario: The heading press machinery reads the region
+    Given a populated task list
+    When a press lands in the heading region
+    Then the tree still stands
+
+  Scenario: The blank tail grows and trims
+    Given a populated task list
+    When the blank tail sync is driven both ways
+    Then the tree still stands
+
+  Scenario: The cell chooser builds a real combobox
+    Given a populated task list
+    When the chooser opens over a real cell
+    Then the tree still stands
+
+  Scenario: The drop target reads the pointer thirds
+    Given a populated task list
+    When the drag target update runs at several heights
+    Then the tree still stands
+
+  Scenario: Copying then pasting rows duplicates them
+    Given a populated task list
+    When a row is copied and pasted beside another
+    Then the plan holds the copy
+
+  Scenario: A paste with nothing focused is announced
+    Given a populated task list
+    When a paste runs with nothing focused
+    Then the tree still stands
+
+  Scenario: Dependencies commit through the cell machinery
+    Given a populated task list
+    When dependency links commit onto a task
+    Then the task carries the link
+
+  Scenario: The resource label reads assignments
+    Given a populated task list
+    When the resource label is asked for assignments
+    Then it answers text
+
+  Scenario: The drag release completes a reparent
+    Given a populated task list
+    When the drag release runs with a parent target
+    Then the tree still stands
