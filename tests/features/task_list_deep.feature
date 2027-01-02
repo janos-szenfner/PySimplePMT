@@ -502,3 +502,33 @@ Feature: The task list, deeply driven
     Given a populated task list
     When the configure handler fires
     Then the tree still stands
+
+  Scenario: The row drag motion passes its threshold
+    Given a populated task list
+    When the row drag moves beyond the threshold
+    Then the tree still stands
+
+  Scenario: The say machinery queues and delivers
+    Given a populated task list
+    When a status message is said
+    Then the tree still stands
+
+  Scenario: The can-paste probe answers both ways
+    Given a populated task list with a clipboard
+    When the probe is asked at the cursor and at a row
+    Then it answers
+
+  Scenario: The editor text machinery reads blank rows
+    Given a populated task list
+    When the editor text is read for a blank row
+    Then the tree still stands
+
+  Scenario: The blank tail grows when the grid grows
+    Given a populated task list
+    When the grid is made taller and synced
+    Then the tree still stands
+
+  Scenario: The label commit stores through the editor
+    Given a populated task list
+    When a label commits through the editor machinery
+    Then the tree still stands

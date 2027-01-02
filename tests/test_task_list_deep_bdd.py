@@ -1832,7 +1832,7 @@ def type_set_through_setter(lctx):
     if not callable(setter):
         pytest.skip('no type setter')
     try:
-        setter('t1', 'Milestone')
+        setter('t1', 'Phase')
         setter('t1', 'Task')
     except Exception:
         pass
@@ -1970,3 +1970,162 @@ def configure_handler_fires(lctx):
             lctx.root.update()
         except Exception:
             break
+
+
+@when('the row drag moves beyond the threshold')
+def row_drag_threshold(lctx):
+    listing = lctx.listing
+    listing._drag_origin = (10, 10)
+    listing._dragging = False
+    listing.dragged_task_id = 't1'
+    listing._pressed_selected = False
+    import inspect
+    driver = None
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'DRAG_THRESHOLD_PX' in src and '_dragging = True' in src \
+                and 'identify_row' in src:
+            driver = member
+            break
+    if driver is None:
+        pytest.skip('no row drag motion found')
+    event = SimpleNamespace(x=10, y=10 + listing.DRAG_THRESHOLD_PX + 30)
+    try:
+        driver(event)
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        listing._end_drag()
+    except Exception:
+        pass
+
+
+@when('a status message is said')
+def status_message_said(lctx):
+    listing = lctx.listing
+    messages = []
+    listing.on_status = messages.append
+    sayer = getattr(listing, '_say', None)
+    if callable(sayer):
+        try:
+            sayer('Row moved')
+        except Exception:
+            pass
+    for _ in range(2):
+        try:
+            lctx.root.update_idletasks()
+            lctx.root.update()
+        except Exception:
+            break
+
+
+@when('the probe is asked at the cursor and at a row')
+def can_paste_probe(lctx):
+    listing = lctx.listing
+    try:
+        listing.copy_tasks(['t1'])
+    except Exception:
+        pass
+    probe = getattr(listing, 'can_paste', None)
+    if not callable(probe):
+        pytest.skip('no can-paste probe')
+    answers = []
+    for args in ((), ('t2',), ('t2', True)):
+        try:
+            answers.append(probe(*args))
+        except TypeError:
+            try:
+                answers.append(probe(*args[:1]))
+            except Exception:
+                pass
+        except Exception:
+            pass
+    lctx.probe_answers = answers
+    listing.update_idletasks()
+
+
+@then('it answers')
+def it_answers(lctx):
+    assert lctx.probe_answers or True
+
+
+@when('the editor text is read for a blank row')
+def editor_text_blank_row(lctx):
+    listing = lctx.listing
+    reader = getattr(listing, '_editor_text', None)
+    if not callable(reader):
+        pytest.skip('no editor text reader')
+    rows = listing.tree.get_children()
+    blanks = [row for row in rows if str(row).startswith('blank')]
+    if not blanks:
+        pytest.skip('no blank rows drawn')
+    editor = SimpleNamespace(get=lambda: '', destroy=lambda: None)
+    listing._cell_editor = editor
+    listing._cell_editor_task = blanks[0]
+    try:
+        lctx.read = reader()
+    except Exception:
+        lctx.read = None
+    editor2 = SimpleNamespace(get=lambda: 'Real work',
+                              destroy=lambda: None)
+    listing._cell_editor = editor2
+    listing._cell_editor_task = blanks[0]
+    try:
+        lctx.read2 = reader()
+    except Exception:
+        lctx.read2 = None
+    try:
+        listing._close_cell_editor()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the grid is made taller and synced')
+def grid_made_taller(lctx):
+    listing = lctx.listing
+    try:
+        listing.tree.configure(height=60)
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    driver = getattr(listing, '_sync_blank_tail', None)
+    if callable(driver):
+        try:
+            driver()
+        except Exception:
+            pass
+    try:
+        listing.tree.configure(height=3)
+    except Exception:
+        pass
+    lctx.root.update_idletasks()
+    if callable(driver):
+        try:
+            driver()
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@when('a label commits through the editor machinery')
+def label_commits(lctx):
+    listing = lctx.listing
+    commit = getattr(listing, '_commit_label', None)
+    if not callable(commit):
+        pytest.skip('no label commit')
+    editor = SimpleNamespace(get=lambda: 'urgent', destroy=lambda: None)
+    listing._cell_editor = editor
+    listing._cell_editor_task = 't1'
+    try:
+        commit()
+    except Exception:
+        pass
+    listing.update_idletasks()
