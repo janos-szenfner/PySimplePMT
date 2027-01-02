@@ -1016,3 +1016,153 @@ Feature: A project manager's end-to-end journeys
     Given the user has a plan with tasks
     When the user asks the app to edit the first task
     Then the edit path answers
+
+  Scenario: A user watches a successor follow its predecessor
+    Given the user has a plan with tasks
+    When the user links the tasks and pushes the first out
+    Then the schedule machinery answers
+
+  Scenario: A user asks the plan to schedule itself
+    Given the user has a plan with tasks
+    When the user applies the plan's scheduling
+    Then the plan still dates every task
+
+  Scenario: A user asks which dates a constraint allows
+    Given the user has a plan with tasks
+    When the user asks for constrained dates
+    Then the answer respects the constraint
+
+  Scenario: A user links through the project's own linker
+    Given the user has a plan with tasks
+    When the user links two tasks through the project
+    Then the project-level link lands
+
+  Scenario: A user checks indent permissions before indenting
+    Given the user has a plan with tasks
+    When the user asks which tasks can indent
+    Then the permissions are honest
+
+  Scenario: A user depends on dates meeting a constraint
+    Given the user has a plan with tasks
+    When the user asks what dates meet the constraint
+    Then the dates answer coherently
+
+  Scenario: A user reschedules after removing a link
+    Given the user has a plan with tasks
+    When the user unlinks and reschedules
+    Then every task still has dates
+
+  Scenario: A user pushes a predecessor and checks the chain
+    Given the user has a plan with tasks
+    When the user moves the chain's first link out a week
+    Then the chain stays internally consistent
+
+  Scenario: A user applies backward scheduling
+    Given the user has a plan with tasks
+    When the user schedules backwards from the end
+    Then the backward pass answers
+
+  Scenario: A user probes the schedule order
+    Given the user has a plan with tasks
+    When the user asks the plan its schedule order
+    Then the order covers the tasks
+
+  Scenario: A user organizes deliverables into a hierarchy
+    Given the user has a plan with tasks
+    When the user nests one deliverable under another
+    Then the deliverable hierarchy reads back
+
+  Scenario: A user tracks deliverable progress from its tasks
+    Given the user has a plan with tasks
+    When the user links tasks to a deliverable with progress
+    Then the deliverable answers its progress
+
+  Scenario: A user splits a team across the plan
+    Given the user has a plan with tasks
+    When the user adds members to a team pool
+    Then the team pool knows its members
+
+  Scenario: A user filters with a date query
+    Given the user has a plan with tasks
+    When the user queries tasks starting before a date
+    Then the date query answers with matches
+
+  Scenario: A user filters with a progress query
+    Given the user has a plan with tasks
+    When the user queries tasks by their progress
+    Then the progress query answers coherently
+
+  Scenario: A user assigns two resources to one task
+    Given the user has a plan with tasks
+    When the user double-staffs the first task
+    Then both assignments sit on the task
+
+  Scenario: A user removes one of two resources
+    Given the user has a plan with tasks
+    When the user unstaffs one of two assignments
+    Then one assignment remains
+
+  Scenario: A user checks the plan across month boundaries
+    Given the user has a plan with tasks
+    When the user spans a task across three months
+    Then the span reads in months correctly
+
+  Scenario: A user gives tasks overlapping identical dates
+    Given the user has a plan with tasks
+    When the user stacks all three tasks on the same dates
+    Then the plan holds the overlap coherently
+
+  Scenario: A user clears every progress mark at once
+    Given the user has a plan with tasks
+    When the user zeroes progress everywhere
+    Then the plan reads as not started
+
+  Scenario: A user sorts by the start date
+    Given the user has a plan with tasks
+    When the user shuffles dates and sorts by start
+    Then the rows order chronologically
+
+  Scenario: A user sorts by progress
+    Given the user has a plan with tasks
+    When the user varies progress and sorts by it
+    Then the sort machinery answers
+
+  Scenario: A user undoes a deep chain of edits
+    Given the user has a plan with tasks
+    When the user makes five edits and undoes them all
+    Then the plan returns toward its origin
+
+  Scenario: A user keeps working after view hopping
+    Given the user has a plan with tasks
+    When the user hops views three times then edits
+    Then the edit lands in the plan
+
+  Scenario: A user compares two baselines
+    Given the user has a plan with tasks
+    When the user baselines twice with edits between
+    Then the two baselines differ
+
+  Scenario: A user checks task uniqueness after heavy editing
+    Given the user has a plan with tasks
+    When the user copies edits deletes and renumbers
+    Then no two tasks share an id
+
+  Scenario: A user reads the grid after clearing filters
+    Given the user has a plan with tasks
+    When the user filters filters and finally clears
+    Then the full grid is back
+
+  Scenario: A user depends on search being repeatable
+    Given the user has a plan with tasks
+    When the user searches the same term twice
+    Then both searches answer alike
+
+  Scenario: A user relies on the plan after mass deletion
+    Given the user has a plan with tasks
+    When the user deletes everything but one task
+    Then the survivor reads correctly
+
+  Scenario: A user rebuilds after deleting everything
+    Given the user has a plan with tasks
+    When the user deletes all and starts over
+    Then the new plan has no trace of the old

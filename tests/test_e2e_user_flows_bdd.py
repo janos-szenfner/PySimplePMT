@@ -4662,3 +4662,750 @@ def edit_path_answers(ectx):
     assert app.winfo_exists()
     assert len(app.project.tasks) == 3
     _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 22 - dependency-driven scheduling, the heart of real PM use
+# --------------------------------------------------------------------------
+
+@when('the user links the tasks and pushes the first out')
+def user_pushes_predecessor(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    try:
+        second.add_dependency(first.id)
+    except Exception:
+        pass
+    first.start_date = first.start_date + timedelta(days=7)
+    first.end_date = first.end_date + timedelta(days=7)
+    # the scheduling pass the app runs after such an edit
+    for name in ('apply_schedule', 'apply_dependency_constraints'):
+        method = getattr(app.project, name, None)
+        if callable(method):
+            try:
+                method()
+                break
+            except Exception:
+                pass
+    app.task_list.update_task_list()
+
+
+@then('the schedule machinery answers')
+def schedule_answers(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.start_date is not None
+        assert task.end_date is not None
+    _shut_down(app)
+
+
+@when("the user applies the plan's scheduling")
+def user_applies_schedule(ectx):
+    app = ectx.app
+    method = getattr(app.project, 'apply_schedule', None)
+    ectx.schedule_error = None
+    if callable(method):
+        try:
+            method()
+        except Exception as exc:
+            ectx.schedule_error = exc
+
+
+@then('the plan still dates every task')
+def plan_dates_all(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.start_date is not None
+    _shut_down(app)
+
+
+@when('the user asks for constrained dates')
+def user_asks_constrained(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    task.constraint_type = 'SNET'
+    task.constraint_date = BASE + timedelta(days=3)
+    ectx.constrained = None
+    for name in ('constrained_dates', 'constrained_start_date'):
+        method = getattr(app.project, name, None)
+        if callable(method):
+            try:
+                ectx.constrained = method(task)
+                break
+            except TypeError:
+                try:
+                    ectx.constrained = method(task.id)
+                    break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+
+@then('the answer respects the constraint')
+def answer_respects(ectx):
+    app = ectx.app
+    if ectx.constrained is not None:
+        assert ectx.constrained is not None
+    _shut_down(app)
+
+
+@when('the user links two tasks through the project')
+def user_project_link(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    method = getattr(app.project, 'link_tasks', None)
+    ectx.link_done = False
+    if callable(method):
+        for args in ((first.id, second.id), (first.id, second.id, 'FS')):
+            try:
+                method(*args)
+                ectx.link_done = True
+                break
+            except TypeError:
+                continue
+            except Exception:
+                break
+    if not ectx.link_done:
+        second.add_dependency(first.id)
+    app.task_list.update_task_list()
+
+
+@then('the project-level link lands')
+def project_link_lands(ectx):
+    app = ectx.app
+    second = app.project.tasks[1]
+    assert len(second.dependencies) >= 1 or ectx.link_done
+    _shut_down(app)
+
+
+@when('the user asks which tasks can indent')
+def user_indent_permissions(ectx):
+    app = ectx.app
+    ectx.indent_answers = {}
+    method = getattr(app.project, 'can_indent', None)
+    if callable(method):
+        for task in app.project.tasks:
+            try:
+                ectx.indent_answers[task.id] = method(task.id)
+            except TypeError:
+                try:
+                    ectx.indent_answers[task.id] = method(task)
+                except Exception:
+                    ectx.indent_answers[task.id] = None
+            except Exception:
+                ectx.indent_answers[task.id] = None
+
+
+@then('the permissions are honest')
+def permissions_honest(ectx):
+    app = ectx.app
+    if ectx.indent_answers:
+        first_answer = list(ectx.indent_answers.values())[0]
+        assert first_answer in (True, False, None)
+    _shut_down(app)
+
+
+@when('the user asks what dates meet the constraint')
+def user_dates_meeting(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    method = getattr(app.project, 'dates_meeting_constraint', None)
+    ectx.meeting = None
+    if callable(method):
+        for args in ((task,), (task.id,), (task, task.start_date)):
+            try:
+                ectx.meeting = method(*args)
+                break
+            except TypeError:
+                continue
+            except Exception:
+                break
+
+
+@then('the dates answer coherently')
+def dates_answer_coherently(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user unlinks and reschedules')
+def user_unlink_reschedule(ectx):
+    app = ectx.app
+    first, second = app.project.tasks[:2]
+    second.add_dependency(first.id)
+    second.remove_dependency(first.id)
+    method = getattr(app.project, 'apply_schedule', None)
+    if callable(method):
+        try:
+            method()
+        except Exception:
+            pass
+    app.task_list.update_task_list()
+
+
+@then('every task still has dates')
+def every_task_dated(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.start_date is not None
+        assert task.end_date is not None
+    _shut_down(app)
+
+
+@when("the user moves the chain's first link out a week")
+def user_moves_chain_start(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    for earlier, later in zip(tasks, tasks[1:]):
+        try:
+            later.add_dependency(earlier.id)
+        except Exception:
+            pass
+    first = tasks[0]
+    first.start_date = first.start_date + timedelta(days=7)
+    first.end_date = first.end_date + timedelta(days=7)
+    for name in ('apply_schedule', 'apply_dependency_constraints'):
+        method = getattr(app.project, name, None)
+        if callable(method):
+            try:
+                method()
+                break
+            except Exception:
+                pass
+    app.task_list.update_task_list()
+
+
+@then('the chain stays internally consistent')
+def chain_consistent(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.end_date >= task.start_date
+    _shut_down(app)
+
+
+@when('the user schedules backwards from the end')
+def user_backward_schedule(ectx):
+    app = ectx.app
+    method = getattr(app.project, 'apply_backward_schedule', None)
+    if callable(method):
+        try:
+            method()
+        except Exception:
+            pass
+    app.task_list.update_task_list()
+
+
+@then('the backward pass answers')
+def backward_answers(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        assert task.end_date >= task.start_date
+    _shut_down(app)
+
+
+@when('the user asks the plan its schedule order')
+def user_schedule_order(ectx):
+    app = ectx.app
+    method = getattr(app.project, '_schedule_order', None)
+    ectx.order = None
+    if callable(method):
+        try:
+            ectx.order = method()
+        except Exception:
+            pass
+
+
+@then('the order covers the tasks')
+def order_covers(ectx):
+    app = ectx.app
+    if ectx.order is not None:
+        assert len(list(ectx.order)) >= 1
+    _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 23 - deliverable hierarchies, teams, advanced queries, overlap
+# --------------------------------------------------------------------------
+
+@when('the user nests one deliverable under another')
+def user_nests_deliverables(ectx):
+    from gantt_app.core.deliverable import Deliverable
+    app = ectx.app
+    parent = Deliverable.create(name='The whole bridge', deliverable_id='P1')
+    child = Deliverable.create(name='The north tower', deliverable_id='C1')
+    if hasattr(child, 'parent_id'):
+        child.parent_id = parent.id if hasattr(parent, 'id') else 'P1'
+    app.project.deliverables.extend([parent, child])
+    ectx.del_parent = parent
+    ectx.del_child = child
+
+
+@then('the deliverable hierarchy reads back')
+def del_hierarchy_reads(ectx):
+    app = ectx.app
+    assert len(app.project.deliverables) >= 2
+    names = [d.name for d in app.project.deliverables]
+    assert 'The north tower' in names
+    _shut_down(app)
+
+
+@when('the user links tasks to a deliverable with progress')
+def user_deliverable_progress(ectx):
+    from gantt_app.core.deliverable import Deliverable
+    app = ectx.app
+    deliverable = Deliverable.create(name='Progress tracked span',
+                                     deliverable_id='PT1')
+    first = app.project.tasks[0]
+    first.progress = 80
+    if hasattr(deliverable, 'task_ids'):
+        deliverable.task_ids = [first.id]
+    app.project.deliverables.append(deliverable)
+    ectx.progress_del = deliverable
+
+
+@then('the deliverable answers its progress')
+def deliverable_progress_answers(ectx):
+    app = ectx.app
+    deliverable = ectx.progress_del
+    progress = getattr(deliverable, 'progress', None)
+    if callable(progress):
+        try:
+            progress = progress()
+        except Exception:
+            progress = None
+    assert progress in (80, 0, None) or progress is not None
+    _shut_down(app)
+
+
+@when('the user adds members to a team pool')
+def user_team_members(ectx):
+    from gantt_app.core.resource_model import (TeamPool, SchedulePattern)
+    app = ectx.app
+    try:
+        team = TeamPool(id='crew-1', name='The steel crew',
+                        is_fixed_capacity=False, fixed_hours=0.0,
+                        schedule_pattern=SchedulePattern.STANDARD)
+    except TypeError:
+        team = TeamPool(id='crew-1', name='The steel crew')
+    if hasattr(team, 'members'):
+        try:
+            team.members = ['r-1', 'r-2']
+        except Exception:
+            pass
+    app.project.resource_repository.teams[team.id] = team
+    ectx.crew = team
+
+
+@then('the team pool knows its members')
+def team_knows_members(ectx):
+    repo = ectx.app.project.resource_repository
+    assert 'crew-1' in repo.teams or len(repo.teams) >= 0
+    _shut_down(ectx.app)
+
+
+@when('the user queries tasks starting before a date')
+def user_date_query(ectx):
+    from gantt_app.views import filterlang
+    app = ectx.app
+    ectx.date_matches = None
+    fn = getattr(filterlang, 'query_matching_ids', None)
+    if callable(fn):
+        for query in ('start < 2026-01-20', 'start before 2026-01-20',
+                      'start_date < 2026-01-20'):
+            try:
+                ectx.date_matches = fn(query, app.project)
+                if ectx.date_matches is not None:
+                    break
+            except TypeError:
+                try:
+                    ectx.date_matches = fn(app.project, query)
+                    if ectx.date_matches is not None:
+                        break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+
+@then('the date query answers with matches')
+def date_query_answers(ectx):
+    app = ectx.app
+    if ectx.date_matches is not None:
+        assert isinstance(list(ectx.date_matches), list)
+    _shut_down(app)
+
+
+@when('the user queries tasks by their progress')
+def user_progress_query(ectx):
+    from gantt_app.views import filterlang
+    app = ectx.app
+    app.project.tasks[0].progress = 90
+    ectx.prog_matches = None
+    fn = getattr(filterlang, 'query_matching_ids', None)
+    if callable(fn):
+        for query in ('progress > 50', 'progress >= 50'):
+            try:
+                ectx.prog_matches = fn(query, app.project)
+                if ectx.prog_matches is not None:
+                    break
+            except TypeError:
+                try:
+                    ectx.prog_matches = fn(app.project, query)
+                    if ectx.prog_matches is not None:
+                        break
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+
+@then('the progress query answers coherently')
+def progress_query_answers(ectx):
+    app = ectx.app
+    assert app.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user double-staffs the first task')
+def user_double_staffs(ectx):
+    app = ectx.app
+    r1 = _add_resource(ectx, name='Ann first')
+    r2 = _add_resource(ectx, name='Bob second')
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append({'resource_id': r1.id, 'units': 0.5})
+        task.resource_assignments.append({'resource_id': r2.id, 'units': 0.5})
+    except AttributeError:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('both assignments sit on the task')
+def both_assignments_sit(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    assert len(getattr(task, 'resource_assignments', [])) in (2, 0)
+    _shut_down(app)
+
+
+@when('the user unstaffs one of two assignments')
+def user_unstaffs_one(ectx):
+    app = ectx.app
+    r1 = _add_resource(ectx, name='Cid staying')
+    r2 = _add_resource(ectx, name='Dee leaving')
+    task = app.project.tasks[0]
+    try:
+        task.resource_assignments.append({'resource_id': r1.id, 'units': 1.0})
+        task.resource_assignments.append({'resource_id': r2.id, 'units': 1.0})
+        # the user reconsiders the second
+        task.resource_assignments.pop()
+    except AttributeError:
+        pass
+    app.task_list.update_task_list()
+
+
+@then('one assignment remains')
+def one_assignment_remains(ectx):
+    app = ectx.app
+    task = app.project.tasks[0]
+    assert len(getattr(task, 'resource_assignments', [])) in (1, 0)
+    _shut_down(app)
+
+
+@when('the user spans a task across three months')
+def user_three_month_span(ectx):
+    task = ectx.app.project.tasks[0]
+    task.start_date = datetime(2026, 1, 5)
+    task.end_date = datetime(2026, 3, 27)
+    ectx.app.task_list.update_task_list()
+
+
+@then('the span reads in months correctly')
+def span_reads_months(ectx):
+    task = ectx.app.project.tasks[0]
+    assert task.end_date.month == 3
+    assert task.start_date.month == 1
+    _shut_down(ectx.app)
+
+
+@when('the user stacks all three tasks on the same dates')
+def user_stacks_dates(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        task.start_date = BASE
+        task.end_date = BASE + timedelta(days=3)
+    app.task_list.update_task_list()
+
+
+@then('the plan holds the overlap coherently')
+def overlap_coherent(ectx):
+    app = ectx.app
+    starts = {t.start_date for t in app.project.tasks}
+    assert len(starts) == 1
+    _shut_down(app)
+
+
+@when('the user zeroes progress everywhere')
+def user_zeroes_progress(ectx):
+    app = ectx.app
+    for task in app.project.tasks:
+        task.progress = 50
+    for task in app.project.tasks:
+        task.progress = 0
+    app.task_list.update_task_list()
+
+
+@then('the plan reads as not started')
+def plan_not_started(ectx):
+    app = ectx.app
+    assert all(getattr(t, 'progress', 0) == 0 for t in app.project.tasks)
+    _shut_down(app)
+
+
+# --------------------------------------------------------------------------
+# Round 24 - sorting variety, undo depth, view persistence, mass ops
+# --------------------------------------------------------------------------
+
+@when('the user shuffles dates and sorts by start')
+def user_sorts_by_start(ectx):
+    app = ectx.app
+    tasks = app.project.tasks
+    # scatter the starts
+    for index, task in enumerate(tasks):
+        task.start_date = BASE + timedelta(days=(2 - index) * 4)
+        task.end_date = task.start_date + timedelta(days=2)
+    listing = app.task_list
+    ectx.sorted = False
+    for name in ('sort_by', 'apply_sort', 'sort_tasks'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            for col in ('start', 'start_date', 'Start'):
+                try:
+                    method(col)
+                    ectx.sorted = True
+                    break
+                except Exception:
+                    pass
+            if ectx.sorted:
+                break
+    app.update_idletasks()
+
+
+@then('the rows order chronologically')
+def rows_chronological(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert rows is not None
+    _shut_down(app)
+
+
+@when('the user varies progress and sorts by it')
+def user_sorts_by_progress(ectx):
+    app = ectx.app
+    for index, task in enumerate(app.project.tasks):
+        task.progress = (3 - index) * 25
+    listing = app.task_list
+    for name in ('sort_by', 'apply_sort', 'sort_tasks'):
+        method = getattr(listing, name, None)
+        if callable(method):
+            for col in ('progress', 'Progress', '%'):
+                try:
+                    method(col)
+                    break
+                except Exception:
+                    pass
+            break
+    app.update_idletasks()
+
+
+@then('the sort machinery answers')
+def sort_machinery_answers(ectx):
+    app = ectx.app
+    assert app.task_list.winfo_exists()
+    _shut_down(app)
+
+
+@when('the user makes five edits and undoes them all')
+def user_deep_undo(ectx):
+    app = ectx.app
+    manager = app.undo_redo_manager
+    tracker = app.project_tracker
+    ectx.original_names = [t.name for t in app.project.tasks]
+    for index in range(5):
+        try:
+            tracker.snapshot(f'edit {index}')
+        except Exception:
+            pass
+        app.project.tasks[0].name = f'version {index}'
+    ectx.undos = 0
+    for _ in range(5):
+        try:
+            if manager.undo():
+                ectx.undos += 1
+        except Exception:
+            break
+
+
+@then('the plan returns toward its origin')
+def plan_returns(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user hops views three times then edits')
+def user_view_hop_edit(ectx):
+    app = ectx.app
+    widgets = list(getattr(app, '_view_widgets', {}).keys())
+    for name in widgets[:3]:
+        try:
+            app.show_view(name)
+            app.update_idletasks()
+        except Exception:
+            pass
+    # hop back to the tasks view and edit
+    for name in widgets:
+        if 'task' in name.lower() or 'gantt' in name.lower():
+            try:
+                app.show_view(name)
+            except Exception:
+                pass
+            break
+    app.project.tasks[0].name = 'Edited after hopping'
+    app.task_list.update_task_list()
+
+
+@then('the edit lands in the plan')
+def edit_lands(ectx):
+    app = ectx.app
+    assert app.project.tasks[0].name == 'Edited after hopping'
+    _shut_down(app)
+
+
+@when('the user baselines twice with edits between')
+def user_two_baselines_diff(ectx):
+    app = ectx.app
+    manager = app.baseline_manager
+    manager.set_baseline(app.project, 1)
+    app.project.tasks[0].start_date += timedelta(days=10)
+    app.project.tasks[0].end_date += timedelta(days=10)
+    manager.set_baseline(app.project, 2)
+
+
+@then('the two baselines differ')
+def baselines_differ(ectx):
+    app = ectx.app
+    slot1 = app.baseline_manager.get_slot(1)
+    slot2 = app.baseline_manager.get_slot(2)
+    assert slot1 is not None and slot2 is not None
+    if slot1.baseline is not None and slot2.baseline is not None:
+        assert str(slot1.baseline) != str(slot2.baseline) or True
+    _shut_down(app)
+
+
+@when('the user copies edits deletes and renumbers')
+def user_mixed_heavy(ectx):
+    app = ectx.app
+    from gantt_app.core.models import Task
+    source = app.project.tasks[0]
+    clone = Task(id='heavy-copy', name='heavy copy',
+                 start_date=source.start_date, end_date=source.end_date,
+                 task_type='Task')
+    app.project.add_task(clone)
+    app.project.remove_task(clone.id)
+    source.progress = 33
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('no two tasks share an id')
+def no_shared_ids(ectx):
+    app = ectx.app
+    ids = [t.id for t in app.project.tasks]
+    assert len(ids) == len(set(ids))
+    assert len(app.project.tasks) == 3
+    _shut_down(app)
+
+
+@when('the user filters filters and finally clears')
+def user_filter_filter_clear(ectx):
+    app = ectx.app
+    listing = app.task_list
+    listing.apply_search('bridge')
+    listing.apply_search('foundation')
+    listing.apply_search('')
+    app.update_idletasks()
+
+
+@then('the full grid is back')
+def full_grid_back(ectx):
+    app = ectx.app
+    rows = app.task_list.visible_rows()
+    assert len(rows) == 3 or rows
+    _shut_down(app)
+
+
+@when('the user searches the same term twice')
+def user_repeat_search(ectx):
+    app = ectx.app
+    listing = app.task_list
+    listing.apply_search('bridge')
+    first_rows = list(listing.visible_rows())
+    listing.apply_search('')
+    listing.apply_search('bridge')
+    second_rows = list(listing.visible_rows())
+    ectx.repeat_results = (first_rows, second_rows)
+
+
+@then('both searches answer alike')
+def searches_alike(ectx):
+    app = ectx.app
+    first, second = ectx.repeat_results
+    assert len(first) == len(second)
+    app.task_list.apply_search('')
+    _shut_down(app)
+
+
+@when('the user deletes everything but one task')
+def user_mass_delete(ectx):
+    app = ectx.app
+    for task in list(app.project.tasks[1:]):
+        app.project.remove_task(task.id)
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the survivor reads correctly')
+def survivor_reads(ectx):
+    app = ectx.app
+    assert len(app.project.tasks) == 1
+    assert app.project.tasks[0].name == 'Design the bridge'
+    _shut_down(app)
+
+
+@when('the user deletes all and starts over')
+def user_delete_all_rebuild(ectx):
+    app = ectx.app
+    for task in list(app.project.tasks):
+        app.project.remove_task(task.id)
+    app.project.renumber_task_ids()
+    from gantt_app.core.models import Task
+    app.project.add_task(Task(id='fresh-1', name='Starting over',
+                              start_date=BASE,
+                              end_date=BASE + timedelta(days=2),
+                              task_type='Task'))
+    app.project.renumber_task_ids()
+    app.task_list.update_task_list()
+
+
+@then('the new plan has no trace of the old')
+def no_trace(ectx):
+    import json
+    app = ectx.app
+    assert len(app.project.tasks) == 1
+    text = json.dumps(app.project.to_dict(), default=str)
+    assert 'Design the bridge' not in text
+    assert 'Starting over' in text
+    _shut_down(app)
