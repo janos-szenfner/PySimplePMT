@@ -1042,8 +1042,8 @@ def edit_dialog_dependent(tctx):
                 end_date=BASE + timedelta(days=5))
     task = Task(id='d1', name='Dependent', start_date=BASE + timedelta(days=6),
                 end_date=BASE + timedelta(days=9),
-                constraint_type='MSO',
-                constraint_date=BASE + timedelta(days=2),
+                constraint_type='SNLT',
+                constraint_date=BASE + timedelta(days=20),
                 dependencies=[{'task_id': 'p1', 'type': 'FS', 'lag': 0}])
     project.add_task(pred)
     project.add_task(task)
@@ -1124,6 +1124,18 @@ def focus_attempt_hidden(tctx):
         dialog._focus_when_visible(999)  # past FOCUS_ATTEMPTS
     except Exception:
         pass
+    # and again with the dialog shown, so the focus branch itself runs
+    try:
+        dialog.deiconify()
+        tctx.root.update_idletasks()
+        tctx.root.update()
+        dialog._focus_when_visible(0)
+    except Exception:
+        pass
+    try:
+        dialog.withdraw()
+    except Exception:
+        pass
     tctx.root.update_idletasks()
 
 
@@ -1145,20 +1157,9 @@ def create_dialog_seeded(tctx):
     project.add_task(parent)
     tctx.project = project
     tctx.saved = []
-    import inspect
-    from gantt_app.views import taskdialogs
-    try:
-        dialog = CreateTaskDialog(
-            root, project, parent=parent,
-            on_save=lambda task: tctx.saved.append(task))
-    except TypeError:
-        try:
-            dialog = CreateTaskDialog(
-                root, project,
-                on_save=lambda task: tctx.saved.append(task))
-            dialog.seed_parent = lambda: parent
-        except Exception:
-            pytest.skip('cannot seed a parent')
+    dialog = CreateTaskDialog(
+        root, project, parent_task=parent,
+        on_save=lambda task: tctx.saved.append(task))
     tctx.dialog = dialog
     dialog.withdraw()
     root.update_idletasks()
@@ -1172,3 +1173,117 @@ def parent_label_reads(tctx):
     if label is None:
         pytest.skip('no parent label built')
     assert 'Phase' in label.cget('text')
+
+
+@when('the schedule is read with zero length typed')
+def schedule_read_zero_length(tctx):
+    dialog = tctx.dialog
+    dialog._write_date(dialog.start_date_entry, BASE)
+    dialog.is_milestone_var.set(False)
+    dialog.duration_var.set('0')
+    tctx.read = dialog._read_schedule()
+
+
+@then('the pair reads as a moment')
+def pair_reads_moment(tctx):
+    start, end, duration = tctx.read
+    assert duration == 0
+    assert end == start
+
+
+@when('the schedule is read with the end before the start')
+def schedule_read_end_before_start(tctx):
+    dialog = tctx.dialog
+    dialog.is_milestone_var.set(False)
+    # the live rules rewrite a backwards pair as it is typed, so the
+    # defensive ordering check is only reachable with them unhooked -
+    # a paste or programmatic write is exactly where it guards
+    dialog._apply_live_rule = lambda *a, **k: None
+    dialog.duration_var.set('3')
+    for entry, text in ((dialog.start_date_entry, '2026-01-20'),
+                        (dialog.end_date_entry, '2026-01-05')):
+        try:
+            entry.configure(state='normal')
+        except Exception:
+            pass
+        entry.delete(0, tk.END)
+        entry.insert(0, text)
+    tctx.read_error = None
+    try:
+        dialog._read_schedule()
+    except ValueError as exc:
+        tctx.read_error = exc
+
+
+@then('the read raises the ordering complaint')
+def read_raises_ordering(tctx):
+    assert tctx.read_error is not None
+    assert 'before' in str(tctx.read_error).lower()
+
+
+@given('a create-milestone dialog')
+def create_milestone_dialog(tctx):
+    from gantt_app.core.models import Project, Task
+    from gantt_app.views.taskdialogs import CreateTaskDialog
+    root = ctk.CTk()
+    root.withdraw()
+    tctx.root = root
+    project = Project(name='P-ms')
+    project.add_task(Task(id='t1', name='Dig', start_date=BASE,
+                          end_date=BASE + timedelta(days=3)))
+    tctx.project = project
+    tctx.saved = []
+    dialog = CreateTaskDialog(root, project, task_type='Milestone',
+                              on_save=lambda task: tctx.saved.append(task))
+    tctx.dialog = dialog
+    dialog.withdraw()
+    root.update_idletasks()
+    yield dialog
+    _shut_down(root)
+
+
+@then('the end entry was never built')
+def end_entry_never_built(tctx):
+    assert getattr(tctx.dialog, 'end_date_entry', 'built') is None
+
+
+@given('a create dialog in a one-calendar project')
+def create_dialog_one_calendar(tctx):
+    from gantt_app.core.models import Project, Task
+    from gantt_app.views.taskdialogs import CreateTaskDialog
+    root = ctk.CTk()
+    root.withdraw()
+    tctx.root = root
+    project = Project(name='P-onecal')
+    project.add_task(Task(id='t1', name='Dig', start_date=BASE,
+                          end_date=BASE + timedelta(days=3)))
+    try:
+        options = project.calendars.options()
+        for extra in options[1:]:
+            try:
+                project.calendars.remove(extra)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    tctx.project = project
+    tctx.saved = []
+    try:
+        dialog = CreateTaskDialog(root, project,
+                                  on_save=lambda task: tctx.saved.append(task))
+    except Exception:
+        root.destroy()
+        pytest.skip('one-calendar project cannot be arranged')
+    tctx.dialog = dialog
+    dialog.withdraw()
+    root.update_idletasks()
+    yield dialog
+    _shut_down(root)
+
+
+@then('the calendar variable was never built')
+def calendar_var_never_built(tctx):
+    options = tctx.project.calendars.options()
+    if len(options) > 1:
+        pytest.skip('the project still has several calendars')
+    assert getattr(tctx.dialog, 'calendar_var', 'built') is None

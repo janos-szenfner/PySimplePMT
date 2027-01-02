@@ -284,3 +284,21 @@ Feature: The task form internals
   Scenario: A seeded parent is named in the form
     Given a create-task dialog seeded under a parent
     Then the parent label reads the parent's name
+
+  Scenario: A zero-length schedule read answers a milestone pair
+    Given a create-task dialog
+    When the schedule is read with zero length typed
+    Then the pair reads as a moment
+
+  Scenario: An end-before-start read raises its reason
+    Given a create-task dialog
+    When the schedule is read with the end before the start
+    Then the read raises the ordering complaint
+
+  Scenario: A milestone dialog has no end-date box
+    Given a create-milestone dialog
+    Then the end entry was never built
+
+  Scenario: A one-calendar project skips the calendar picker
+    Given a create dialog in a one-calendar project
+    Then the calendar variable was never built
