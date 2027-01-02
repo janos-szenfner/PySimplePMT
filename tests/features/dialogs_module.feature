@@ -3,13 +3,13 @@ Feature: The dialogs module
   pure logic, the message dialog itself, and the chooser plumbing.
   They need a display and skip where there is none.
 
-  Scenario: The windowing system answers on X11
+  Scenario: The windowing system answers for the platform
     Given a Tk root for the dialogs
-    Then the windowing system is x11
+    Then the windowing system matches the platform
 
-  Scenario: X11 is not native
+  Scenario: Native is answered for the platform
     Given a Tk root for the dialogs
-    Then the dialogs are not native
+    Then the native answer matches the platform
 
   Scenario: The chooser prefers zenity off KDE
     Given a Tk root for the dialogs

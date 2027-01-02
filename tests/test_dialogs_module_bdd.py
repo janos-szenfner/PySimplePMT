@@ -66,16 +66,22 @@ def _teardown(xctx):
             pass
 
 
-@then('the windowing system is x11')
-def check_x11(xctx):
+@then('the windowing system matches the platform')
+def check_windowing_matches_platform(xctx):
+    # aqua on macOS, win32 on Windows, x11 everywhere else - the test asserts
+    # the honest answer rather than the Linux one, since the release build
+    # runs this suite on macOS too.
+    import sys
     from gantt_app.views.dialogs import windowing_system
-    assert windowing_system(xctx.root) == 'x11'
+    expected = {'darwin': 'aqua', 'win32': 'win32'}.get(sys.platform, 'x11')
+    assert windowing_system(xctx.root) == expected
 
 
-@then('the dialogs are not native')
-def check_not_native(xctx):
+@then('the native answer matches the platform')
+def check_native_matches_platform(xctx):
+    import sys
     from gantt_app.views.dialogs import _is_native
-    assert _is_native(xctx.root) is False
+    assert _is_native(xctx.root) is (sys.platform in ('darwin', 'win32'))
 
 
 @when('the desktop is GNOME and both tools exist')
