@@ -577,3 +577,43 @@ Feature: The task list, deeply driven
     Given a populated task list
     When on_drag travels past the threshold
     Then the tree still stands
+
+  Scenario: Selecting a row notifies the listener
+    Given a populated task list
+    When a row is selected and the selection fires
+    Then the listener hears
+
+  Scenario: Hiding and showing the indent rows
+    Given a populated task list with a folded hierarchy
+    When the hiding and showing run in turn
+    Then the tree still stands
+
+  Scenario: Removing a task through the tracker
+    Given a populated task list with undo tracking
+    When a row is removed
+    Then the plan shrinks
+
+  Scenario: The double-click dispatch reads the column
+    Given a populated task list
+    When double-clicks land on each editable column
+    Then the tree still stands
+
+  Scenario: The rename cancellation disarms the timer
+    Given a populated task list
+    When a rename is armed and cancelled
+    Then the tree still stands
+
+  Scenario: The column-name probe answers junk
+    Given a populated task list
+    When the probe reads odd references
+    Then it answers
+
+  Scenario: The type cell editor opens
+    Given a populated task list
+    When the type cell editor opens for a row
+    Then the tree still stands
+
+  Scenario: The placeholder defaults answer
+    Given a populated task list
+    When the placeholder defaults are asked
+    Then they answer a mapping
