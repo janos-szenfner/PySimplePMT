@@ -63,6 +63,11 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Run the test suite
+        # The cap is what turns a hung test into a failed step in minutes
+        # rather than hours: a test that opens something nobody can click
+        # otherwise sits until the default six-hour job timeout, and the
+        # log that names it only exists once the step ends.
+        timeout-minutes: 45
         run: xvfb-run -a python run_tests.py -v
 
       - name: Build the .deb
@@ -223,6 +228,7 @@ jobs:
       # The macOS runner has a window server, so the widget tests run without
       # a virtual display.
       - name: Run the test suite
+        timeout-minutes: 45
         run: python run_tests.py -v
 
       - name: Build the .app and the .dmg

@@ -86,3 +86,18 @@ def restore_dialogs():
 
 
 stand_dialogs_down()
+
+
+# On macOS a posted menu is a native one, and tk_popup does not return until
+# the menu has finished tracking - which needs somebody to click, exactly
+# like the dialogs above. The widgets the menus belong to are still built
+# and inspectable, so on darwin the popup call itself is stood down the same
+# way. Linux keeps the real one: there it returns after posting, and tests
+# that patch it per-test override this stub the way they would the original.
+if sys.platform == 'darwin':
+    import tkinter as _tk
+
+    def _popup_without_tracking(menu, x, y, entry=''):
+        """Post nothing; a native menu nobody can dismiss never comes back."""
+
+    _tk.Menu.tk_popup = _popup_without_tracking
