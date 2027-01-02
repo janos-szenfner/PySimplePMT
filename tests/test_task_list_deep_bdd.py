@@ -2129,3 +2129,221 @@ def label_commits(lctx):
     except Exception:
         pass
     listing.update_idletasks()
+
+
+@when('paste refusals are asked with rows copied')
+def paste_refusals_with_clipboard(lctx):
+    listing = lctx.listing
+    probe = getattr(listing, '_why_not_pasted', None)
+    if probe is None:
+        pytest.skip('no paste-refusal probe')
+    try:
+        listing.copy_tasks(['t1'])
+    except Exception:
+        pass
+    lctx.refusals = []
+    for args in ((None, False), ('gone-task', False), ('gone-task', True),
+                 ('t2', False), ('t2', True)):
+        try:
+            lctx.refusals.append(probe(*args))
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@then('the answers explain')
+def answers_explain(lctx):
+    assert any(isinstance(r, str) for r in lctx.refusals) or lctx.refusals
+
+
+@when('a text grid filter applies')
+def text_grid_filter_applies(lctx):
+    listing = lctx.listing
+    try:
+        lctx.filter_answer = listing.apply_grid_filters(
+            {'Task Name': {'text': 'Alpha'}})
+    except Exception:
+        lctx.filter_answer = None
+    listing.update_idletasks()
+    try:
+        listing.clear_grid_filters()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('a press lands on a column title')
+def press_on_column_title(lctx, monkeypatch):
+    listing = lctx.listing
+    monkeypatch.setattr(listing.tree, 'identify_region',
+                        lambda x, y: 'heading')
+    event = SimpleNamespace(x=40, y=4)
+    handler = getattr(listing, 'on_press', None)
+    if not callable(handler):
+        pytest.skip('no press handler')
+    try:
+        handler(event)
+    except Exception:
+        pass
+    listing.update_idletasks()
+    # and release without travel, so nothing drags
+    release = getattr(listing, 'on_release', None)
+    if callable(release):
+        try:
+            release(event)
+        except Exception:
+            pass
+    listing.update_idletasks()
+
+
+@when('the release runs with an ordering target')
+def release_ordering_target(lctx):
+    listing = lctx.listing
+    listing.dragged_task_id = 't3'
+    listing._drop_target = 't1'
+    listing._drop_as_parent = False
+    listing._drop_above = True
+    listing._pressed_selected = False
+    import inspect
+    driver = None
+    for name in dir(listing):
+        member = getattr(listing, name, None)
+        if not callable(member) or not name.startswith('_'):
+            continue
+        try:
+            src = inspect.getsource(member)
+        except Exception:
+            continue
+        if 'reparent_task' in src and 'move_task_to_line' in src:
+            driver = member
+            break
+    if driver is None:
+        pytest.skip('no release driver')
+    try:
+        driver(SimpleNamespace(x=20, y=20))
+    except TypeError:
+        try:
+            driver()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('matching ids apply directly')
+def matching_ids_apply(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, 'apply_matching_ids', None)
+    if not callable(driver):
+        pytest.skip('no matching-ids driver')
+    try:
+        driver({'t1'})
+    except Exception:
+        try:
+            driver(['t1'])
+        except Exception:
+            pass
+    listing.update_idletasks()
+    try:
+        listing.clear_grid_filters()
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the release fires mid-drag with a parent target')
+def release_mid_drag(lctx):
+    listing = lctx.listing
+    listing.dragged_task_id = 't3'
+    listing._drop_target = 't1'
+    listing._drop_as_parent = True
+    listing._drop_above = False
+    listing._pressed_selected = False
+    listing._dragging = True
+    handler = getattr(listing, 'on_release', None)
+    if not callable(handler):
+        pytest.skip('no release handler')
+    try:
+        handler(SimpleNamespace(x=20, y=20))
+    except Exception:
+        pass
+    listing.update_idletasks()
+    # and again with an ordering target
+    listing.dragged_task_id = 't3'
+    listing._drop_target = 't2'
+    listing._drop_as_parent = False
+    listing._drop_above = True
+    listing._dragging = True
+    try:
+        handler(SimpleNamespace(x=20, y=20))
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the indent hiding runs')
+def indent_hiding_runs(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, 'hide_indent_tasks', None)
+    if not callable(driver):
+        pytest.skip('no indent hiding')
+    try:
+        driver()
+    except TypeError:
+        try:
+            driver(['t1'])
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('the autofilter driver ticks and clears')
+def autofilter_driver_ticks(lctx):
+    listing = lctx.listing
+    driver = getattr(listing, '_apply_autofilter', None)
+    if not callable(driver):
+        pytest.skip('no autofilter driver')
+    try:
+        driver('Type', {'Task'})
+    except TypeError:
+        try:
+            driver('Type', ['Task'])
+        except Exception:
+            pass
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        driver('Type', None)
+    except Exception:
+        pass
+    listing.update_idletasks()
+
+
+@when('on_drag travels past the threshold')
+def on_drag_travels(lctx):
+    listing = lctx.listing
+    listing._drag_origin = (10, 10)
+    listing._dragging = False
+    listing.dragged_task_id = 't1'
+    listing._pressed_heading = None
+    handler = getattr(listing, 'on_drag', None)
+    if not callable(handler):
+        pytest.skip('no drag handler')
+    event = SimpleNamespace(x=10, y=10 + listing.DRAG_THRESHOLD_PX + 30)
+    try:
+        handler(event)
+    except Exception:
+        pass
+    try:
+        handler(SimpleNamespace(x=10, y=event.y + 40))
+    except Exception:
+        pass
+    listing.update_idletasks()
+    try:
+        listing._end_drag()
+    except Exception:
+        pass

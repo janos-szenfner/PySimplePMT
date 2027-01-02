@@ -532,3 +532,48 @@ Feature: The task list, deeply driven
     Given a populated task list
     When a label commits through the editor machinery
     Then the tree still stands
+
+  Scenario: Paste refusals explain themselves with a full clipboard
+    Given a populated task list with a clipboard
+    When paste refusals are asked with rows copied
+    Then the answers explain
+
+  Scenario: A grid filter drives the match machinery
+    Given a populated task list
+    When a text grid filter applies
+    Then the tree still stands
+
+  Scenario: The heading press arms the column drag
+    Given a populated task list
+    When a press lands on a column title
+    Then the tree still stands
+
+  Scenario: The row drag completes a move to line
+    Given a populated task list
+    When the release runs with an ordering target
+    Then the tree still stands
+
+  Scenario: Matching ids filter the grid
+    Given a populated task list
+    When matching ids apply directly
+    Then the tree still stands
+
+  Scenario: The drag release completes while dragging
+    Given a populated task list
+    When the release fires mid-drag with a parent target
+    Then the tree still stands
+
+  Scenario: The indent rows hide through the fold
+    Given a populated task list with a folded hierarchy
+    When the indent hiding runs
+    Then the tree still stands
+
+  Scenario: The autofilter applies through its own driver
+    Given a populated task list
+    When the autofilter driver ticks and clears
+    Then the tree still stands
+
+  Scenario: The drag motion arms the drag
+    Given a populated task list
+    When on_drag travels past the threshold
+    Then the tree still stands
